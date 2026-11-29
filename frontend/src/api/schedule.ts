@@ -20,6 +20,15 @@ export interface PdfSchedulePreview {
 }
 
 /** PDF 课表预览：文件只在后端内存解析，不保存原文件。 */
+export function previewScheduleText(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return requestForm<{ suggested_name: string; slots: ScheduleSlot[]; warnings: string[]; format: 'html' | 'csv' }>(
+    '/schedule/text-preview',
+    form,
+  )
+}
+
 export function previewSchedulePdf(file: File) {
   const form = new FormData()
   form.append('file', file)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import { getAppointments } from '@/api/schedule'
@@ -10,6 +10,7 @@ import type { AnnouncementRecord } from '@/types'
 
 const auth = useAuthStore()
 const route = useRoute()
+const router = useRouter()
 const { siteName, siteSubtitle, registrationConfig } = useSiteConfig()
 
 const accountOpen = ref(false)
@@ -24,7 +25,14 @@ const accountMenuStyle = ref<Record<string, string>>({})
 const noticeMenuStyle = ref<Record<string, string>>({})
 let previousBodyOverflow = ''
 
-const invitationCount = ref(0)
+interface PendingInvitation {
+  id: string
+  isGroup: boolean
+  week: number | null
+}
+
+const pendingInvitations = ref<PendingInvitation[]>([])
+const invitationCount = computed(() => pendingInvitations.value.length)
 const announcements = ref<AnnouncementRecord[]>([])
 const announcementSeenAt = ref<string | null>(null)
 const unreadAnnouncements = computed(() => announcements.value.filter((item) => {
@@ -50,22 +58,41 @@ let noticeTimer: ReturnType<typeof setInterval>
 async function refreshNotices() {
   const uid = auth.user?.id
   if (!uid || document.hidden) {
-    if (!uid) { invitationCount.value = 0; announcements.value = [] }
+    if (!uid) { pendingInvitations.value = []; announcements.value = [] }
     return
   }
   try {
     const [appointmentList, latest] = await Promise.all([getAppointments(), getPublishedAnnouncements()])
     if (auth.user?.id !== uid) return
-    invitationCount.value = appointmentList.items.filter((item) => (
-      item.mode === 'fixed'
-      && item.status === 'pending'
-      && item.viewer_participant.role === 'invitee'
-      && item.viewer_participant.status === 'invited'
-    )).length
+    pendingInvitations.value = appointmentList.items
+      .filter((item) => (
+        item.mode === 'fixed'
+        && item.status === 'pending'
+        && item.viewer_participant.role === 'invitee'
+        && item.viewer_participant.status === 'invited'
+      ))
+      .map((item) => ({
+        id: item.id,
+        isGroup: Boolean(item.is_group),
+        week: item.fixed?.week ?? null,
+      }))
     announcements.value = latest.items.slice(0, 5)
   } catch {
     /* 下一次轮询重试，不打断导航 */
   }
+}
+
+function openPendingInvitation() {
+  const first = pendingInvitations.value[0]
+  if (!first) return
+  closeNotices()
+  void router.push({
+    path: '/schedule',
+    query: {
+      focusInvitation: first.id,
+      focusAt: String(Date.now()),
+    },
+  })
 }
 
 function markAnnouncementsSeen() {
@@ -386,18 +413,18 @@ onBeforeUnmount(() => {
           <span v-if="noticeTotal" class="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">{{ noticeTotal }} 条未读</span>
         </div>
 
-        <RouterLink
+        <button
           v-if="invitationCount"
-          to="/schedule"
-          class="mt-2 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 transition hover:bg-amber-100"
-          @click="closeNotices"
+          type="button"
+          class="mt-2 flex w-full items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-left text-sm text-amber-900 transition hover:bg-amber-100"
+          @click="openPendingInvitation"
         >
           <span class="mt-0.5 text-base" aria-hidden="true">🔔</span>
           <span class="min-w-0">
             <span class="block font-semibold">课表里有 {{ invitationCount }} 条待处理邀请</span>
-            <span class="mt-0.5 block text-[11px] text-amber-700">在课表表格里点开邀请卡片即可接受或婉拒</span>
+            <span class="mt-0.5 block text-[11px] text-amber-700">点击直接打开课表里的邀请卡片</span>
           </span>
-        </RouterLink>
+        </button>
 
         <template v-if="announcements.length">
           <p class="mt-3 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">最新公告</p>

@@ -32,11 +32,12 @@ from app.schemas.schedule import (
 from app.services import schedule_appointment as schedule_appointment_service
 from app.services import schedule_service
 from app.services.image import ImageError
-from app.services.schedule import CourseSlot
+from app.services.schedule import CourseSlot, ScheduleParseError
 from app.services.schedule import compare as compare_service
 from app.services.schedule_appointment import AppointmentError
-from app.services.schedule_pdf import MAX_PDF_BYTES, PdfParseError, parse_pdf_schedule
 from app.services.schedule_config import require_schedule_feature
+from app.services.schedule_pdf import MAX_PDF_BYTES, PdfParseError, parse_pdf_schedule
+from app.services.schedule_text_import import MAX_TEXT_BYTES, parse_text_schedule
 
 router = APIRouter(prefix="/schedule", tags=["schedule"])
 
@@ -97,6 +98,31 @@ async def preview_pdf(
             "suggested_name": result.suggested_name,
             "slots": [slot.to_dict() for slot in result.slots],
             "warnings": result.warnings,
+        }
+    )
+
+
+@router.post("/text-preview")
+async def preview_text(
+    file: UploadFile = File(...),
+    _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """解析 HTML/CSV 课表并返回预览；原始文件只在内存读取，不写对象存储。"""
+    await require_schedule_feature(db, "file_import_enabled")
+    data = await file.read(MAX_TEXT_BYTES + 1)
+    if len(data) > MAX_TEXT_BYTES:
+        raise error_to_http(ImageError("TEXT_TOO_LARGE", "HTML/CSV 文件不能超过 2 MB", 422))
+    try:
+        result = parse_text_schedule(data, file.filename or "")
+    except ScheduleParseError as exc:
+        raise error_to_http(ImageError(exc.code, exc.message, 422))
+    return ok(
+        {
+            "suggested_name": result.suggested_name,
+            "slots": [slot.to_dict() for slot in result.slots],
+            "warnings": result.warnings,
+            "format": result.format,
         }
     )
 

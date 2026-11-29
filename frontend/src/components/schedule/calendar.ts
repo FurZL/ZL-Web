@@ -1,4 +1,4 @@
-import type { ScheduleSegments, ScheduleSlot } from '@/types'
+import type { CalendarEntry, ScheduleSegments, ScheduleSlot } from '@/types'
 import type { ScheduleTiming } from '@/types'
 
 export const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -122,6 +122,56 @@ export function normalizeScheduleTiming(value?: Partial<ScheduleTiming> | null):
 export function lessonTime(timing: ScheduleTiming, lesson: number): string {
   const period = timing.periods[lesson - 1]
   return period ? `${period[0]}–${period[1]}` : ''
+}
+
+export interface CalendarGridPosition {
+  week: number
+  weekday: number
+  start: number
+  end: number
+}
+
+function beijingDateParts(iso: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso))
+  const get = (type: string) => parts.find(part => part.type === type)?.value ?? '00'
+  return {
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+    minutes: Number(get('hour')) * 60 + Number(get('minute')),
+  }
+}
+
+function lessonAtMinute(timing: ScheduleTiming, minute: number) {
+  let index = 0
+  for (let i = 0; i < timing.periods.length; i += 1) {
+    if (clockMinutes(timing.periods[i][0]) <= minute) index = i
+  }
+  return index + 1
+}
+
+/** 把一次性的日期日程换算成课表周次/星期/节次。 */
+export function calendarEntryGridPosition(entry: CalendarEntry, timing: ScheduleTiming): CalendarGridPosition | null {
+  const termStart = timing.term_start
+  if (!termStart) return null
+  const startParts = beijingDateParts(entry.starts_at)
+  const endParts = beijingDateParts(entry.ends_at)
+  const term = Date.parse(`${termStart}T00:00:00+08:00`)
+  const date = Date.parse(`${startParts.date}T00:00:00+08:00`)
+  if (!Number.isFinite(term) || !Number.isFinite(date)) return null
+  const week = Math.floor((date - term) / 86_400_000 / 7) + 1
+  if (week < 1 || week > MAX_WEEK) return null
+  const weekday = (new Date(`${startParts.date}T00:00:00Z`).getUTCDay() + 6) % 7
+  const start = lessonAtMinute(timing, startParts.minutes)
+  const endMinute = endParts.minutes > startParts.minutes ? endParts.minutes - 1 : startParts.minutes
+  const end = Math.max(start, lessonAtMinute(timing, endMinute))
+  return { week, weekday, start, end }
 }
 
 export function scheduleWeeks(slots: ScheduleSlot[]) {

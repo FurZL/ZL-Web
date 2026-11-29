@@ -144,6 +144,9 @@ function move(delta: number) {
 }
 
 .week-picker--compact {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
   padding: 0.55rem 0.7rem;
   border-radius: 0.8rem;
   background: rgba(255, 255, 255, 0.62);

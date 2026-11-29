@@ -273,7 +273,7 @@ export interface AppointmentDetail {
     choices: string[]
     confirmed_candidate_id: string | null
   }
-  participants: {username: string; role: 'organizer' | 'invitee'; status: 'invited' | 'accepted' | 'declined'; has_chosen: boolean; confirmed_candidate_id: string | null}[]
+  participants: {username: string; display_name: string; avatar_url: string | null; role: 'organizer' | 'invitee'; status: 'invited' | 'accepted' | 'declined'; has_chosen: boolean; confirmed_candidate_id: string | null}[]
 }
 
 export interface GroupAvailability {

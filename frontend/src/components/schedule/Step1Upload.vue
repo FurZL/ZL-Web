@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import ScheduleWeekGrid from '@/components/schedule/ScheduleWeekGrid.vue'
 import ScheduleWeekPicker from '@/components/schedule/ScheduleWeekPicker.vue'
 import ScheduleShelf from '@/components/schedule/ScheduleShelf.vue'
-import type { AppointmentDetail, ScheduleRecord } from '@/types'
+import type { AppointmentDetail, CalendarEntry, ScheduleRecord } from '@/types'
 import { scheduleWeeks } from './calendar'
 
 const props = defineProps<{
@@ -17,6 +17,11 @@ const props = defineProps<{
   slotMoving: boolean
   metaSaving: boolean
   invitations: AppointmentDetail[]
+  focusInvitationId?: string | null
+  focusWeek?: number | null
+  focusAt?: string
+  focusRecord?: { week: number; weekday: number; start: number; end: number; key: string } | null
+  calendarEntries?: CalendarEntry[]
   fileImportEnabled: boolean
   publicShareEnabled: boolean
 }>()
@@ -42,10 +47,67 @@ const emit = defineEmits<{
 }>()
 
 const selectedWeek = ref<number | null>(null)
+const focusedInvitationId = ref<string | null>(null)
+const focusedCalendar = ref<{ weekday: number; start: number; end: number; key: string } | null>(null)
+let calendarFocusTimer: number | undefined
 const weeks = computed(() => scheduleWeeks(props.activeSchedule?.slots ?? []))
 
 watch(() => props.activeSchedule?.id, () => {
   selectedWeek.value = null
+})
+
+watch(
+  () => [
+    props.focusInvitationId,
+    props.focusWeek,
+    props.focusAt,
+    props.activeSchedule?.id,
+    props.invitations.map(item => item.id).join(','),
+  ] as const,
+  async ([id, week]) => {
+    if (!id || !props.activeSchedule) return
+    if (week !== null && week !== undefined) selectedWeek.value = week
+    focusedInvitationId.value = id
+    await nextTick()
+    const element = document.querySelector<HTMLElement>(`.schedule-invitation[data-invitation-id="${id}"]`)
+    if (!element) return
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    element.focus({ preventScroll: true })
+    window.setTimeout(() => {
+      if (focusedInvitationId.value === id) focusedInvitationId.value = null
+    }, 1800)
+  },
+  { immediate: true },
+)
+
+watch(
+  () => [props.focusRecord, props.activeSchedule?.id] as const,
+  async ([record]) => {
+    if (!record || !props.activeSchedule) return
+    selectedWeek.value = record.week
+    focusedCalendar.value = {
+      weekday: record.weekday,
+      start: record.start,
+      end: record.end,
+      key: record.key,
+    }
+    window.clearTimeout(calendarFocusTimer)
+    calendarFocusTimer = window.setTimeout(() => {
+      focusedCalendar.value = null
+    }, 2600)
+    await nextTick()
+    const element = document.querySelector<HTMLElement>(
+      `.schedule-cell[data-day="${record.weekday}"][data-lesson="${record.start}"]`,
+    )
+    if (!element) return
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    element.focus({ preventScroll: true })
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  window.clearTimeout(calendarFocusTimer)
 })
 
 function onDrop(e: DragEvent) {
@@ -100,7 +162,7 @@ function onFileChange(e: Event) {
         />
 
         <div v-if="activeSchedule" class="mt-6 space-y-4">
-          <ScheduleWeekPicker v-model="selectedWeek" :weeks="weeks" />
+          <ScheduleWeekPicker v-model="selectedWeek" :weeks="weeks" compact />
           <div class="flex flex-wrap items-center justify-between gap-3">
             <p class="text-xs text-sub">点空白格新增，点卡片编辑；拖动卡片换时间段，拖卡片底部调整节数。网格底部可直接添加一节。</p>
             <div class="flex flex-wrap gap-2">
@@ -110,12 +172,15 @@ function onFileChange(e: Event) {
           </div>
           <ScheduleWeekGrid :slots="activeSchedule.slots" :timing="activeSchedule.timing" :week="selectedWeek" editable
             :adding-lesson="addingLesson" :slot-moving="slotMoving" :invitations="invitations"
+            :focused-invitation-id="focusedInvitationId"
+            :focused-calendar="focusedCalendar"
+            :calendar-entries="calendarEntries"
             @add="(day, lesson) => emit('edit', null, day, lesson, selectedWeek)"
             @edit="index => emit('edit', index, 0, 1, selectedWeek)"
             @move="(index, weekday, start, end) => emit('move', index, weekday, start, end)"
             @invitation="emit('invitation', $event)"
             @add-lesson="emit('addLesson')" />
-          <p class="text-xs text-sub">绿色虚线卡片为个人日程。作息设置只影响当前课表，不会改变其他学期。</p>
+          <p class="text-xs text-sub">青色虚线卡片为个人日程。作息设置只影响当前课表，不会改变其他学期。</p>
         </div>
 
         <div
@@ -155,7 +220,7 @@ function onFileChange(e: Event) {
         @dragover.prevent
         @drop.prevent="onDrop"
       >
-        <input ref="fileInput" type="file" accept=".ics,.txt,.pdf" class="hidden" :disabled="uploading" @change="onFileChange" />
+        <input ref="fileInput" type="file" accept=".ics,.txt,.pdf,.csv,.html,.htm" class="hidden" :disabled="uploading" @change="onFileChange" />
         <div v-if="uploading" class="flex flex-col items-center">
           <div class="spinner"></div>
           <p class="mt-4 text-sm font-medium text-sub">正在解析课表…</p>
@@ -168,14 +233,14 @@ function onFileChange(e: Event) {
         <div v-else class="flex flex-col items-center">
           <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-50 text-2xl">📄</div>
           <p class="mt-4 text-sm font-semibold text-ink">拖入文件，或点击选择</p>
-          <p class="mt-2 text-xs leading-5 text-faint">支持 .ics / .txt / .pdf<br />PDF 只解析预览，不保存原文件</p>
+          <p class="mt-2 text-xs leading-5 text-faint">支持 .ics / .txt / .pdf / .html / .csv<br />PDF / HTML / CSV 只解析预览，不保存原文件</p>
         </div>
       </label>
       <p v-else class="mt-5 text-sm text-sub">文件导入暂不可用。</p>
 
       <div class="mt-5 space-y-2 rounded-2xl bg-ink/[0.04] p-4 text-xs leading-5 text-sub">
         <p class="font-semibold text-ink">上传前记得确认</p>
-        <p v-if="fileImportEnabled">· 上传 ICS / TXT / PDF，或使用浏览器扩展读取教务课表</p>
+        <p v-if="fileImportEnabled">· 上传 ICS / TXT / PDF / HTML / CSV，或使用浏览器扩展读取教务课表</p>
         <p v-else>· 可使用浏览器扩展读取教务课表</p>
         <p>· 课表中的教室信息越完整，对比越准确</p>
         <p v-if="publicShareEnabled">· 课表可随时切换“仅自己 / 公开中”</p>

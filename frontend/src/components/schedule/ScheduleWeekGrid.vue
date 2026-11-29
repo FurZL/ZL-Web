@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import type { AppointmentDetail, ScheduleCompareResult, ScheduleSlot, ScheduleTiming } from '@/types'
-import { DAYS, DEFAULT_LESSON_COUNT, MAX_LESSON, formatWeeks, nextSchedulePeriod, periodSegment, periodSegmentLabel } from './calendar'
+import type { AppointmentDetail, CalendarEntry, ScheduleCompareResult, ScheduleSlot, ScheduleTiming } from '@/types'
+import { DAYS, DEFAULT_LESSON_COUNT, MAX_LESSON, calendarEntryGridPosition, formatWeeks, nextSchedulePeriod, periodSegment, periodSegmentLabel } from './calendar'
 
 const props = withDefaults(
   defineProps<{
@@ -17,6 +17,9 @@ const props = withDefaults(
     addingLesson?: boolean
     slotMoving?: boolean
     invitations?: AppointmentDetail[]
+    focusedInvitationId?: string | null
+    focusedCalendar?: { weekday: number; start: number; end: number; key: string } | null
+    calendarEntries?: CalendarEntry[]
     freeSelectable?: boolean
   }>(),
   {
@@ -31,6 +34,9 @@ const props = withDefaults(
     addingLesson: false,
     slotMoving: false,
     invitations: () => [],
+    focusedInvitationId: null,
+    focusedCalendar: null,
+    calendarEntries: () => [],
     freeSelectable: false,
   },
 )
@@ -242,8 +248,34 @@ const compareMode = computed(() => props.comparing)
 const lessonCount = computed(() => {
   const slotCounts = [...props.slots, ...props.partnerSlots].map(slot => slot.lesson_end)
   const timingCounts = [props.timing?.periods.length ?? 0, props.partnerTiming?.periods.length ?? 0]
-  const count = Math.max(...slotCounts, ...timingCounts, 0)
+  const calendarCounts = (props.timing ? props.calendarEntries : [])
+    .map(entry => calendarEntryGridPosition(entry, props.timing!))
+    .filter((position): position is NonNullable<typeof position> => Boolean(position))
+    .map(position => position.end)
+  const count = Math.max(...slotCounts, ...timingCounts, ...calendarCounts, 0)
   return Math.min(MAX_LESSON, count || DEFAULT_LESSON_COUNT)
+})
+
+const calendarBlocks = computed(() => {
+  if (compareMode.value || !props.timing || !props.calendarEntries.length) return []
+  const week = props.week ?? displayWeek.value
+  if (week === null) return []
+  return props.calendarEntries
+    .map(entry => ({ entry, position: calendarEntryGridPosition(entry, props.timing!) }))
+    .filter((item): item is { entry: CalendarEntry; position: NonNullable<ReturnType<typeof calendarEntryGridPosition>> } => (
+      Boolean(item.position) && item.position!.week === week
+    ))
+    .map(({ entry, position }) => {
+      const start = Math.max(1, Math.min(lessonCount.value, position.start))
+      const end = Math.max(start, Math.min(lessonCount.value, position.end))
+      return {
+        key: `calendar-${entry.id}`,
+        entry,
+        weekday: position.weekday,
+        start,
+        end,
+      }
+    })
 })
 
 const invitationBlocks = computed(() => {
@@ -310,8 +342,14 @@ function sameRoomAt(weekday: number, lesson: number) {
   )
 }
 
+function calendarBusyAt(day: number, lesson: number) {
+  return calendarBlocks.value.some(block => (
+    block.weekday === day && lesson >= block.start && lesson <= block.end
+  ))
+}
+
 function cellKind(day: number, lesson: number): CellKind {
-  const mine = visibleMine.value.some((slot) => slotCovers(slot, day, lesson))
+  const mine = visibleMine.value.some((slot) => slotCovers(slot, day, lesson)) || calendarBusyAt(day, lesson)
   const theirs = visiblePartner.value.some((slot) => slotCovers(slot, day, lesson))
 
   if (!compareMode.value) return mine ? 'one-busy' : 'both-free'
@@ -344,6 +382,15 @@ function blockStyle(course: { slot: ScheduleSlot; side: CourseSide; lane: number
     gridRow: `${start + 1} / span ${end - start + 1}`,
     width: `calc(${(compareMode.value ? 50 : 100) / lanes}% - 0.36rem)`,
     marginLeft: `calc(${(side === 'partner' ? 50 : 0) + lane * (compareMode.value ? 50 : 100) / lanes}% + 0.18rem)`,
+  }
+}
+
+function calendarBlockStyle(block: { weekday: number; start: number; end: number }) {
+  return {
+    gridColumn: String(block.weekday + 2),
+    gridRow: `${block.start + 1} / span ${block.end - block.start + 1}`,
+    width: 'calc(100% - 0.36rem)',
+    marginLeft: '0.18rem',
   }
 }
 
@@ -510,9 +557,29 @@ interface DragState {
   active: boolean
   target: DragTarget | null
   name: string
+  location: string
+  weeks: string
+  width: number
+  height: number
+  originX: number
+  originY: number
+  grabOffsetX: number
+  grabOffsetY: number
 }
 
 const drag = ref<DragState | null>(null)
+const boardRef = ref<HTMLElement | null>(null)
+const gridRef = ref<HTMLElement | null>(null)
+const pointerPoint = ref({ x: 0, y: 0 })
+const floatPoint = ref({ x: 0, y: 0, vx: 0, vy: 0 })
+const floatTilt = ref(0)
+const ghostRect = ref<{ left: string; top: string; width: string; height: string } | null>(null)
+const targetOccupied = ref(false)
+const blurBoxes = ref<{ left: string; top: string; width: string; height: string }[]>([])
+const settlingIndex = ref<number | null>(null)
+let settlingTimer: number | undefined
+let floatFrame: number | undefined
+let viewportListening = false
 let suppressClickUntil = 0
 
 /** 用命中测试定位指针下的格子：卡片浮在网格上方，取坐标下第一个 cell。 */
@@ -532,6 +599,73 @@ function detachDragListeners() {
   window.removeEventListener('pointermove', onDragMove)
   window.removeEventListener('pointerup', onDragEnd)
   window.removeEventListener('pointercancel', onDragCancel)
+  if (viewportListening) {
+    window.removeEventListener('scroll', updateBlurBoxes, true)
+    window.removeEventListener('resize', updateBlurBoxes)
+    viewportListening = false
+  }
+}
+
+function updateBlurBoxes() {
+  const rect = boardRef.value?.getBoundingClientRect()
+  if (!rect) {
+    blurBoxes.value = []
+    return
+  }
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const pad = 8
+  const top = Math.max(0, rect.top - pad)
+  const bottom = Math.min(vh, rect.bottom + pad)
+  const left = Math.max(0, rect.left - pad)
+  const right = Math.min(vw, rect.right + pad)
+  const boxes: { left: string; top: string; width: string; height: string }[] = []
+  if (top > 0) boxes.push({ left: '0px', top: '0px', width: `${vw}px`, height: `${top}px` })
+  if (bottom < vh) boxes.push({ left: '0px', top: `${bottom}px`, width: `${vw}px`, height: `${vh - bottom}px` })
+  if (left > 0) boxes.push({ left: '0px', top: `${top}px`, width: `${left}px`, height: `${bottom - top}px` })
+  if (right < vw) boxes.push({ left: `${right}px`, top: `${top}px`, width: `${vw - right}px`, height: `${bottom - top}px` })
+  blurBoxes.value = boxes
+}
+
+function bindViewportWatch() {
+  if (viewportListening) return
+  viewportListening = true
+  window.addEventListener('scroll', updateBlurBoxes, true)
+  window.addEventListener('resize', updateBlurBoxes)
+}
+
+/**
+ * 浮卡不是硬跟鼠标：用弹簧追目标点，保留一点滞后。
+ * 快速右移时浮卡落在指针左侧并轻微左倾，松手后自然回到指针下方。
+ */
+function startFloatLoop() {
+  if (floatFrame !== undefined) return
+  const tick = () => {
+    const point = floatPoint.value
+    const dx = pointerPoint.value.x - point.x
+    const dy = pointerPoint.value.y - point.y
+    const vx = point.vx + (dx * 0.22 - point.vx) * 0.6
+    const vy = point.vy + (dy * 0.22 - point.vy) * 0.6
+    const crossesX = dx * (pointerPoint.value.x - (point.x + vx)) < 0
+    const crossesY = dy * (pointerPoint.value.y - (point.y + vy)) < 0
+    const nextX = crossesX ? pointerPoint.value.x : point.x + vx
+    const nextY = crossesY ? pointerPoint.value.y : point.y + vy
+    const near = Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25 && Math.abs(vx) < 0.15 && Math.abs(vy) < 0.15
+    const targetTilt = Math.max(-10, Math.min(10, -dx * 0.16))
+    floatTilt.value += (targetTilt - floatTilt.value) * 0.24
+    floatPoint.value = near
+      ? { x: pointerPoint.value.x, y: pointerPoint.value.y, vx: 0, vy: 0 }
+      : { x: nextX, y: nextY, vx: crossesX ? 0 : vx, vy: crossesY ? 0 : vy }
+    floatFrame = window.requestAnimationFrame(tick)
+  }
+  floatFrame = window.requestAnimationFrame(tick)
+}
+
+function stopFloatLoop() {
+  if (floatFrame !== undefined) {
+    window.cancelAnimationFrame(floatFrame)
+    floatFrame = undefined
+  }
 }
 
 function beginCourseDrag(event: PointerEvent, course: CourseBlock, kind: DragKind) {
@@ -541,6 +675,8 @@ function beginCourseDrag(event: PointerEvent, course: CourseBlock, kind: DragKin
   const slot = course.slot
   const span = slot.lesson_end - slot.lesson_start + 1
   const cell = kind === 'move' ? cellAt(event.clientX, event.clientY) : null
+  const cardElement = (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.schedule-course')
+  const cardRect = cardElement?.getBoundingClientRect()
   drag.value = {
     kind,
     index: course.index,
@@ -552,6 +688,14 @@ function beginCourseDrag(event: PointerEvent, course: CourseBlock, kind: DragKin
     active: false,
     target: null,
     name: slot.name,
+    location: slot.location ?? '',
+    weeks: weekText(slot),
+    width: cardRect?.width ?? 140,
+    height: cardRect?.height ?? 120,
+    originX: cardRect?.left ?? event.clientX,
+    originY: cardRect?.top ?? event.clientY,
+    grabOffsetX: cardRect ? event.clientX - cardRect.left : 0,
+    grabOffsetY: cardRect ? event.clientY - cardRect.top : 0,
   }
   window.addEventListener('pointermove', onDragMove)
   window.addEventListener('pointerup', onDragEnd)
@@ -564,8 +708,15 @@ function onDragMove(event: PointerEvent) {
   if (!state.active) {
     if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) < 5) return
     state.active = true
+    pointerPoint.value = { x: event.clientX - state.grabOffsetX, y: event.clientY - state.grabOffsetY }
+    floatPoint.value = { x: state.originX, y: state.originY, vx: 0, vy: 0 }
+    floatTilt.value = 0
     document.body.classList.add('schedule-dragging')
+    startFloatLoop()
+    bindViewportWatch()
+    updateBlurBoxes()
   }
+  pointerPoint.value = { x: event.clientX - state.grabOffsetX, y: event.clientY - state.grabOffsetY }
   const slot = props.slots[state.index]
   const cell = cellAt(event.clientX, event.clientY)
   if (!slot || !cell) return
@@ -580,20 +731,38 @@ function onDragMove(event: PointerEvent) {
       end: Math.min(Math.max(cell.lesson, slot.lesson_start), maxLesson),
     }
   }
+  updateGhostRect()
 }
 
 function endCourseDrag(event: PointerEvent, commit: boolean) {
   const state = drag.value
+  const wasActive = Boolean(state?.active)
+  const slot = state ? props.slots[state.index] : undefined
+  const target = state?.target
+  const willMove = Boolean(
+    commit
+    && wasActive
+    && slot
+    && target
+    && !(target.weekday === slot.weekday
+      && target.start === slot.lesson_start
+      && target.end === slot.lesson_end),
+  )
   detachDragListeners()
+  stopFloatLoop()
+  floatTilt.value = 0
+  ghostRect.value = null
   document.body.classList.remove('schedule-dragging')
+  blurBoxes.value = []
   drag.value = null
-  if (!state || event.pointerId !== state.pointerId || !state.active) return
-  // 拖动结束后浏览器仍会补发 click，短暂屏蔽以免误开编辑窗。
+  if (!state || event.pointerId !== state.pointerId || !wasActive) return
   suppressClickUntil = performance.now() + 400
-  const slot = props.slots[state.index]
-  const target = state.target
-  if (!commit || !slot || !target) return
-  if (target.weekday === slot.weekday && target.start === slot.lesson_start && target.end === slot.lesson_end) return
+  if (!willMove || !slot || !target) return
+  settlingIndex.value = state.index
+  window.clearTimeout(settlingTimer)
+  settlingTimer = window.setTimeout(() => {
+    if (settlingIndex.value === state.index) settlingIndex.value = null
+  }, 520)
   emit('move', state.index, target.weekday, target.start, target.end)
 }
 
@@ -621,25 +790,132 @@ function onCourseClick(course: CourseBlock) {
 
 onBeforeUnmount(() => {
   detachDragListeners()
+  stopFloatLoop()
+  window.clearTimeout(settlingTimer)
   document.body.classList.remove('schedule-dragging')
 })
 
 const draggingIndex = computed(() => (drag.value?.active ? drag.value.index : -1))
+const dragActive = computed(() => Boolean(drag.value?.active))
 const dragTarget = computed(() => (drag.value?.active ? drag.value.target : null))
+const floatingStyle = computed(() => {
+  const state = floatPoint.value
+  const dragState = drag.value
+  const targetWidth = ghostRect.value ? Number.parseFloat(ghostRect.value.width) : null
+  const targetHeight = ghostRect.value ? Number.parseFloat(ghostRect.value.height) : null
+  const baseWidth = targetWidth ?? dragState?.width ?? 240
+  const width = Math.min(baseWidth, Math.max(160, window.innerWidth * 0.52))
+  const baseHeight = targetHeight ?? dragState?.height ?? 120
+  const height = Math.min(baseHeight, window.innerHeight * 0.72)
+  const tiltCap = height > 220 ? 6 : 9
+  const tilt = Math.max(-tiltCap, Math.min(tiltCap, floatTilt.value))
+  const speed = Math.hypot(state.vx, state.vy)
+  const scale = Math.min(height > 220 ? 1.035 : 1.065, (height > 220 ? 1.012 : 1.025) + speed * 0.0025)
+  return {
+    width: `${Math.max(40, width)}px`,
+    height: `${Math.max(48, height)}px`,
+    transform: `translate3d(${state.x}px, ${state.y}px, 0) rotate(${tilt}deg) scale(${scale})`,
+    transformOrigin: dragState ? `${dragState.grabOffsetX}px ${dragState.grabOffsetY}px` : 'top left',
+  }
+})
+const floatingCardClass = computed(() => (
+  targetOccupied.value ? 'schedule-drag-float--crowded' : 'schedule-drag-float--free'
+))
+const ghostStateClass = computed(() => (
+  targetOccupied.value ? 'schedule-course--ghost--crowded' : 'schedule-course--ghost--free'
+))
+const floatingMeta = computed(() => {
+  const state = drag.value
+  if (!state) return ''
+  const target = state.target
+  const range = target ? `${days[target.weekday]} · ${lessonRange(target.start, target.end)}` : '拖动中…'
+  if (state.kind === 'resize') return `调整节次 · ${range}`
+  return `${state.location || '未填写地点'} · ${range}`
+})
 
 function isDropTarget(day: number, lesson: number) {
   const target = dragTarget.value
   return Boolean(target && target.weekday === day && lesson >= target.start && lesson <= target.end)
 }
 
-function ghostStyle(target: DragTarget) {
-  return {
-    gridColumn: String(target.weekday + 2),
-    gridRow: `${target.start + 1} / span ${target.end - target.start + 1}`,
-    width: 'calc(100% - 0.36rem)',
-    marginLeft: '0.18rem',
+function isCalendarFocused(day: number, lesson: number) {
+  const target = props.focusedCalendar
+  return Boolean(target && target.weekday === day && lesson >= target.start && lesson <= target.end)
+}
+
+function updateGhostRect() {
+  const target = dragTarget.value
+  const grid = gridRef.value
+  if (!target || !grid) {
+    ghostRect.value = null
+    targetOccupied.value = false
+    return
+  }
+  const start = grid.querySelector<HTMLElement>(`.schedule-cell[data-day="${target.weekday}"][data-lesson="${target.start}"]`)
+  const end = grid.querySelector<HTMLElement>(`.schedule-cell[data-day="${target.weekday}"][data-lesson="${target.end}"]`)
+  if (!start || !end) return
+  const gridBox = grid.getBoundingClientRect()
+  const startBox = start.getBoundingClientRect()
+  const endBox = end.getBoundingClientRect()
+  const laneInfo = targetLaneInfo(target)
+  const occupied = targetHasOverlap(target)
+  const lanes = Math.max(laneInfo.lanes, occupied ? 2 : 1)
+  const lane = laneInfo.lane
+  targetOccupied.value = occupied
+  const inset = 3
+  const laneWidth = startBox.width / lanes
+  ghostRect.value = {
+    left: `${startBox.left - gridBox.left + lane * laneWidth + inset}px`,
+    top: `${startBox.top - gridBox.top + inset}px`,
+    width: `${Math.max(24, laneWidth - inset * 2)}px`,
+    height: `${Math.max(0, endBox.bottom - startBox.top - inset * 2)}px`,
   }
 }
+
+function targetHasOverlap(target: DragTarget) {
+  const state = drag.value
+  if (!state) return false
+  return props.slots.some((slot, index) => (
+    index !== state.index
+    && slot.weekday === target.weekday
+    && visibleInWeek(slot)
+    && slot.lesson_start <= target.end
+    && slot.lesson_end >= target.start
+  ))
+}
+
+function targetLaneInfo(target: DragTarget) {
+  const state = drag.value
+  if (!state) return { lane: 0, lanes: 1 }
+  const dragged = props.slots[state.index]
+  if (!dragged) return { lane: 0, lanes: 1 }
+  const intervals = props.slots
+    .map((slot, index) => ({ slot, index }))
+    .filter(({ slot }) => slot.weekday === target.weekday && visibleInWeek(slot))
+    .filter(({ index }) => index !== state.index)
+    .map(({ slot, index }) => ({
+      index,
+      start: slot.lesson_start,
+      end: slot.lesson_end,
+    }))
+  intervals.push({
+    index: state.index,
+    start: target.start,
+    end: target.end,
+  })
+  intervals.sort((a, b) => a.start - b.start)
+  const ends: number[] = []
+  let draggedLane = 0
+  for (const interval of intervals) {
+    let lane = ends.findIndex(end => end < interval.start)
+    if (lane === -1) lane = ends.length
+    ends[lane] = interval.end
+    if (interval.index === state.index) draggedLane = lane
+  }
+  return { lane: draggedLane, lanes: Math.max(1, ends.length) }
+}
+
+const ghostStyle = computed(() => ghostRect.value ?? { display: 'none' })
 
 const ghost = computed(() => {
   const state = drag.value
@@ -656,9 +932,9 @@ const addRowVisible = computed(() => {
 </script>
 
 <template>
-  <div class="schedule-board" :class="{ 'schedule-board--compact': compact, 'schedule-board--compare': comparing }">
+  <div ref="boardRef" class="schedule-board" :class="{ 'schedule-board--compact': compact, 'schedule-board--compare': comparing, 'schedule-board--drag-active': dragActive }">
     <div class="schedule-board__scroll">
-      <div class="schedule-grid" :class="{ 'schedule-grid--add-row': addRowVisible }" :style="{ '--lesson-count': lessonCount }"
+      <div class="schedule-grid" ref="gridRef" :class="{ 'schedule-grid--add-row': addRowVisible }" :style="{ '--lesson-count': lessonCount }"
         @pointerleave="hoveredDay = null">
         <div class="schedule-corner" :style="{ gridColumn: '1', gridRow: '1' }">
           <span>节次 / 时间</span>
@@ -714,6 +990,7 @@ const addRowVisible = computed(() => {
             'schedule-cell--free-selectable': freeSelectable && cell.kind === 'both-free',
             'schedule-cell--active-day': activeDay === cell.day,
             'schedule-cell--selected-free': isSelectedFree(cell.day, cell.lesson),
+            'schedule-cell--calendar-focus': isCalendarFocused(cell.day, cell.lesson),
           }]"
           :style="{ gridColumn: String(cell.day + 2), gridRow: String(cell.lesson + 1) }"
           :data-day="cell.day"
@@ -744,6 +1021,19 @@ const addRowVisible = computed(() => {
         </template>
 
         <template v-else>
+          <article
+            v-for="block in calendarBlocks"
+            :key="block.key"
+            class="schedule-course schedule-calendar-block"
+            :class="{ 'schedule-calendar-block--focus': focusedCalendar && focusedCalendar.weekday === block.weekday && focusedCalendar.start <= block.end && focusedCalendar.end >= block.start }"
+            :style="calendarBlockStyle(block)"
+            :title="`${block.entry.title} · ${block.entry.starts_at.slice(0, 16).replace('T', ' ')}–${block.entry.ends_at.slice(11, 16)}`"
+          >
+            <span class="schedule-calendar-block__badge">{{ block.entry.appointment_id ? '已确认约定' : '个人日程' }}</span>
+            <span class="schedule-course__name">{{ block.entry.title }}</span>
+            <span class="schedule-course__location">{{ block.entry.location || '未填写地点' }}</span>
+            <span class="schedule-course__week">{{ block.entry.starts_at.slice(11, 16) }}–{{ block.entry.ends_at.slice(11, 16) }}</span>
+          </article>
           <component
             v-for="course in courseBlocks"
             :is="editable ? 'button' : 'article'"
@@ -753,6 +1043,7 @@ const addRowVisible = computed(() => {
               'schedule-course--event': course.slot.kind === 'event',
               'schedule-course--draggable': editable && !slotMoving,
               'schedule-course--dragging': draggingIndex === course.index && course.side === 'single',
+              'schedule-course--settling': settlingIndex === course.index && course.side === 'single',
             }]"
             :style="blockStyle(course)"
             :type="editable ? 'button' : undefined"
@@ -780,6 +1071,8 @@ const addRowVisible = computed(() => {
           :key="`invitation-${invitationBlock.invitation.id}`"
           type="button"
           class="schedule-invitation"
+          :class="{ 'schedule-invitation--focus': invitationBlock.invitation.id === focusedInvitationId }"
+          :data-invitation-id="invitationBlock.invitation.id"
           :style="invitationBlock.style"
           :title="`${invitationBlock.invitation.title} · ${invitationHint(invitationBlock.invitation)}`"
           @click.stop="emit('invitation', invitationBlock.invitation.id)"
@@ -792,7 +1085,8 @@ const addRowVisible = computed(() => {
         <div
           v-if="ghost"
           class="schedule-course schedule-course--ghost"
-          :style="ghostStyle(ghost.target)"
+          :class="ghostStateClass"
+          :style="ghostStyle"
           aria-hidden="true"
         >
           <span class="schedule-course__name">{{ ghost.name }}</span>
@@ -828,6 +1122,26 @@ const addRowVisible = computed(() => {
       <span class="text-2xl">🌿</span>
       <span>{{ editable ? '点击空白格，开始添加课程或日程。' : '所选周次没有记录课程或日程。' }}</span>
     </div>
+
+    <Teleport to="body">
+      <Transition name="schedule-blur">
+        <div v-if="dragActive" class="schedule-drag-blur" aria-hidden="true">
+          <div
+            v-for="(box, index) in blurBoxes"
+            :key="`drag-blur-${index}`"
+            class="schedule-drag-blur__piece"
+            :style="box"
+          ></div>
+        </div>
+      </Transition>
+      <Transition name="schedule-float">
+        <div v-if="dragActive" class="schedule-drag-float" :class="floatingCardClass" :style="floatingStyle" aria-hidden="true">
+          <span class="schedule-drag-float__name">{{ drag?.name }}</span>
+          <span class="schedule-drag-float__meta">{{ floatingMeta }}</span>
+          <span class="schedule-drag-float__week">{{ drag?.weeks }}</span>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -845,6 +1159,7 @@ const addRowVisible = computed(() => {
 }
 
 .schedule-grid {
+  position: relative;
   display: grid;
   min-width: 760px;
   grid-template-columns: 5rem repeat(7, minmax(6.9rem, 1fr));
@@ -1040,8 +1355,47 @@ button.schedule-cell--free-selectable:hover {
 }
 
 .schedule-cell--drop-target {
-  border-color: rgba(107, 92, 231, 0.55);
-  background: rgba(107, 92, 231, 0.14);
+  border-color: rgba(217, 154, 22, 0.65);
+  background: rgba(253, 230, 138, 0.3);
+}
+
+.schedule-cell--calendar-focus {
+  z-index: 1;
+  border-color: rgba(13, 148, 136, 0.62) !important;
+  background: rgba(204, 251, 241, 0.58) !important;
+  box-shadow: inset 0 0 0 2px rgba(13, 148, 136, 0.46), 0 0 0 4px rgba(20, 184, 166, 0.12);
+  animation: calendar-cell-pulse 0.75s ease-in-out 3;
+}
+
+@keyframes calendar-cell-pulse {
+  0%, 100% { box-shadow: inset 0 0 0 2px rgba(13, 148, 136, 0.35), 0 0 0 3px rgba(20, 184, 166, 0.08); }
+  50% { box-shadow: inset 0 0 0 2px rgba(13, 148, 136, 0.7), 0 0 0 7px rgba(20, 184, 166, 0.18); }
+}
+
+/* 单人课表：空闲格默认是纸面留白，只有悬停时才出现操作色 */
+.schedule-board:not(.schedule-board--compare) .schedule-cell {
+  border-color: rgba(60, 50, 90, 0.055);
+  border-radius: 0.3rem;
+  background: rgba(255, 253, 251, 0.45);
+}
+
+.schedule-board:not(.schedule-board--compare) .schedule-cell--both-free {
+  border-color: rgba(60, 50, 90, 0.045);
+  background: transparent;
+}
+
+.schedule-board:not(.schedule-board--compare) .schedule-cell[data-day="5"],
+.schedule-board:not(.schedule-board--compare) .schedule-cell[data-day="6"] {
+  background: rgba(252, 248, 246, 0.6);
+}
+
+.schedule-board:not(.schedule-board--compare) button.schedule-cell:hover {
+  background: #effaf4;
+  border-color: rgba(16, 185, 129, 0.28);
+}
+
+.schedule-board:not(.schedule-board--compare) .schedule-cell__add {
+  color: #16a34a;
 }
 
 .schedule-course {
@@ -1056,10 +1410,10 @@ button.schedule-cell--free-selectable:hover {
   align-self: stretch;
   overflow: hidden;
   margin: 0.18rem;
-  border: 1px solid rgba(107, 92, 231, 0.22);
-  border-radius: 0.65rem;
-  padding: 0.48rem 0.55rem;
-  box-shadow: 0 5px 12px rgba(31, 27, 51, 0.05);
+  border: 1px solid rgba(107, 92, 231, 0.16);
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.48rem;
+  box-shadow: 0 2px 7px rgba(31, 27, 51, 0.035);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1111,26 +1465,185 @@ button.schedule-cell--free-selectable:hover {
   color: #9a7a36;
 }
 
+.schedule-invitation--focus {
+  animation: schedule-invitation-pulse 0.7s ease-in-out 3;
+  outline: 2px solid #f0b429;
+  outline-offset: 2px;
+}
+
+@keyframes schedule-invitation-pulse {
+  0%, 100% { box-shadow: 0 5px 14px rgba(127, 92, 18, 0.1); }
+  50% { box-shadow: 0 0 0 5px rgba(240, 180, 41, 0.28), 0 8px 22px rgba(127, 92, 18, 0.2); }
+}
+
+.schedule-board--drag-active {
+  border-color: rgba(217, 154, 22, 0.32);
+  box-shadow: 0 22px 60px rgba(120, 78, 10, 0.15);
+}
+
 .schedule-course--draggable {
   cursor: grab;
 }
 
 .schedule-course--dragging {
-  opacity: 0.3;
+  opacity: 0.14;
+  transform: scale(0.985);
+}
+
+.schedule-course--settling {
+  z-index: 3;
+  animation: schedule-course-settle 0.46s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes schedule-course-settle {
+  0% { transform: translateY(-8px) scale(1.03); box-shadow: 0 18px 34px rgba(31, 27, 51, 0.18); }
+  55% { transform: translateY(1px) scale(0.997); box-shadow: 0 5px 14px rgba(31, 27, 51, 0.06); }
+  100% { transform: translateY(0) scale(1); box-shadow: 0 2px 7px rgba(31, 27, 51, 0.035); }
 }
 
 .schedule-course--ghost {
+  position: absolute;
   z-index: 4;
-  border: 2px dashed rgba(73, 61, 176, 0.7);
-  background: rgba(107, 92, 231, 0.16);
-  color: #493db0;
+  margin: 0;
+  border: 2px dashed rgba(217, 154, 22, 0.72);
+  background: rgba(253, 230, 138, 0.2);
+  color: #75520d;
   pointer-events: none;
   box-shadow: none;
+  transition: left 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+  will-change: left, top, width, height;
+  animation: schedule-ghost-breathe 1.4s ease-in-out infinite;
+}
+
+.schedule-course--ghost--free {
+  box-shadow: 0 14px 30px rgba(180, 112, 12, 0.16);
+}
+
+.schedule-course--ghost--crowded {
+  border-color: rgba(217, 154, 22, 0.9);
+  background: rgba(253, 230, 138, 0.36);
+  color: #6f4c08;
+  box-shadow: 0 14px 30px rgba(180, 112, 12, 0.27);
+}
+
+.schedule-course--ghost--crowded .schedule-course__location {
+  color: #8a620d;
+}
+
+@keyframes schedule-ghost-breathe {
+  0%, 100% { opacity: 0.84; }
+  50% { opacity: 1; }
+}
+
+.schedule-drag-blur {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+}
+
+.schedule-drag-blur__piece {
+  position: fixed;
+  pointer-events: none;
+  background: rgba(248, 247, 252, 0.18);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.schedule-drag-float {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  display: flex;
+  width: min(15rem, 56vw);
+  flex-direction: column;
+  gap: 0.16rem;
+  padding: 0.58rem 0.68rem;
+  border: 1px solid rgba(217, 154, 22, 0.36);
+  border-left: 3px solid #d99a16;
+  border-radius: 0.65rem;
+  background: #fff8e7;
+  box-shadow: 0 20px 44px rgba(180, 112, 12, 0.22), 0 2px 8px rgba(120, 78, 10, 0.08);
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: top left;
+  will-change: transform;
+  transition: width 0.16s ease, height 0.16s ease, box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.schedule-drag-float--free {
+  border-color: rgba(217, 154, 22, 0.3);
+  background: #fffaef;
+}
+
+.schedule-drag-float--crowded {
+  border-color: rgba(217, 154, 22, 0.62);
+  border-left-color: #c9870b;
+  background: #fdf1d6;
+  box-shadow: 0 12px 28px rgba(180, 112, 12, 0.28), 0 0 0 1px rgba(217, 154, 22, 0.24);
+}
+
+.schedule-drag-float__name {
+  overflow: hidden;
+  color: #7c4a06;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.28;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-drag-float__meta {
+  overflow: hidden;
+  color: #9a7333;
+  font-size: 0.58rem;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-drag-float__week {
+  margin-top: auto;
+  padding-top: 0.16rem;
+  color: #9a7333;
+  font-size: 0.55rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.schedule-float-enter-active {
+  transition: opacity 0.12s ease;
+}
+
+.schedule-float-enter-from {
+  opacity: 0;
+}
+
+.schedule-float-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.schedule-float-leave-to {
+  opacity: 0;
+}
+
+.schedule-blur-enter-active {
+  transition: opacity 0.08s ease;
+}
+
+.schedule-blur-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.schedule-blur-enter-from,
+.schedule-blur-leave-to {
+  opacity: 0;
 }
 
 .schedule-course--ghost .schedule-course__location {
-  color: #493db0;
-  opacity: 0.8;
+  color: #8a620d;
+  opacity: 0.86;
 }
 
 .schedule-course__resize {
@@ -1153,11 +1666,11 @@ button.schedule-cell--free-selectable:hover {
   height: 3px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(107, 92, 231, 0.32);
 }
 
 .schedule-course--event .schedule-course__resize::after {
-  background: rgba(255, 255, 255, 0.45);
+  background: rgba(20, 184, 166, 0.36);
 }
 
 :global(body.schedule-dragging) {
@@ -1207,18 +1720,68 @@ button.schedule-cell--free-selectable:hover {
 
 .schedule-course--single,
 .schedule-course--mine {
-  background: linear-gradient(145deg, rgba(107, 92, 231, 0.93), rgba(139, 124, 240, 0.86));
-  color: white;
+  border-color: rgba(107, 92, 231, 0.16);
+  border-left: 3px solid #6b5ce7;
+  background: #f2effd;
+  color: #3f3498;
+}
+
+.schedule-course--single:hover {
+  border-color: rgba(107, 92, 231, 0.3);
+  background: #eeebfd;
 }
 
 .schedule-course--partner {
-  border-color: rgba(240, 166, 200, 0.44);
-  background: linear-gradient(145deg, rgba(240, 166, 200, 0.92), rgba(251, 191, 211, 0.86));
+  border-color: rgba(240, 166, 200, 0.34);
+  border-right: 3px solid #e88ab8;
+  background: #fdf1f7;
   color: #6e3155;
 }
 
-.schedule-course--event { border: 2px dashed currentColor; }
-.schedule-course--single.schedule-course--event { background: #0f766e; color: white; }
+.schedule-course--event {
+  border: 1.5px dashed rgba(20, 184, 166, 0.55);
+}
+
+.schedule-course--single.schedule-course--event {
+  border-color: rgba(20, 184, 166, 0.5);
+  border-left: 3px solid #14b8a6;
+  background: #effaf7;
+  color: #0f766e;
+}
+
+.schedule-calendar-block {
+  z-index: 5;
+  border: 1px solid rgba(20, 184, 166, 0.35);
+  border-left: 3px solid #14b8a6;
+  background: #eafaf5;
+  color: #0f766e;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.08);
+}
+
+.schedule-calendar-block__badge {
+  color: #0f766e;
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.78;
+}
+
+.schedule-calendar-block .schedule-course__location,
+.schedule-calendar-block .schedule-course__week {
+  color: #4d8f84;
+}
+
+.schedule-calendar-block--focus {
+  outline: 2px solid rgba(13, 148, 136, 0.62);
+  outline-offset: 2px;
+  animation: calendar-block-pulse 0.75s ease-in-out 3;
+}
+
+@keyframes calendar-block-pulse {
+  0%, 100% { box-shadow: 0 8px 20px rgba(15, 118, 110, 0.08), 0 0 0 2px rgba(20, 184, 166, 0.08); }
+  50% { box-shadow: 0 12px 28px rgba(15, 118, 110, 0.16), 0 0 0 6px rgba(20, 184, 166, 0.16); }
+}
 
 .schedule-course__name {
   display: -webkit-box;
@@ -1226,9 +1789,9 @@ button.schedule-cell--free-selectable:hover {
   width: 100%;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .schedule-course__location,
@@ -1236,16 +1799,24 @@ button.schedule-cell--free-selectable:hover {
   display: block;
   overflow: hidden;
   width: 100%;
-  margin-top: 0.23rem;
+  margin-top: 0.2rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.58rem;
-  opacity: 0.82;
+  color: #756d96;
+  font-size: 0.56rem;
+  line-height: 1.25;
+  opacity: 0.92;
+}
+
+.schedule-course--single.schedule-course--event .schedule-course__location,
+.schedule-course--single.schedule-course--event .schedule-course__week {
+  color: #4d8f84;
 }
 
 .schedule-course__week {
   margin-top: auto;
-  opacity: 0.68;
+  padding-top: 0.12rem;
+  opacity: 0.8;
 }
 
 .schedule-board__empty {

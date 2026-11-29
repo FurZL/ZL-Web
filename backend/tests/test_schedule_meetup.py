@@ -50,6 +50,7 @@ def test_fixed_appointment_flow_with_local_postgres():
                                 username=tag,
                                 email=tag + "@example.test",
                                 display_name=f"约定测试 {index}",
+                                avatar_url=f"https://assets.example.test/{tag}.webp" if index else None,
                                 hashed_password="test",
                                 status="active",
                                 is_active=True,
@@ -109,6 +110,15 @@ def test_fixed_appointment_flow_with_local_postgres():
                             assert created["fixed"]["weekday"] == 2
                             assert created["fixed"]["lesson_start"] == 1
                             assert created["fixed"]["lesson_end"] == 2
+                            assert {p["username"] for p in created["participants"]} == {
+                                users[0].username,
+                                users[1].username,
+                            }
+                            organizer = next(p for p in created["participants"] if p["username"] == users[0].username)
+                            invitee = next(p for p in created["participants"] if p["username"] == users[1].username)
+                            assert organizer["display_name"] == "约定测试 0"
+                            assert invitee["display_name"] == "约定测试 1"
+                            assert invitee["avatar_url"] == users[1].avatar_url
 
                             await call(
                                 "POST",

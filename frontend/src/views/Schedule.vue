@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useDialog } from '@/composables/useDialog'
 import { fetchSiteConfig, useSiteConfig } from '@/composables/useSiteConfig'
 import Step1Upload from '@/components/schedule/Step1Upload.vue'
@@ -10,7 +11,7 @@ import ScheduleInvitationDialog from '@/components/schedule/ScheduleInvitationDi
 import ScheduleSlotEditor from '@/components/schedule/ScheduleSlotEditor.vue'
 import ScheduleImportDialog from '@/components/schedule/ScheduleImportDialog.vue'
 import ScheduleGroupPanel from '@/components/schedule/ScheduleGroupPanel.vue'
-import { DAYS, appendSchedulePeriod, normalizeScheduleTiming, scheduleWeeks } from '@/components/schedule/calendar'
+import { DAYS, appendSchedulePeriod, calendarEntryGridPosition, normalizeScheduleTiming, scheduleWeeks } from '@/components/schedule/calendar'
 import ScheduleTimingEditor from '@/components/schedule/ScheduleTimingEditor.vue'
 import {
   compareSchedules,
@@ -26,6 +27,7 @@ import {
   getMySchedules,
   getSharedSchedule,
   previewSchedulePdf,
+  previewScheduleText,
   respondAppointment,
   setScheduleVisibility,
   updateScheduleMeta,
@@ -33,6 +35,7 @@ import {
 import type { CalendarEntry, AppointmentDetail, CompareFreeSlot, ScheduleCompareResult, ScheduleGroupMember, ScheduleRecord, ScheduleSlot, ScheduleTiming } from '@/types'
 
 const step = ref(1)
+const route = useRoute()
 const { showToast, showConfirm } = useDialog()
 const { scheduleConfig } = useSiteConfig()
 
@@ -125,9 +128,20 @@ onMounted(() => {
   void fetchSiteConfig(true)
   void loadMine()
   window.addEventListener('message', onScheduleExtensionMessage)
+  window.addEventListener('focus', refreshCalendarData)
+  document.addEventListener('visibilitychange', refreshCalendarData)
   window.postMessage({ source: 'furzl-schedule-page', type: 'READY' }, window.location.origin)
 })
-onUnmounted(() => window.removeEventListener('message', onScheduleExtensionMessage))
+onUnmounted(() => {
+  window.removeEventListener('message', onScheduleExtensionMessage)
+  window.removeEventListener('focus', refreshCalendarData)
+  document.removeEventListener('visibilitychange', refreshCalendarData)
+})
+
+function refreshCalendarData() {
+  if (document.hidden) return
+  void loadAppointments()
+}
 
 // ---------- 课表内的约定邀请 ----------
 const appointments = ref<AppointmentDetail[]>([])
@@ -145,6 +159,74 @@ const gridInvitations = computed(() => appointments.value.filter(item => (
 )))
 const groupInvitations = computed(() => appointments.value.filter(item => item.is_group && ['pending', 'confirmed'].includes(item.status)))
 const invitationSchedules = computed(() => mySchedules.value.filter(item => !item.is_archived))
+
+const focusInvitationId = ref<string | null>(null)
+const focusedGroupId = ref<string | null>(null)
+const focusInvitation = computed(() => (
+  focusInvitationId.value
+    ? appointments.value.find(item => item.id === focusInvitationId.value) ?? null
+    : null
+))
+const focusWeek = computed(() => focusInvitation.value?.fixed?.week ?? null)
+const focusAt = computed(() => typeof route.query.focusAt === 'string' ? route.query.focusAt : '')
+
+interface CalendarFocus {
+  week: number
+  weekday: number
+  start: number
+  end: number
+  key: string
+}
+const calendarFocus = ref<CalendarFocus | null>(null)
+
+function focusCalendarEntry(entry: CalendarEntry) {
+  step.value = 1
+  const schedule = activeSchedule.value
+  if (!schedule) {
+    showToast('课表还没加载好，请稍后再试')
+    return
+  }
+  if (!schedule.timing.term_start) {
+    showToast('先在「作息设置」里填写学期第一周周一，才能定位到具体周')
+    return
+  }
+  const position = calendarEntryGridPosition(entry, schedule.timing)
+  if (!position) {
+    showToast('这条日程不在当前学期的周次范围内')
+    return
+  }
+  calendarFocus.value = {
+    ...position,
+    key: `${entry.id}-${Date.now()}`,
+  }
+  showToast(`已定位到第 ${position.week} 周 ${DAYS[position.weekday]}第 ${position.start}${position.end > position.start ? `–${position.end}` : ''} 节`)
+}
+
+watch(
+  () => [route.query.focusInvitation, route.query.focusAt] as const,
+  ([id]) => {
+    if (typeof id !== 'string' || !id) return
+    step.value = 1
+    focusInvitationId.value = id
+  },
+  { immediate: true },
+)
+
+watch(
+  [focusInvitation, () => step.value],
+  async ([invitation]) => {
+    if (!invitation?.is_group || step.value !== 1) return
+    await nextTick()
+    const element = document.querySelector<HTMLElement>(`[data-group-invitation-id="${invitation.id}"]`)
+    if (!element) return
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    element.focus({ preventScroll: true })
+    focusedGroupId.value = invitation.id
+    window.setTimeout(() => {
+      if (focusedGroupId.value === invitation.id) focusedGroupId.value = null
+    }, 1800)
+  },
+)
 
 const calendarEntries = ref<CalendarEntry[]>([])
 let generation = 0
@@ -448,6 +530,29 @@ const pdfPreview = ref<{ name: string; slots: ScheduleSlot[]; warnings: string[]
 const pdfImportId = ref('')
 const pdfSaving = ref(false)
 const pdfError = ref('')
+const previewKind = ref<'pdf' | 'text'>('pdf')
+const previewImportTitle = computed(() => previewKind.value === 'text' ? '确认导入 HTML / CSV 课表' : '确认导入 PDF 课表')
+
+async function parseTextFile(file: File) {
+  if (uploading.value || pdfSaving.value) return
+  uploading.value = true
+  uploadError.value = ''
+  try {
+    const result = await previewScheduleText(file)
+    previewKind.value = 'text'
+    pdfPreview.value = {
+      name: result.suggested_name || '导入课表',
+      slots: result.slots,
+      warnings: result.warnings ?? [],
+    }
+    pdfImportId.value = `text-${Date.now()}`
+    pdfError.value = ''
+  } catch (error) {
+    uploadError.value = error instanceof Error ? error.message : 'HTML/CSV 解析失败，请检查文件'
+  } finally {
+    uploading.value = false
+  }
+}
 
 async function parsePdfFile(file: File) {
   if (uploading.value || pdfSaving.value) return
@@ -455,6 +560,7 @@ async function parsePdfFile(file: File) {
   uploadError.value = ''
   try {
     const result = await previewSchedulePdf(file)
+    previewKind.value = 'pdf'
     pdfPreview.value = {
       name: result.suggested_name || 'PDF 导入课表',
       slots: result.slots,
@@ -488,7 +594,7 @@ async function savePdfImport(value: { importId: string; name: string; slots: Sch
     step.value = 1
     showToast(`已导入 ${value.slots.length} 条课程，默认仅自己可见`)
   } catch (error) {
-    pdfError.value = error instanceof Error ? error.message : 'PDF 课表保存失败，请重试'
+    pdfError.value = error instanceof Error ? error.message : '课表保存失败，请重试'
   } finally {
     pdfSaving.value = false
   }
@@ -501,8 +607,12 @@ async function uploadFile(f: File) {
     await parsePdfFile(f)
     return
   }
+  if (name.endsWith('.csv') || name.endsWith('.html') || name.endsWith('.htm')) {
+    await parseTextFile(f)
+    return
+  }
   if (!name.endsWith('.ics') && !name.endsWith('.txt')) {
-    uploadError.value = '仅支持 .ics / .txt / .pdf 文件'
+    uploadError.value = '仅支持 .ics / .txt / .pdf / .csv / .html 文件'
     return
   }
   uploading.value = true
@@ -750,6 +860,11 @@ async function compareGroupMember(payload: GroupComparePayload) {
       :slot-moving="slotMoving"
       :meta-saving="metaSaving"
       :invitations="gridInvitations"
+      :focus-invitation-id="focusInvitation && !focusInvitation.is_group ? focusInvitation.id : null"
+      :focus-week="focusWeek"
+      :focus-at="focusAt"
+      :focus-record="calendarFocus"
+      :calendar-entries="calendarEntries"
       :file-import-enabled="scheduleConfig.file_import_enabled"
       :public-share-enabled="scheduleConfig.public_share_enabled"
       @select="activeSchedule = $event"
@@ -771,10 +886,14 @@ async function compareGroupMember(payload: GroupComparePayload) {
       @invitation="openInvitation"
     />
     <template v-if="step === 1">
-    <CalendarAgenda :entries="calendarEntries" @refresh="loadAppointments" />
+    <CalendarAgenda :entries="calendarEntries" :appointments="appointments" @refresh="loadAppointments" @focus="focusCalendarEntry" />
     <section v-if="groupInvitations.length" class="mt-5 border-t border-primary-100 pt-4">
       <h2 class="text-base font-semibold text-ink">群组邀约</h2>
-      <button v-for="invitation in groupInvitations" :key="invitation.id" class="mt-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-primary-100 bg-white px-4 py-3 text-left text-sm" @click="openInvitation(invitation.id)">
+      <button v-for="invitation in groupInvitations" :key="invitation.id"
+        :data-group-invitation-id="invitation.id"
+        class="mt-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-primary-100 bg-white px-4 py-3 text-left text-sm transition"
+        :class="{ 'border-amber-300 ring-2 ring-amber-300': focusedGroupId === invitation.id }"
+        @click="openInvitation(invitation.id)">
         <span class="font-medium text-ink">{{ invitation.title }}</span><span class="text-sub">{{ invitation.status === 'confirmed' ? '已确认' : invitation.viewer_participant.status === 'invited' ? '待你回应' : '等待成员回应' }} · {{ invitation.fixed ? new Date(invitation.fixed.starts_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '' }}</span>
       </button>
     </section>
@@ -852,7 +971,7 @@ async function compareGroupMember(payload: GroupComparePayload) {
       :import-id="pdfImportId"
       :initial-name="pdfPreview.name"
       :slots="pdfPreview.slots"
-      :title="'确认导入 PDF 课表'"
+      :title="previewImportTitle"
       :notices="pdfPreview.warnings"
       :saving="pdfSaving"
       :error="pdfError"

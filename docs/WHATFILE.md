@@ -82,7 +82,7 @@
 | `bootstrap.ts` | 登录态初始化（bootstrapAuth 共享 Promise，供 App 和路由守卫等待会话恢复） |
 | `oauth.ts` | QQ 登录/绑定、回调会话交换、本人第三方绑定查询/解绑 API 封装 |
 | `profile.ts` | 个人主页 API 封装（布局读写、发布/丢弃、主题、素材清单、匿名公开页、图片展示授权） |
-| `schedule.ts` | 课表 API（上传、手工创建、编辑保存、课表架命名/存档/排序、PDF 预览、群组创建/加入/审批/共享/对比、对比页固定时间约定、读取、按周对比、可见性、删除） |
+| `schedule.ts` | 课表 API（上传、手工创建、编辑保存、课表架命名/存档/排序、PDF/HTML/CSV 预览、群组创建/加入/审批/共享/对比、对比页固定时间约定、读取、按周对比、可见性、删除） |
 | `site.ts` | 站点/公告 API（公开配置/页脚/法律/社团介绍/公告 CRUD/管理设置读写） |
 | `events.ts` | 活动 API（列表/详情/报名/取消/签到 + 管理 CRUD/报名列表/管理员签到） |
 | `index.ts` | API 模块统一导出（re-export client / token / schedule / site / events / pages / adminImages / profile / oauth） |
@@ -145,17 +145,17 @@
 
 | 文件 | 用途 |
 |---|---|
-| `Step1Upload.vue` | Step 1：课表架容器、可编辑周网格、上传/分享/切换；支持 ICS/TXT/PDF 选择，把网格拖动、加节、课表架事件和课表内的约定邀请卡片转给页面处理 |
+| `Step1Upload.vue` | Step 1：课表架容器、可编辑周网格、上传/分享/切换；支持 ICS/TXT/PDF/HTML/CSV 选择，把网格拖动、加节、课表架事件和课表内的约定邀请卡片转给页面处理 |
 | `ScheduleGroupPanel.vue` | 群组对比面板：创建/加入/审批、共享课表、逐人对比及多人协作入口 |
 | `GroupAvailability.vue` | 选择群成员、查询单周共同空闲并发起群组固定时间邀约 |
 | `ScheduleShelf.vue` | 课表架：卡片式列出在用课表与历史课表，支持内联命名、拖动/方向键排序、存档/恢复、公开开关、切换与删除；新建空白课表入口 |
 | `ScheduleMiniPreview.vue` | 课表架卡片的迷你周网格缩略图：按星期/节次比例绘制课程与日程色块 |
 | `ScheduleWeekPicker.vue` | 周次选择器；完整模式为学期总览 + 横向周次胶囊，`compact` 模式压缩为「‹ / 全学期下拉 / ›」单行 |
-| `ScheduleWeekGrid.vue` | 单人/双人周网格；表头在星期下显示对应日期（具体周取该周，全学期按当前教学周并标注第 N 周）；对比模式把双方课程合并成低饱和共享块（左紫/右粉侧条、同课只显示一次、不同课补 TA 行、同教室琥珀圆点），空闲格平面化，表头可选中整列并浮起绿框；绿色空闲格支持按住拖动选择连续节次（实时高亮、遇忙碌截断），松手抛 freePin；悬停抛 freeHover；同格条目分列，点击空白新增/卡片编辑，日程虚线样式；待处理约定以虚线邀请卡片显示在对应周/节次；按作息时间显示上午/中午/下午/晚上分段（边界来自 timing.segments）；底部内嵌“添加一节”，鼠标/触控笔拖动卡片换星期与节次、拖卡片底部调整结束节次（带落点幽灵与失败回滚） |
+| `ScheduleWeekGrid.vue` | 单人/双人周网格；表头在星期下显示对应日期（具体周取该周，全学期按当前教学周并标注第 N 周）；对比模式把双方课程合并成低饱和共享块（左紫/右粉侧条、同课只显示一次、不同课补 TA 行、同教室琥珀圆点），空闲格平面化，表头可选中整列并浮起绿框；绿色空闲格支持按住拖动选择连续节次（实时高亮、遇忙碌截断），松手抛 freePin；悬停抛 freeHover；同格条目分列，点击空白新增/卡片编辑，日程虚线样式；待处理约定以虚线邀请卡片显示在对应周/节次；按作息时间显示上午/中午/下午/晚上分段（边界来自 timing.segments）；底部内嵌“添加一节”，鼠标/触控笔拖动卡片换星期与节次、拖卡片底部调整结束节次（带落点幽灵与失败回滚）；一次性日期日程以青色块显示在对应周网格并标记占用 |
 | `ScheduleSlotEditor.vue` | 课程/日程编辑弹窗；星期、节次、单周/多周、地点、隐私提示、保存与删除确认 |
-| `ScheduleImportDialog.vue` | 课表导入二次预览（浏览器扩展 / PDF）：显示课程、警告与默认作息，编辑课表名/学期起始日后私有保存 |
+| `ScheduleImportDialog.vue` | 课表导入二次预览（浏览器扩展 / PDF / HTML / CSV）：显示课程、警告与默认作息，编辑课表名/学期起始日后私有保存 |
 | `ScheduleTimingEditor.vue` | 课表作息二级窗格；1–24 节动态增删、第一节开始时间、统一课时/间隔、学期第一周、时段边界（中午/下午/晚上开始）、逐节时间预览与特殊间隔调整；追加一节与网格共用 `nextSchedulePeriod` 规则 |
-| `calendar.ts` | 默认/兼容课表作息、时段边界默认与规范化、下一节默认时间与追加规则、上午/中午/下午/晚上分段判断、周次范围、单双周用到的周列表、周次文本解析/格式化与节次常量 |
+| `calendar.ts` | 默认/兼容课表作息、时段边界默认与规范化、下一节默认时间与追加规则、上午/中午/下午/晚上分段判断、周次范围、单双周用到的周列表、周次文本解析/格式化、节次常量；`calendarEntryGridPosition` 把一次性日期日程换算成周次/星期/节次 |
 | `Step2Partner.vue` | Step 2：搜索圈友用户名、查看对方课表预览 |
 | `Step3Result.vue` | Step 3：对比结果周课表网格；顶部用一行小标签显示共同空闲/同教室/冲突；课程按双方占用合并成共享块，推荐空闲/同教室/冲突全部在网格内呈现，表头可选中整列并浮起绿框；悬停空闲格出邀约二级浮窗，拖动连续空闲格选择多节、松手固定浮窗后发送（单击 1 节）；周次选择用紧凑模式，网格上方放约定周次与邀请状态 |
 | `ScheduleInvitationDialog.vue` | 课表网格邀请卡片的接受/婉拒弹窗：展示具体时间、选择参与课表、错误提示 |
@@ -237,7 +237,7 @@
 | `Home.vue` | 首页（Hero 横幅、社团简介、最新公告卡片[真实 API]、精选图片瀑布流预览[真实 API]） |
 | `About.vue` | 社团介绍（社团故事[从 /club/intro API 拉取，可后台编辑]、成员展示网格[头像悬停放大并可进入成员公开主页]、加入方式） |
 | `Gallery.vue` | 公开图片展示（标签筛选、瀑布流图片列表、图片详情弹窗、上传入口 [摄影师/管理员]） |
-| `Schedule.vue` | 课表对比工具（三步流程：上传课表 → 选对比对象 → 网格可视化对比结果；走真实 API）；课表架命名/存档/排序、PDF 预览导入、群组逐人对比入口、对比页固定时间约定、课表网格内的约定邀请卡片与接受弹窗、网格内添加节次与拖动/拉伸课程在此统一持久化 |
+| `Schedule.vue` | 课表对比工具（三步流程：上传课表 → 选对比对象 → 网格可视化对比结果；走真实 API）；课表架命名/存档/排序、PDF/HTML/CSV 预览导入、群组逐人对比入口、对比页固定时间约定、课表网格内的约定邀请卡片与接受弹窗、网格内添加节次与拖动/拉伸课程在此统一持久化 |
 | `Profile.vue` | 个人空间（本人布局与私有相册、公开主页链接分享、QQ 账号绑定/解绑；访客可读取已发布主页，统计在前台每分钟刷新） |
 | `ProfileEditor.vue` | 个人主页编辑页（/profile/me/edit，模块库/画布/属性/主题/预览、快捷键、离开前未保存提示、统计在前台每分钟刷新） |
 | `Login.vue` | 登录页（用户名/密码、登录按钮[触发滑块人机验证]、注册关闭时隐藏去注册链接、第三方登录开关下显示 QQ 登录并先做拼图验证） |
@@ -273,7 +273,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `pyproject.toml` | Python 项目配置（依赖声明、pytest 配置、项目元数据；含 pdfplumber、python-multipart） |
+| `pyproject.toml` | Python 项目配置（依赖声明、pytest 配置、项目元数据；含 pdfplumber、lxml、python-multipart） |
 | `alembic.ini` | Alembic 数据库迁移工具配置（迁移脚本目录、日志级别） |
 | `run.py` | 启动入口（解决 Windows 上 uvicorn ProactorEventLoop 与 psycopg SelectorEventLoop 冲突；--host 参数支持监听所有接口） |
 | `.env` | 本地开发环境变量（真实密钥：DATABASE_URL、COS_SECRET_* 等；已 gitignore，勿提交） |
@@ -311,7 +311,7 @@
 | `oauth.py` | QQ OAuth 端点（providers、start、bind-start、callback、bind；state/临时凭证存 Redis，callback 可写 Refresh Cookie） |
 | `images.py` | 公开图片端点（GET /images 列表、GET /images/{id} 详情、POST upload-intent、upload-complete、DELETE 删除、POST 举报、GET 下载） |
 | `profile.py` | 个人空间端点（资料/相册/头像、布局 GET/PUT/publish/discard、主题 PUT、素材 GET、图片展示授权 PATCH、匿名公开主页 GET、本人第三方绑定 GET/DELETE） |
-| `schedule.py` | 课表、约饭与日期日程端点（手工创建、本人编辑保存、上传、读取、按周对比、可见性、公开查询、删除）；课表架重命名/存档/排序（PATCH、PUT /order）；PDF 预览（POST /pdf-preview，内存解析、不落库） |
+| `schedule.py` | 课表、约饭与日期日程端点（手工创建、本人编辑保存、上传、读取、按周对比、可见性、公开查询、删除）；课表架重命名/存档/排序（PATCH、PUT /order）；PDF/HTML/CSV 预览（POST /pdf-preview、POST /text-preview，内存解析、不落库） |
 | `schedule_groups.py` | 课表群组端点：列表/创建/邀请码加入/详情/改名/解散/共享课表/审批/移除（前缀 `/schedule/groups`） |
 | `admin_schedule.py` | 管理员课表配置、脱敏聚合概况及设置变更审计接口 |
 | `admin_audit.py` | 管理员审计记录查询，支持筛选和分页 |
@@ -394,8 +394,9 @@
 | `profile_image.py` | 私有相册服务（本人前缀和存储桶校验、短期素材票据） |
 | `profile_media.py` | 私有图片短期票据生成与验证，公开图片实时检查发布状态和授权 |
 | `profile_layout.py` | 布局草稿服务（模块校验、素材授权、短期票据及统计） |
-| `schedule.py` | 课表解析与对比算法（CourseSlot 数据类、ICS 解析、ZJUT TXT 解析、compare 对比：周次交集/同教室/冲突/空闲时段）；PDF 文件走 `schedule_pdf.py`，上传接口提示使用预览导入 |
+| `schedule.py` | 课表解析与对比算法（CourseSlot 数据类、ICS 解析、ZJUT TXT 解析、compare 对比：周次交集/同教室/冲突/空闲时段）；PDF 文件走 `schedule_pdf.py`，HTML/CSV 走 `schedule_text_import.py`，上传接口提示使用预览导入 |
 | `schedule_pdf.py` | 教务 PDF 课表解析：pdfplumber 表格/列映射、同格多课、合并节次、跨页课程名拼接、页眉页脚与 PII 过滤；返回 slots、warnings、建议名称 |
+| `schedule_text_import.py` | HTML/CSV 课表解析：识别「星期 × 节次」HTML 表格（含 rowspan/colspan、单双周、教室/校区），或按中英文表头别名解析 CSV；只内存解析，不保存原文 |
 | `schedule_service.py` | 课表业务服务；手工创建、本人编辑与版本冲突保护、课表架重命名/存档/拖动排序、上传/查询/可见性/删除，公开读取时脱敏个人日程并排除存档课表 |
 | `schedule_group.py` | 课表群组服务：创建/邀请码加入/审批/退群/移除/解散、成员共享课表、逐人共同空闲/共同忙碌/单方忙碌/同教室统计，群内事件脱敏 |
 | `schedule_group_meeting.py` | 多成员真实日期/作息共同空闲计算与固定时间群组邀约 |
@@ -413,7 +414,7 @@
 | 文件 | 用途 |
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
-| `aliyun.py` | 阿里云短信 Provider（SMS_PROVIDER=aliyun 时启用） |
+| `sms/aliyun.py` | 阿里云短信 Provider（SMS_PROVIDER=aliyun 时启用） |
 | `qq.py` | QQ 互联 OAuth Provider（授权地址、code 换 token、OpenID/UnionID 和用户资料解析） |
 | `factory.py` | Provider 工厂（get_storage_provider / get_email_provider[EMAIL_PROVIDER=smtp→SmtpEmailProvider] / get_sms_provider / get_captcha_provider / get_human_verification_provider，按配置选择实现） |
 | `storage/base.py` | 存储 Provider 抽象基类（presign_upload / presign_download / head_object / delete_object / get_object_bytes / put_object_bytes / public_url） |
@@ -500,7 +501,7 @@
 | `test_admin_schedule.py` | 本地 PostgreSQL 事务回滚集成测试：配置权限、功能门控、公开配置、聚合概况与审计 |
 | `test_admin_audit.py` | 审计权限、管理操作覆盖、分页筛选、敏感字段保护与写入失败回滚集成测试 |
 | `test_admin_dashboard_reports.py` | 仪表盘、举报处理、账号权限和审计 PostgreSQL 集成测试 |
-| `test_schedule_parser.py` | 课表解析测试（ZJUT TXT 格式/周次范围/节次解析/空格/换行/异常格式） |
+| `test_schedule_parser.py` | 课表解析测试：ZJUT TXT 格式/周次范围/节次解析/异常格式，以及 HTML 表格 rowspan、CSV 表头别名与节次映射 |
 | `test_image_processing.py` | 图片处理测试（WebP 生成/尺寸裁剪/防解压炸弹/非法文件拒绝） |
 | `test_image_jobs.py` | 图片任务事务、租约恢复、重试、权限和审计测试 |
 | `test_runtime_readiness.py` | PostgreSQL/Redis 就绪与失败响应测试 |
@@ -538,7 +539,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 已实现的 130 个 API 路径 / 153 个方法端点；含图片任务、群组协作与审计接口参考 |
+| `API.md` | 已实现的 131 个 API 路径 / 154 个方法端点；含图片任务、群组协作、HTML/CSV 课表预览与审计接口参考 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
 | `DEPLOYMENT.md` | 部署说明（EdgeOne Pages + 宝塔 2C2G + 本机 PostgreSQL/Redis、关键步骤索引） |
 | `BT-DEPLOYMENT.md` | 宝塔生产部署、排障与备份操作说明 |
@@ -568,5 +569,5 @@
 | backend/migrations/versions/af1c280b769e_dated_meals.py | 汇合 main 迁移，升级到日期日程；遇到非空的旧原型预约会停止 |
 | backend/tests/test_meal_planner.py | 分钟边界、真实 PostgreSQL 上的 API 流程、隐私、失效与回滚验证 |
 | backend/tests/test_schedule_meetup.py | 对比页固定时间约定的真实 PostgreSQL 流程：创建、接受即写双方日程、取消清理 |
-| frontend/src/components/schedule/CalendarAgenda.vue | 本人按日期查看、新增、编辑、删除一次性日程 |
+| frontend/src/components/schedule/CalendarAgenda.vue | 本人按日期查看、新增、编辑、删除一次性日程；日程卡统一青色并可点击定位到对应周次课表，已确认约定显示参与人头像，悬浮上浮 |
 | backend/app/services/schedule_timing.py | 课表作息 1–24 节的生成/校验、默认 12 节兼容、时段边界默认/规范化，以及给约饭匹配使用的教学日历转换 |

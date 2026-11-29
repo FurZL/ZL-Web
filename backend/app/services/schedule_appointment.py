@@ -1,6 +1,7 @@
 """一对一邀请、选时、确认和个人日程。所有业务判断都在 API 内完成。"""
 
 from datetime import UTC, date, datetime, time, timedelta
+from types import SimpleNamespace
 
 from sqlalchemy import delete, func, select
 
@@ -10,6 +11,7 @@ from app.models.schedule_appointment import ScheduleAppointment as Meal
 from app.models.schedule_appointment import ScheduleAppointmentParticipant as Member
 from app.models.user import User
 from app.schemas.schedule import FixedAppointmentCreateRequest, MealWindow
+from app.services.avatar import get_avatar_public_url
 from app.services.image import ImageError
 from app.services.meal_times import CAMPUS, DAY, MINUTE, available, busy_intervals, recommend
 from app.services.schedule_timing import timing_to_calendar
@@ -73,15 +75,27 @@ def common_ids(members):
     return set.intersection(*(set(p.choices_json or []) for p in members))
 
 
+def public_avatar_url(avatar_url: str | None) -> str | None:
+    return get_avatar_public_url(SimpleNamespace(avatar_url=avatar_url))
+
+
 async def detail(db, meal, members, viewer, names=None):
     if names is None:
-        names = dict(
-            (
-                await db.execute(
-                    select(User.id, User.username).where(User.id.in_([m.user_id for m in members]))
+        rows = (
+            await db.execute(
+                select(User.id, User.username, User.display_name, User.avatar_url).where(
+                    User.id.in_([m.user_id for m in members])
                 )
-            ).all()
-        )
+            )
+        ).all()
+        names = {
+            row.id: {
+                "username": row.username,
+                "display_name": row.display_name,
+                "avatar_url": public_avatar_url(row.avatar_url),
+            }
+            for row in rows
+        }
     mode = (meal.preferences or {}).get("mode", "meal")
     fixed = None
     if mode in {"fixed", "group_fixed"}:
@@ -115,7 +129,9 @@ async def detail(db, meal, members, viewer, names=None):
         },
         "participants": [
             {
-                "username": names[m.user_id],
+                "username": names[m.user_id]["username"],
+                "display_name": names[m.user_id]["display_name"],
+                "avatar_url": names[m.user_id]["avatar_url"],
                 "role": m.role,
                 "status": m.status,
                 "has_chosen": bool(m.choices_json),
@@ -133,16 +149,20 @@ async def get_appointment_detail(db, appointment_id, user):
 async def list_appointments(db, user):
     mine = select(Member.appointment_id).where(Member.user_id == user.id)
     rows = await db.execute(
-        select(Meal, Member, User.username)
+        select(Meal, Member, User.username, User.display_name, User.avatar_url)
         .join(Member, Member.appointment_id == Meal.id)
         .join(User, User.id == Member.user_id)
         .where(Meal.id.in_(mine))
         .order_by(Meal.created_at.desc(), Member.role)
     )
     grouped, names = {}, {}
-    for meal, member, username in rows:
+    for meal, member, username, display_name, avatar_url in rows:
         grouped.setdefault(meal, []).append(member)
-        names[member.user_id] = username
+        names[member.user_id] = {
+            "username": username,
+            "display_name": display_name,
+            "avatar_url": public_avatar_url(avatar_url),
+        }
     return {
         "items": [
             await detail(db, m, ps, next(p for p in ps if p.user_id == user.id), names)

@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 当前代码的 OpenAPI 注册 **130 个 API 路径（153 个方法端点）**。本数量包含图片处理任务、仪表盘、举报处理、群组多人邀约、课表运营配置与审计等接口。
+> 当前代码的 OpenAPI 注册 **131 个 API 路径（154 个方法端点）**。本数量包含图片处理任务、仪表盘、举报处理、群组多人邀约、课表运营配置与审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -311,7 +311,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 
 ### 课表运营配置
 
-`GET /site/public-config` 包含 `schedule_config`，由四个布尔字段组成，默认均为 `true`：`file_import_enabled`（ICS/TXT 上传与 PDF 预览）、`group_join_enabled`（创建或加入群组）、`public_share_enabled`（新增公开分享）、`fixed_invite_enabled`（发起固定时间邀约）。浏览器扩展和手工创建不受文件导入开关影响。关闭时相应新操作由后端返回 403 `SCHEDULE_FEATURE_DISABLED`；已有公开课表不会自动撤销，用户仍可改回私有；已有群组和邀约仍可管理。配置发生变化后，已打开的课表页面需重新进入或刷新才能读取新配置，服务端立即执行新规则。
+`GET /site/public-config` 包含 `schedule_config`，由四个布尔字段组成，默认均为 `true`：`file_import_enabled`（ICS/TXT/HTML/CSV 上传与 PDF 预览）、`group_join_enabled`（创建或加入群组）、`public_share_enabled`（新增公开分享）、`fixed_invite_enabled`（发起固定时间邀约）。浏览器扩展和手工创建不受文件导入开关影响。关闭时相应新操作由后端返回 403 `SCHEDULE_FEATURE_DISABLED`；已有公开课表不会自动撤销，用户仍可改回私有；已有群组和邀约仍可管理。配置发生变化后，已打开的课表页面需重新进入或刷新才能读取新配置，服务端立即执行新规则。
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -328,6 +328,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | PUT | `/schedule/order` | Bearer，本人 | 课表架拖动排序（提交本人全部课表完整顺序） |
 | POST | `/schedule/manual` | Bearer | 创建手工课表（默认私有，返回 201） |
 | POST | `/schedule/pdf-preview` | Bearer | 解析 PDF 课表并返回预览（multipart，内存解析，不保存原文件） |
+| POST | `/schedule/text-preview` | Bearer | 解析 HTML/CSV 课表并返回预览（multipart，内存解析，不保存原文件） |
 | PUT | `/schedule/{schedule_id}/slots` | Bearer，本人 | 保存课程及个人日程；版本冲突返回 409 |
 | PUT | `/schedule/{schedule_id}/timing` | Bearer，本人 | 保存当前课表的节次作息；与 slots 共用 revision |
 | POST | `/schedule/upload-intent` | Bearer | 课表上传凭证 |
@@ -345,6 +346,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 - 课表架（2026-11-23）：`PATCH /schedule/{schedule_id}` 接受 `{ "original_name": "2026 秋 · 大三上" }` 和/或 `{ "is_archived": true }`，至少提供一项；名称去空白后 1–255。存档后课表仍出现在 `GET /schedule/mine` 中并带 `is_archived=true`，但不会再被按用户名/owner 的公开查询返回，也不能设为公开（先恢复，否则 422 `ARCHIVED_SCHEDULE`）；存档会自动撤销 `is_public`。恢复只改变 `is_archived`，公开状态需要重新开启。该状态是新增列 `schedules.is_archived`（Alembic `c4a91e7d2b60`），旧记录默认 false；重命名与存档不递增 revision。
 - 课表架拖动排序（2026-11-23）：`PUT /schedule/order` 接受 `{ "ids": ["…", "…"] }`，必须是本人全部课表的完整顺序；遗漏、重复或包含他人课表返回 409 `ORDER_MISMATCH`。服务端按数组位置写入 `schedules.sort_order`（Alembic `e9b2f7c4a1d0`），`GET /schedule/mine` 按 `sort_order ASC, created_at DESC` 返回。新建课表 `sort_order=0`，会排在同为 0 的旧课表之前；排序不递增 revision，也不改变存档或公开状态。
 - PDF 课表导入（2026-11-24）：`POST /schedule/pdf-preview` 接收 multipart 字段 `file`（仅 PDF，≤10 MB、≤5 页，需登录），在内存中用 `pdfplumber` 解析教务文字层表格，返回 `{suggested_name, slots, warnings}`。支持同一格多门课、合并节次和跨页续接（第 2 页 10–12 节详情与上一页课程名拼接）；页眉姓名/学号等个人信息不返回。原 PDF 不落库、不写对象存储、不记录原文。解析失败返回 422：`PDF_NO_TEXT`（疑似扫描件）、`PDF_LAYOUT_UNSUPPORTED`、`PDF_NO_COURSE`、`PDF_TOO_LARGE` 等。PDF 只提供节次、没有具体上下课时间，确认预览时仍使用默认作息；保存仍走 `POST /schedule/manual`。
+- HTML/CSV 课表导入（2026-11-29）：`POST /schedule/text-preview` 接收 multipart `file`（`.html` / `.htm` / `.csv`，≤2 MB），在内存中解析常见教务「星期 × 节次」表格或带表头的 CSV，返回 `{suggested_name, slots, warnings, format}`。HTML 支持 rowspan 合并节次、周次范围/单双周、教室与校区；CSV 支持课程名称/星期/开始节次/结束节次/周次/地点等中英文表头。原始文件不落库、不写对象存储、不记录原文；解析失败返回 422。保存仍走 `POST /schedule/manual`。
 - 教务浏览器扩展不新增后端端点：扩展只把用户确认发送的规范化课程交给本站课表页，本站预览后以 `POST /schedule/manual` 一次保存 `name`、`slots` 和 `timing`。扩展不读取 SSO 凭据；数据在本站确认前不写入账号。
 - `PUT /schedule/{schedule_id}/slots` 接受 `{ "revision": 0, "slots": [...] }`，整体替换当前课表的条目，包括导入的课程。允许空数组以删除全部条目。必须本人操作，其他用户返回 404；服务端锁行后比较版本，过期版本返回 409 `SCHEDULE_CONFLICT`，不写入；成功返回完整记录和递增后的 revision。原始导入文件不被覆盖。
 - 每条 slots 字段：`name`（非空 ≤255）、`location`（可空 ≤255）、`campus`（可空 ≤128）、`weekday`（0–6）、`lesson_start/lesson_end`（1–24，结束不早于开始）、`weeks`（1–53 的整数列表，保存时至少一周、去重排序）、`kind`（`course` 或 `event`，默认 course）。单条请求最多 500 个条目，编辑请求拒绝未知字段。
@@ -409,6 +411,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 - `window`：`date_from/date_to` 闭区间（最多 31 天，最晚一年内）；`daily_start/daily_end` 为每天可用范围；`duration_minutes` 为时段长度（15–1440；约饭表单 UI 仍限制 240，对比页固定约定按节次时长）；`buffer_minutes` 为前后各留路程（0–90）。可用时优先覆盖不同日期，靠近窗口中点的优先；最多 5 个，不用冲突时段凑数。候选只含 id、starts_at、ends_at。
 - `POST /appointments/fixed`：`week`（1–53）、`weekday`（0–6）、`lesson_start/lesson_end`（1–24）按发起人课表 `timing` 换算为具体日期和北京时间；`date_from=date_to=当天`，`daily_start/daily_end` 为节次起止。创建后状态 `pending`，不立即写日程；受邀者接受时必须带自己的 `schedule_id`，后端重新检查双方占用和该时段，通过后在**同一事务**为双方写 `CalendarEvent` 并置 `confirmed`；冲突返回 409 `APPOINTMENT_STALE`，不会单方写入。同一发起人向同一受邀人重复发送相同 `fixed_start` 且已有 pending/confirmed 邀请时返回 409 `INVITATION_EXISTS`。取消已确认约定会删除双方由该邀请产生的日程。固定约定不经过候选/共同选择，`mode="fixed"`、`selected_candidate_id="fixed"`。
 - `pending → choosing → confirming → confirmed`。未成约的邀请三天后过期；拒绝、取消均结束邀请。固定时间约定为 `pending → confirmed`（接受即写入）。最终确认锁住预约、参与账号和选定课表，并重新检查冲突。若碰撞则返回 409 `APPOINTMENT_STALE`，重新获取详情可见新候选。没有候选时可取消并扩大范围重约。
+- 预约详情的 `participants[]` 含 `username`、`display_name`、`avatar_url`、`role`、`status`、`has_chosen`、`confirmed_candidate_id`；`avatar_url` 为用户公开头像，可能为 `null`。前端日程卡据此显示参与人头像。
 - 后端：`meal_times.busy_intervals/recommend/available` 负责教学周换算、排名和复核；`schedule_appointment.create_appointment/create_fixed_appointment/respond/choose/confirm/cancel` 管理流程；`my_events/edit_event` 管理一次性日程。已确认约饭/约定按 (appointment_id, owner_id) 唯一，与课程 JSON 分开保存。
 
 ## 七、公告 `/announcements`
@@ -672,6 +675,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | `compareSchedules(slotsA, slotsB, week?)` | `week: number \| null = null`，返回 `Promise<ScheduleCompareResult>` | `POST /schedule/compare` |
 | `createManualSchedule(name, slots?, timing?)` | `(name: string, slots?: ScheduleSlot[], timing?: ScheduleTiming): Promise<ScheduleRecord>` | `POST /schedule/manual` |
 | `previewSchedulePdf(file)` | `(file: File): Promise<{ suggested_name: string; slots: ScheduleSlot[]; warnings: string[] }>` | `POST /schedule/pdf-preview` |
+| `previewScheduleText(file)` | `(file: File): Promise<{ suggested_name: string; slots: ScheduleSlot[]; warnings: string[]; format: 'html' \| 'csv' }>` | `POST /schedule/text-preview` |
 | `createFixedAppointment(data)` | `(data: FixedMeetupInvite): Promise<AppointmentDetail>`；`FixedMeetupInvite` 含 schedule_id、invitee_username、title、location?、week、weekday、lesson_start、lesson_end | `POST /schedule/appointments/fixed` |
 | `getScheduleGroups()` | `(): Promise<{items: ScheduleGroupSummary[]}>` | `GET /schedule/groups` |
 | `createScheduleGroup(name, joinMode?)` | `(name: string, joinMode?: 'open' \| 'approval'): Promise<ScheduleGroupSummary>` | `POST /schedule/groups` |
@@ -849,7 +853,7 @@ QQ 接口入口：`https://graph.qq.com/oauth2.0/authorize`、`/token`、`/me`�
 | `parse_weeks(text) -> list[int]` | 解析周次（`1-16周` 连续 / `1,3,5周` 指定） |
 | `parse_zjut_cell(cell, weekday) -> list[CourseSlot]` | 解析 ZJUT 课表单元格 |
 | `compare(slots_a, slots_b, week=None) -> dict` | 后端按周对比课程+日程 → `{same_classroom, both_free, overlaps, week}` |
-| `parse_schedule(data, filename) -> dict` | 按文件名识别格式解析（ICS/TXT）；PDF 请使用 `schedule_pdf.py` 的预览导入，不经上传接口保存 |
+| `parse_schedule(data, filename) -> dict` | 按文件名识别格式解析（ICS/TXT）；PDF 请使用 `schedule_pdf.py` 的预览导入，HTML/CSV 请使用 `schedule_text_import.py`，均不经上传接口保存 |
 | `parse_ics(data) -> list[CourseSlot]` | ICS 课表解析（VEVENT → CourseSlot） |
 | `parse_txt(data) -> list[CourseSlot]` | ZJUT TXT 课表解析 |
 | `ScheduleParseError` | 解析异常（code + message） |
@@ -861,6 +865,16 @@ QQ 接口入口：`https://graph.qq.com/oauth2.0/authorize`、`/token`、`/me`�
 | `parse_pdf_schedule(data) -> PdfParseResult` | 解析教务文字层 PDF 表格；支持同格多课、合并节次、跨页课程名拼接；返回课程、警告与建议名称 |
 | `PdfParseResult` | `slots`、`warnings`、`suggested_name` |
 | `PdfParseError` | `code` + `message`（如 `PDF_NO_TEXT` 扫描件、`PDF_LAYOUT_UNSUPPORTED`、`PDF_NO_COURSE`） |
+
+### `services/schedule_text_import.py` — HTML/CSV 课表解析（2026-11-29）
+
+| 函数/类 | 说明 |
+|---|---|
+| `parse_text_schedule(data, filename) -> TextImportResult` | 按扩展名解析 `.html/.htm/.csv`；失败抛 `ScheduleParseError` |
+| `_parse_html` | 识别「星期 × 节次」表格，展开 rowspan/colspan，解析课程名、周次、教室/校区与单双周 |
+| `_parse_csv` | 支持课程名称/星期/开始节次/结束节次/周次/地点等中英文表头别名 |
+| `TextImportResult` | `slots`、`warnings`、`suggested_name`、`format` |
+| `MAX_TEXT_BYTES` | 2 MB 内存解析上限 |
 
 ### `services/schedule_service.py` — 课表业务服务
 
