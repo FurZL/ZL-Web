@@ -35,7 +35,6 @@ interface ShelfDrag {
 
 const drag = ref<ShelfDrag | null>(null)
 const order = ref<string[]>([])
-const shelfRoot = ref<HTMLElement | null>(null)
 const newName = ref('我的学期课表')
 const renamingId = ref<string | null>(null)
 const renameDraft = ref('')
@@ -190,7 +189,7 @@ function onDragCancel(event: PointerEvent) {
 </script>
 
 <template>
-  <section ref="shelfRoot" class="mt-6">
+  <section class="mt-6">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary-500">Schedule shelf</p>

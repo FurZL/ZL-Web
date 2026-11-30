@@ -59,6 +59,8 @@ API 文档（仅开发环境）：http://127.0.0.1:8000/docs
 
 ### 3. 前端
 
+建议使用 Node.js 22 或更新的受支持 LTS 版本，并使用 npm 安装依赖。
+
 ```bash
 cd frontend
 npm install

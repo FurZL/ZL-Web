@@ -373,6 +373,8 @@ curl -s https://api.furzl.cn/api/v1/auth/login \
 | 构建命令 | `npm run build` |
 | 安装命令 | `npm ci` |
 
+构建环境建议使用 Node.js 22 或更新的受支持 LTS 版本；升级前端构建依赖后需确认 EdgeOne Pages 的 Node.js 版本并重新验证构建。
+
 环境变量：
 
 ```dotenv
