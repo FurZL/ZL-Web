@@ -26,6 +26,7 @@
 - 前端只保存 `localStorage.auth_session=1` 作为“可能已登录”的标记；退出登录、刷新失败或服务端撤销会话后清除。
 - Cookie 刷新和登出按 `FRONTEND_ORIGINS` 严格校验 Origin，缺失时检查 Referer；登录请求带 Origin 时也校验。无 Cookie 的显式 refresh body 客户端不依赖此校验。CORS 必须限定来源并允许凭据，禁止 `* + credentials`。
 - 每次刷新轮换令牌；重放已撤销令牌会撤销同一会话族，PostgreSQL 事务锁串行化同族刷新。浏览器支持 Web Locks 时跨标签页串行刷新；不支持时并发可能触发重放保护，需要重新登录。已签发 Access Token 在过期前仍有效。
+- 旧版灰度兼容默认关闭；启用时只接受满足时间边界的无 `purpose` 旧 Access Token，截止点加原 TTL 后自动失效。旧版实例刷新不会传递会话族，过渡期不能保证跨版本重放检测；过渡后应移除兼容配置。详见 `DEPLOYMENT.md`。
 - QQ OAuth 使用 Redis 保存 10 分钟有效、一次性消费的 `state` 和未绑定临时凭证；回调地址固定为 `https://www.furzl.cn/oauth/qq`，`return_to` 只接受站内绝对路径。
 - `QQ_APP_ID` / `QQ_APP_KEY` 只从环境变量或 Secret 注入，不写入 `site_settings`、不返回前端；后台 Provider 测试只返回是否配置与回调地址。
 - 登录、绑定、解绑和 OAuth 开始/完成均要校验账号状态；未审批/禁用账号不能通过 QQ 绕过审批。

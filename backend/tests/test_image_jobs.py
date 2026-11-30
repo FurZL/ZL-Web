@@ -25,6 +25,36 @@ from app.models.image_job import ImageProcessingJob
 from app.providers.storage.base import ObjectHead
 from app.services import image_processing, profile_image
 from app.workers import image_worker
+from scripts.reconcile_image_jobs import reconcile
+
+
+@pytest.mark.skipif(os.environ.get("MEAL_TEST_LOCAL_DB") != "1", reason="requires local PostgreSQL")
+def test_cutover_reconciliation_is_idempotent():
+    async def exercise():
+        assert make_url(settings.database_url).host in {"localhost", "127.0.0.1", "::1"}
+        engine = create_async_engine(settings.database_url)
+        try:
+            async with engine.connect() as connection:
+                outer = await connection.begin()
+                try:
+                    async with AsyncSession(bind=connection, expire_on_commit=False, join_transaction_mode="create_savepoint") as db:
+                        owner, image_id, stored_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+                        db.add_all([
+                            StoredObject(id=stored_id, bucket="test", object_key=f"private/profiles/{owner}/cutover", visibility="private", processing_status="pending"),
+                            ProfileImage(id=image_id, owner_id=owner, stored_object_id=stored_id),
+                        ])
+                        await db.flush()
+                        assert await reconcile(db, apply=False) == 1
+                        assert await reconcile(db, apply=True) == 1
+                        assert await reconcile(db, apply=True) == 0
+                        assert await reconcile(db, apply=False) == 0
+                        job = await db.scalar(select(ImageProcessingJob).where(ImageProcessingJob.kind == "profile", ImageProcessingJob.image_id == image_id))
+                        assert job and job.status == "pending"
+                finally:
+                    await outer.rollback()
+        finally:
+            await engine.dispose()
+    asyncio.run(exercise())
 
 
 @pytest.mark.skipif(os.environ.get("MEAL_TEST_LOCAL_DB") != "1", reason="requires local PostgreSQL")

@@ -50,7 +50,21 @@ def create_access_token(user_id: uuid.UUID, role: str) -> str:
 def decode_access_token(token: str) -> dict:
     payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"], options={"require": ["exp", "sub"]})
     if payload.get("purpose") != "access":
-        raise jwt.InvalidTokenError("Not an access token")
+        cutoff = settings.legacy_access_token_issued_before
+        issued = payload.get("iat")
+        expires = payload.get("exp")
+        legacy = (
+            "purpose" not in payload
+            and cutoff > 0
+            and type(issued) is int
+            and type(expires) is int
+            and issued <= cutoff
+            and issued < expires <= issued + settings.access_token_ttl_minutes * 60
+            and int(datetime.now(timezone.utc).timestamp())
+            <= cutoff + settings.access_token_ttl_minutes * 60
+        )
+        if not legacy:
+            raise jwt.InvalidTokenError("Not an access token")
     return payload
 
 

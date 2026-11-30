@@ -82,6 +82,14 @@ bash deploy/scripts/verify-backup-furry-zjut.sh /secure/backups/example.age
 
 图片任务在 PostgreSQL 中持久化，最多尝试 5 次，重启后过期租约可恢复；管理员可在图片管理的“处理任务”中查看和重试失败任务。处理是至少一次语义，不保证跨 COS 和数据库的严格原子性；运维仍需监控失败任务和日志。
 
+### 从旧版过渡（待生产演练）
+
+- 蓝绿并存前先用独立环境和生产数据的受控副本验证迁移、备份恢复、认证和回退。`f28c7d34a901` 给旧版会话插入提供数据库默认值，但旧版刷新不会传播会话族，过渡期不能声称具备完整的跨版本重放检测。
+- 从 `2b7e4c9d1a60` 升级时，必须以一次 PostgreSQL 事务执行完整迁移链至 `f28c7d34a901`；不得在 `b81e6a24f903` 与该 head 之间提交并继续运行旧实例，否则旧版登录/刷新可能因非空约束失败。先验证实际 Alembic 事务设置、锁等待和回滚行为。
+- 新版预启动时设置 `IMAGE_WORKER_ENABLED=false`，不得让新版 Worker 与旧版内存队列同时处理；旧版停止接收请求、所有旧 Worker 确认退出后，先运行 `python scripts/reconcile_image_jobs.py` 统计，再运行 `python scripts/reconcile_image_jobs.py --apply --old-workers-stopped` 补偿，最后启用新版 Worker。工具只补缺失的 pending/processing 图片任务，不处理失败项或已有任务；需要另行核对与监控。
+- `LEGACY_ACCESS_TOKEN_ISSUED_BEFORE` 默认 `0`（禁用）。仅在安全评估后，可设置为旧实例最后可能签发 Access Token 的 Unix 时间戳；兼容只接受缺少 `purpose` 且签发时间不晚于截止点、有效期不超过配置 TTL 的旧 Token，并在截止点加 TTL 后自动失效。保持旧版 `SECRET_KEY` 与 TTL；过渡结束后移除此配置。旧客户端并发刷新仍可能触发重放保护，需实测并准备重新登录提示。
+- 当前仅用独立 PostgreSQL 18.6 空库和合成数据完成迁移及测试；未验证真实生产数据、COS 策略、加密备份恢复、前后端并存或完整回退，不可据此直接宣布生产就绪。
+
 ## 图片代理域
 
 `PUBLIC_ASSET_BASE_URL` 用于公开图和头像；个人相册通过后端短期票据代理。上传仍由浏览器用 COS 预签名 URL 直传。生产建议：
@@ -91,7 +99,7 @@ PUBLIC_ASSET_BASE_URL=https://img.furzl.cn
 PUBLIC_API_BASE_URL=https://api.furzl.cn
 ```
 
-跨域部署必须设置 `PUBLIC_API_BASE_URL` 为浏览器可访问的 HTTPS API 源；留空只适用于前端同源代理 `/api/v1` 的部署。必须禁止 COS 与 CDN 直接读取 `private/` 和带开发前缀的私有路径，并验收旧链接不能绕过 API。API/CDN/反向代理日志不得记录图片票据查询字符串；不要缓存图片代理响应。代理读取原图目前占用单张文件的内存，上线时应设置并发限制并评估大图资源消耗。升级前执行 Alembic；旧 Access Token 会在刷新后恢复。
+跨域部署必须设置 `PUBLIC_API_BASE_URL` 为浏览器可访问的 HTTPS API 源；留空只适用于前端同源代理 `/api/v1` 的部署。必须禁止 COS 与 CDN 直接读取 `private/` 和带开发前缀的私有路径，并验收旧链接不能绕过 API。API/CDN/反向代理日志不得记录图片票据查询字符串；不要缓存图片代理响应。代理读取原图目前占用单张文件的内存，上线时应设置并发限制并评估大图资源消耗。升级与认证过渡注意事项见上节。
 
 ## 环境变量
 

@@ -120,7 +120,7 @@ async def _worker(name: int):
 
 
 async def start_workers() -> None:
-    if _workers:
+    if _workers or not settings.image_worker_enabled:
         return
     for index in range(max(1, settings.image_worker_concurrency)):
         _workers.append(asyncio.create_task(_worker(index)))

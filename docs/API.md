@@ -35,6 +35,7 @@
 - 公开图库图片和头像使用 `PUBLIC_ASSET_BASE_URL`；个人相册原图和缩略图通过后端短期票据及 `/profile/media` 代理读取。`PUBLIC_API_BASE_URL` 在跨域部署时应设置为浏览器可访问的 API 源。COS 原生预签名 URL 用于上传直传；COS/CDN 必须禁止直接读取 `private/`，详见 `SECURITY.md`。
 - 用户角色与状态变更仅管理员可操作；授予/修改 `admin`、`super_admin`、`moderator` 角色仅 `super_admin` 可执行。
 - 生产环境同时关闭 `/docs`、`/redoc`、`/openapi.json`。
+- 发布过渡期可在服务端显式启用限时旧 Access Token 兼容；默认禁用，具体边界与 Worker 切换见 `DEPLOYMENT.md`，接口本身不新增参数。
 - QQ 登录与绑定：`POST /auth/oauth/qq/start`、`POST /auth/oauth/qq/bind-start`、`GET /auth/oauth/qq/callback`、`POST /auth/oauth/qq/bind`、`GET /auth/oauth/providers`；`state`/授权码经 Redis 短时效保存并一次性消费，前端回调页只负责完成登录态。
 
 ## 接口清单（模块 → 文件对照）

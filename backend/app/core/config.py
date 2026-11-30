@@ -89,6 +89,9 @@ class Settings(BaseSettings):
 
     # 认证
     access_token_ttl_minutes: int = Field(default=15, alias="ACCESS_TOKEN_TTL_MINUTES")
+    legacy_access_token_issued_before: int = Field(
+        default=0, alias="LEGACY_ACCESS_TOKEN_ISSUED_BEFORE"
+    )
     refresh_token_ttl_days: int = Field(default=7, alias="REFRESH_TOKEN_TTL_DAYS")
     auth_cookie_name: str = Field(default="refresh_token", alias="AUTH_COOKIE_NAME")
     auth_cookie_secure: bool = Field(default=False, alias="AUTH_COOKIE_SECURE")
@@ -123,6 +126,7 @@ class Settings(BaseSettings):
         default=40_000_000, alias="IMAGE_MAX_PIXELS"
     )  # 防解压炸弹（约 40MP）
     image_worker_concurrency: int = Field(default=2, alias="IMAGE_WORKER_CONCURRENCY")
+    image_worker_enabled: bool = Field(default=True, alias="IMAGE_WORKER_ENABLED")
 
     # 可观测性
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")

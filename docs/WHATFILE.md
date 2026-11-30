@@ -470,13 +470,15 @@
 | `versions/e9b2f7c4a1d0_add_schedule_sort_order.py` | 课表架拖动顺序 schedules.sort_order（默认 0），GET /schedule/mine 按此排序 |
 | `versions/a7d2e9c14b83_add_schedule_groups.py` | 课表群组 schedule_groups / schedule_group_members（邀请码、审批、成员共享课表） |
 | `versions/b81e6a24f903_refresh_token_family.py` | 为已有和新会话添加会话族及索引，支持刷新令牌重放检测 |
-| `versions/d34a81e7b9c2_image_processing_jobs.py` | 当前 head：图片任务表与旧的未完成图片任务恢复 |
+| `versions/d34a81e7b9c2_image_processing_jobs.py` | 图片任务表与旧的未完成图片任务恢复 |
+| `versions/f28c7d34a901_legacy_session_default.py` | 当前 head：旧版实例写入会话时提供数据库端会话族默认值 |
 
 ### scripts/ — 运维/测试脚本
 
 | 文件 | 用途 |
 |---|---|
 | `create_admin.py` | 管理员初始化脚本：账号不存在时创建；账号已存在时确保 `admin` 角色、`active` 状态和 `is_active=true`；仅传入 `--reset-password` 时重置密码 |
+| `reconcile_image_jobs.py` | 默认只统计未入队图片；旧 Worker 完全停止后可显式执行幂等补偿 |
 | `cos_smoke_test.py` | COS 连通性冒烟测试（验证 SecretId/SecretKey/Bucket 配置正确） |
 | `setup_cos_cors.py` | 配置 COS 桶 CORS 规则（允许前端直传 PUT/POST，前端上传必需） |
 | `setup_cos_public_read.py` | 配置 COS public/ 前缀公有读策略（公开图片可匿名访问） |
