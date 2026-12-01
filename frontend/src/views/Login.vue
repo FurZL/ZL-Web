@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import QqLoginButton from '@/components/QqLoginButton.vue'
+import VdsLoginButton from '@/components/VdsLoginButton.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteConfig } from '@/composables/useSiteConfig'
@@ -81,19 +82,30 @@ async function doLogin() {
         </button>
       </form>
 
-      <div v-if="configLoaded && oauthConfig.enabled && oauthConfig.qq_enabled" class="mt-6 space-y-4">
+      <div
+        v-if="configLoaded && oauthConfig.enabled && (oauthConfig.qq_enabled || oauthConfig.vds_enabled)"
+        class="mt-6 space-y-4"
+      >
         <div class="flex items-center gap-3">
           <div class="h-px flex-1 bg-ink/10" />
           <span class="text-xs text-faint whitespace-nowrap">使用第三方账号登录</span>
           <div class="h-px flex-1 bg-ink/10" />
         </div>
-        <QqLoginButton
-          size="large"
-          block
-          :return-to="(route.query.redirect as string) || ''"
-          :toast-on-error="false"
-          @error="error = $event"
-        />
+        <div class="space-y-3">
+          <QqLoginButton
+            size="large"
+            block
+            :return-to="(route.query.redirect as string) || ''"
+            :toast-on-error="false"
+            @error="error = $event"
+          />
+          <VdsLoginButton
+            block
+            :return-to="(route.query.redirect as string) || ''"
+            :toast-on-error="false"
+            @error="error = $event"
+          />
+        </div>
       </div>
 
       <div class="mt-6 text-center text-sm text-sub space-y-2">

@@ -20,7 +20,7 @@ type LegalSection = {
   links?: LegalLink[]
 }
 
-const UPDATED_AT = '2026 年 11 月 19 日'
+const UPDATED_AT = '2026 年 12 月 1 日'
 
 const kind = computed<LegalKind>(() => {
   const slug = String(route.params.slug ?? 'terms')
@@ -50,7 +50,7 @@ const sections = computed<LegalSection[]>(() => {
       },
       {
         title: '我们收集哪些信息',
-        body: '当你注册账号、登录、上传图片、编辑主页或报名活动时，我们会收集运行服务所必需的信息，包括：\n\n• 账号信息：用户名、昵称、密码哈希、邮箱、手机号、账号状态与角色。\n• 登录与安全信息：登录时间、会话有效期、设备与浏览器标识摘要、IP 地址或脱敏记录、人机验证结果、验证码发送与校验记录。\n• 内容信息：你主动上传的图片、文件、个人简介、主页布局、活动报名信息及你填写的其他内容。\n• 第三方登录信息：经你授权后，从 QQ 互联获取的 QQ 用户标识（OpenID / UnionID）、昵称、头像及授权范围信息。\n\n你上传到个人空间的图片默认仅自己可见；公开图库内容是否展示由审核状态和权限决定。',
+        body: '当你注册账号、登录、上传图片、编辑主页或报名活动时，我们会收集运行服务所必需的信息，包括：\n\n• 账号信息：用户名、昵称、密码哈希、邮箱、手机号、账号状态与角色。\n• 登录与安全信息：登录时间、会话有效期、设备与浏览器标识摘要、IP 地址或脱敏记录、人机验证结果、验证码发送与校验记录。\n• 内容信息：你主动上传的图片、文件、个人简介、主页布局、活动报名信息及你填写的其他内容。\n• 第三方登录信息：经你授权后，从 QQ 互联获取的 QQ 用户标识（OpenID / UnionID）、昵称、头像及授权范围信息；或从 VDS Account（account.vds.pub）获取的公开账号信息（包括 openid 账号标识、email 邮箱、user:avatar 头像及昵称等授权范围信息）。\n\n你上传到个人空间的图片默认仅自己可见；公开图库内容是否展示由审核状态和权限决定。',
       },
       {
         title: '信息如何使用',
@@ -62,7 +62,7 @@ const sections = computed<LegalSection[]>(() => {
       },
       {
         title: '第三方服务与信息处理',
-        body: '为实现网站托管、图片存储与分发、QQ 登录、短信与邮件验证码、人机验证背景图和字体加载，本站接入了下列第三方服务。第三方服务可能按其隐私政策处理必要的设备信息、网络信息、日志信息、授权信息或你主动提交的验证信息。我们会要求服务商仅在提供服务所必需的范围内处理相关信息。',
+        body: '为实现网站托管、图片存储与分发、QQ 登录、VDS 账户登录、短信与邮件验证码、人机验证背景图和字体加载，本站接入了下列第三方服务。第三方服务可能按其隐私政策处理必要的设备信息、网络信息、日志信息、授权信息或你主动提交的验证信息。我们会要求服务商仅在提供服务所必需的范围内处理相关信息。',
         links: [
           {
             label: '腾讯云 EdgeOne / EdgeOne Pages',
@@ -78,6 +78,11 @@ const sections = computed<LegalSection[]>(() => {
             label: 'QQ 互联',
             href: 'https://privacy.qq.com/policy/pbd',
             note: '可选第三方登录；仅在你在登录页点击 QQ 登录并授权后处理',
+          },
+          {
+            label: 'VDS Account（account.vds.pub）',
+            href: 'https://account.vds.pub',
+            note: '用于第三方登录身份验证，VDS Account 会向我们提供您的公开账号信息（按 openid、email、user:avatar 授权范围处理）',
           },
           {
             label: '阿里云短信',
@@ -181,9 +186,14 @@ const sections = computed<LegalSection[]>(() => {
     },
     {
       title: '第三方登录与外部服务',
-      body: '你可以选择使用 QQ 互联登录本站。选择第三方登录前，请阅读 QQ 互联的隐私保护指引；你授权后，本站会获取必要的第三方账号标识、昵称和头像，用于登录、绑定账号和展示。第三方服务由相应服务商独立提供，其信息处理行为适用其自身的隐私政策和服务条款。\n\n本站还使用腾讯云 EdgeOne、腾讯云对象存储、阿里云短信、飞书企业邮箱、Microsoft Bing 和 Google Fonts 等服务完成网站托管、图片存储、验证码、邮件通知、人机验证和字体加载。相关说明及官方隐私政策链接见《隐私政策》的“第三方服务与信息处理”章节。',
+      body: '你可以选择使用 QQ 互联或 VDS Account（account.vds.pub）登录本站。选择第三方登录前，请阅读对应服务商的隐私保护指引与服务条款；你授权后，本站会获取必要的第三方账号标识（openid）、邮箱（email）、头像（user:avatar）及昵称等公开账号信息，用于登录、绑定账号和展示。其中 VDS Account（account.vds.pub）用于第三方登录身份验证，VDS Account 会向我们提供您的公开账号信息。第三方服务由相应服务商独立提供，其信息处理行为适用其自身的隐私政策和服务条款。\n\n本站还使用腾讯云 EdgeOne、腾讯云对象存储、阿里云短信、飞书企业邮箱、Microsoft Bing 和 Google Fonts 等服务完成网站托管、图片存储、验证码、邮件通知、人机验证和字体加载。相关说明及官方隐私政策链接见《隐私政策》的“第三方服务与信息处理”章节。',
       links: [
         { label: 'QQ 互联隐私保护指引', href: 'https://privacy.qq.com/policy/pbd' },
+        {
+          label: 'VDS Account（account.vds.pub）',
+          href: 'https://account.vds.pub',
+          note: '用于第三方登录身份验证，VDS Account 会向我们提供您的公开账号信息',
+        },
         { label: '查看完整隐私政策', href: '/legal/privacy' },
       ],
     },

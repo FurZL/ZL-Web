@@ -1,18 +1,27 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
-import { bindQqWithAccount, exchangeQqCallback } from '@/api/oauth'
+import { bindOauthWithAccount, exchangeOauthCallback } from '@/api/oauth'
 import { useAuthStore } from '@/stores/auth'
-import type { OauthProvidedUser } from '@/types'
+import type { OauthProvidedUser, OauthProviderId } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
+const provider = computed<OauthProviderId>(() => {
+  const metaProvider = route.meta.oauthProvider
+  if (metaProvider === 'vds' || metaProvider === 'qq') {
+    return metaProvider
+  }
+  return route.path === '/oauth/vds' ? 'vds' : 'qq'
+})
+const providerLabel = computed(() => (provider.value === 'vds' ? 'VDS 账户' : 'QQ'))
+
 const status = ref<'loading' | 'bind' | 'error'>('loading')
 const error = ref('')
-const nickname = ref('QQ用户')
+const nickname = ref('')
 const oauthToken = ref('')
 const returnTo = ref('')
 const account = ref('')
@@ -31,32 +40,45 @@ function finishSession(accessToken: string, user: OauthProvidedUser) {
 }
 
 async function handleCallback() {
+  const label = providerLabel.value
+  const queryError = route.query.error
+  if (typeof queryError === 'string' && queryError) {
+    status.value = 'error'
+    if (queryError === 'access_denied') {
+      error.value = `已取消 ${label} 授权`
+    } else {
+      const desc = typeof route.query.error_description === 'string' ? route.query.error_description : ''
+      error.value = desc || `${label} 授权失败`
+    }
+    return
+  }
+
   const code = route.query.code
   const state = route.query.state
   if (typeof code !== 'string' || typeof state !== 'string') {
     status.value = 'error'
-    error.value = 'QQ 回调参数缺失，请重新登录'
+    error.value = `${label} 回调参数缺失，请重新登录`
     return
   }
   try {
-    const data = await exchangeQqCallback(code, state)
+    const data = await exchangeOauthCallback(provider.value, code, state)
     if (data.bound && data.access_token && data.user) {
       finishSession(data.access_token, data.user)
-      router.replace(returnTo.value || '/')
+      router.replace(data.return_to || '/')
       return
     }
     if (!data.bound && data.oauth_token) {
       oauthToken.value = data.oauth_token
       returnTo.value = data.return_to ?? ''
-      nickname.value = data.nickname || 'QQ用户'
+      nickname.value = data.nickname || `${label}用户`
       status.value = 'bind'
       return
     }
     status.value = 'error'
-    error.value = 'QQ 登录状态无法识别'
+    error.value = `${label} 登录状态无法识别`
   } catch (e) {
     status.value = 'error'
-    error.value = e instanceof Error ? e.message : 'QQ 登录失败'
+    error.value = e instanceof Error ? e.message : `${label} 登录失败`
   }
 }
 
@@ -76,7 +98,7 @@ function closeCaptcha() {
 async function onCaptchaVerified(token: string) {
   captchaShow.value = false
   try {
-    const data = await bindQqWithAccount(oauthToken.value, account.value, password.value, token)
+    const data = await bindOauthWithAccount(provider.value, oauthToken.value, account.value, password.value, token)
     if (data.bound && data.access_token && data.user) {
       finishSession(data.access_token, data.user)
       router.replace(returnTo.value || '/')
@@ -94,7 +116,7 @@ onMounted(handleCallback)
     <div class="glass-card p-8">
       <div v-if="status === 'loading'" class="text-center">
         <div class="spinner mx-auto"></div>
-        <p class="mt-3 text-sm text-sub">正在完成 QQ 登录…</p>
+        <p class="mt-3 text-sm text-sub">正在完成 {{ providerLabel }} 登录…</p>
       </div>
 
       <div v-else-if="status === 'error'" class="text-center">
@@ -105,7 +127,7 @@ onMounted(handleCallback)
       <div v-else>
         <div class="text-center">
           <h1 class="text-xl font-bold text-ink">绑定已有账号</h1>
-          <p class="mt-1 text-sm text-sub">QQ 账号：{{ nickname }}</p>
+          <p class="mt-1 text-sm text-sub">{{ providerLabel }} 账号：{{ nickname }}</p>
         </div>
 
         <form class="mt-7 space-y-5" @submit.prevent="triggerBind">
@@ -123,7 +145,7 @@ onMounted(handleCallback)
 
         <div class="mt-5 text-center text-sm text-sub">
           <p>还没有本站账号？<RouterLink to="/register" class="text-primary-700 hover:underline">去注册</RouterLink></p>
-          <p class="mt-2 text-xs">注册并审批通过后，可在个人主页绑定这个 QQ</p>
+          <p class="mt-2 text-xs">注册并审批通过后，可在个人主页绑定这个 {{ providerLabel }}</p>
         </div>
       </div>
     </div>

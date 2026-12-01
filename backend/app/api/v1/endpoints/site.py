@@ -23,6 +23,7 @@ async def public_config(db: AsyncSession = Depends(get_db)):
     cfg["oauth_config"] = {
         "enabled": bool(oauth_cfg.get("enabled")),
         "qq_enabled": bool(oauth_cfg.get("qq_enabled")),
+        "vds_enabled": bool(oauth_cfg.get("vds_enabled")),
     }
     return ok(cfg)
 

@@ -34,7 +34,7 @@ FIELDS = {
 }
 SAFE_SETTING_FLAGS = {
     "registration_config": {"registration_enabled", "require_email_verification", "require_phone_verification"},
-    "oauth_config": {"enabled", "qq_enabled"},
+    "oauth_config": {"enabled", "qq_enabled", "vds_enabled"},
 }
 
 

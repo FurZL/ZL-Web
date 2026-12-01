@@ -98,7 +98,7 @@ class Settings(BaseSettings):
     auth_cookie_samesite: str = Field(default="lax", alias="AUTH_COOKIE_SAMESITE")
     password_hash_scheme: str = Field(default="argon2", alias="PASSWORD_HASH_SCHEME")
 
-    # 第三方登录（QQ）
+    # 第三方登录（QQ / VDS）
     oauth_frontend_base_url: str = Field(
         default="http://localhost:5173", alias="OAUTH_FRONTEND_BASE_URL"
     )
@@ -106,6 +106,17 @@ class Settings(BaseSettings):
     qq_app_key: str | None = Field(default=None, alias="QQ_APP_KEY")
     qq_redirect_uri: str = Field(
         default="https://www.furzl.cn/oauth/qq", alias="QQ_REDIRECT_URI"
+    )
+    vds_base_url: str = Field(
+        default="https://open-global.vdsentnet.com", alias="VDS_BASE_URL"
+    )
+    vds_app_id: str | None = Field(default=None, alias="VDS_APP_ID")
+    vds_app_secret: str | None = Field(default=None, alias="VDS_APP_SECRET")
+    vds_redirect_uri: str = Field(
+        default="https://www.furzl.cn/oauth/vds", alias="VDS_REDIRECT_URI"
+    )
+    vds_scope: str = Field(
+        default="openid email user:avatar", alias="VDS_SCOPE"
     )
 
     # 验证码（OTP）

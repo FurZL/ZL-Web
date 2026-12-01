@@ -52,6 +52,7 @@ const registration = reactive({
 const oauth = reactive({
   enabled: false,
   qq_enabled: false,
+  vds_enabled: false,
 })
 
 const allSettings = ref<SiteSettingRecord[]>([])
@@ -99,6 +100,7 @@ async function load() {
     if (oauthCfg) {
       oauth.enabled = oauthCfg.enabled ?? false
       oauth.qq_enabled = oauthCfg.qq_enabled ?? false
+      oauth.vds_enabled = oauthCfg.vds_enabled ?? false
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
@@ -421,6 +423,18 @@ const tabs = [
           </div>
           <input
             v-model="oauth.qq_enabled"
+            type="checkbox"
+            class="w-5 h-5 rounded border-gray-300 text-primary focus:ring-primary"
+          />
+        </label>
+
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
+          <div>
+            <p class="font-medium text-ink">VDS 账户登录</p>
+            <p class="text-sm text-sub">在登录页显示「VDS 账户登录」按钮；登录与绑定均要求先通过拼图验证</p>
+          </div>
+          <input
+            v-model="oauth.vds_enabled"
             type="checkbox"
             class="w-5 h-5 rounded border-gray-300 text-primary focus:ring-primary"
           />

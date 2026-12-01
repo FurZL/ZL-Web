@@ -125,6 +125,7 @@ _DEFAULT_REGISTRATION_CONFIG = {
 _DEFAULT_OAUTH_CONFIG = {
     "enabled": False,
     "qq_enabled": False,
+    "vds_enabled": False,
 }
 
 

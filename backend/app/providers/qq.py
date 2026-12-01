@@ -14,12 +14,15 @@ QQ_OPENID_URL = "https://graph.qq.com/oauth2.0/me"
 QQ_USER_INFO_URL = "https://graph.qq.com/user/get_user_info"
 
 
-class QqOAuthError(Exception):
+class OAuthError(Exception):
     def __init__(self, code: str, message: str, status_code: int = 502) -> None:
         self.code = code
         self.message = message
         self.status_code = status_code
         super().__init__(message)
+
+
+QqOAuthError = OAuthError
 
 
 class QqOAuthProvider:

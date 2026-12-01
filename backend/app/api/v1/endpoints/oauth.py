@@ -12,7 +12,7 @@ from app.api.v1.endpoints.captcha import check_verification_token
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
-from app.providers.qq import QqOAuthError
+from app.providers.qq import OAuthError
 from app.services import site_setting
 from app.services import third_party_auth as oauth_service
 
@@ -45,13 +45,18 @@ def _validate_return_to(value: str | None) -> str | None:
 @router.get("/providers")
 async def providers_public(db: AsyncSession = Depends(get_db)):
     cfg = await site_setting.get_oauth_config(db)
+    enabled = bool(cfg.get("enabled"))
     return ok(
         {
             "providers": [
                 {
                     "id": "qq",
-                    "enabled": bool(cfg.get("enabled") and cfg.get("qq_enabled")),
-                }
+                    "enabled": bool(enabled and cfg.get("qq_enabled")),
+                },
+                {
+                    "id": "vds",
+                    "enabled": bool(enabled and cfg.get("vds_enabled")),
+                },
             ],
             "frontend_base_url": settings.oauth_frontend_base_url,
         }
@@ -75,14 +80,17 @@ async def oauth_start(
             detail={"code": "OAUTH_DISABLED", "message": "该第三方登录方式未开启"},
         )
 
-    _ = _validate_return_to(body.return_to)
+    return_to = _validate_return_to(body.return_to)
     # 公共回调卡片读取/绑定口令需要 return_to，这里拼进 state 由前端在回调页读取。
-    authorize_url = await oauth_service.build_authorize_url(
-        provider,
-        mode="login",
-        user=None,
-        return_to=_validate_return_to(body.return_to),
-    )
+    try:
+        authorize_url = await oauth_service.build_authorize_url(
+            provider,
+            mode="login",
+            user=None,
+            return_to=return_to,
+        )
+    except OAuthError as exc:
+        raise error_to_http(exc)
     return ok({"authorize_url": authorize_url})
 
 
@@ -103,13 +111,16 @@ async def oauth_bind_start(
             status_code=503,
             detail={"code": "OAUTH_DISABLED", "message": "该第三方登录方式未开启"},
         )
-    _ = _validate_return_to(body.return_to)
-    authorize_url = await oauth_service.build_authorize_url(
-        provider,
-        mode="bind",
-        user=user,
-        return_to=_validate_return_to(body.return_to),
-    )
+    return_to = _validate_return_to(body.return_to)
+    try:
+        authorize_url = await oauth_service.build_authorize_url(
+            provider,
+            mode="bind",
+            user=user,
+            return_to=return_to,
+        )
+    except OAuthError as exc:
+        raise error_to_http(exc)
     return ok({"authorize_url": authorize_url})
 
 
@@ -121,7 +132,7 @@ async def oauth_callback(
     response: Response = None,
     db: AsyncSession = Depends(get_db),
 ):
-    if provider != "qq":
+    if provider not in oauth_service.SUPPORTED_PROVIDERS:
         raise HTTPException(
             status_code=400,
             detail={"code": "OAUTH_PROVIDER_UNSUPPORTED", "message": "暂不支持该登录方式"},
@@ -133,7 +144,7 @@ async def oauth_callback(
             code=code,
             state=state,
         )
-    except QqOAuthError as exc:
+    except OAuthError as exc:
         raise error_to_http(exc)
     if result.get("refresh_token"):
         response.set_cookie(
@@ -155,7 +166,7 @@ async def oauth_bind(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
-    if provider != "qq":
+    if provider not in oauth_service.SUPPORTED_PROVIDERS:
         raise HTTPException(
             status_code=400,
             detail={"code": "OAUTH_PROVIDER_UNSUPPORTED", "message": "暂不支持该登录方式"},
@@ -171,8 +182,9 @@ async def oauth_bind(
             oauth_token=body.oauth_token,
             account=body.account,
             password=body.password,
+            expected_provider=provider,
         )
-    except QqOAuthError as exc:
+    except OAuthError as exc:
         raise error_to_http(exc)
     if result.get("refresh_token"):
         from app.api.v1.endpoints.auth import _set_refresh_cookie

@@ -1,4 +1,4 @@
-"""第三方登录（QQ）业务服务。"""
+"""第三方登录（QQ / VDS）业务服务。"""
 
 from __future__ import annotations
 
@@ -15,12 +15,14 @@ from app.core.redis import redis
 from app.core.security import hash_token
 from app.models.third_party import UserThirdParty
 from app.models.user import User, UserSession
-from app.providers.qq import QqOAuthError, QqOAuthProvider
+from app.providers.qq import OAuthError, QqOAuthProvider
+from app.providers.vds import VdsOAuthProvider
 from app.services import auth as auth_service
 
 OAUTH_STATE_TTL_SECONDS = 600
 OAUTH_PENDING_TTL_SECONDS = 600
-SUPPORTED_PROVIDERS = {"qq"}
+SUPPORTED_PROVIDERS = {"qq", "vds"}
+PROVIDER_LABELS = {"qq": "QQ", "vds": "VDS 账户"}
 
 
 def _state_key(token: str) -> str:
@@ -105,6 +107,14 @@ async def take_pending_oauth(token: str) -> dict | None:
         return None
 
 
+def _get_provider(provider: str) -> QqOAuthProvider | VdsOAuthProvider:
+    if provider == "qq":
+        return QqOAuthProvider()
+    if provider == "vds":
+        return VdsOAuthProvider()
+    raise OAuthError("OAUTH_PROVIDER_UNSUPPORTED", "暂不支持该登录方式", 400)
+
+
 async def build_authorize_url(
     provider: str,
     *,
@@ -112,21 +122,26 @@ async def build_authorize_url(
     user: User | None = None,
     return_to: str | None = None,
 ) -> str:
-    if provider != "qq":
-        raise QqOAuthError("OAUTH_PROVIDER_UNSUPPORTED", "暂不支持该登录方式", 400)
-
-    provider_instance = QqOAuthProvider()
+    provider_instance = _get_provider(provider)
     if not provider_instance.configured:
-        raise QqOAuthError(
-            "OAUTH_QQ_UNAVAILABLE",
-            "QQ 登录暂未配置",
+        label = PROVIDER_LABELS.get(provider, provider)
+        raise OAuthError(
+            f"OAUTH_{provider.upper()}_UNAVAILABLE",
+            f"{label} 登录暂未配置",
             status_code=503,
         )
 
     state = _new_opaque_token()
-    payload = {"mode": mode, "provider": provider, "return_to": return_to}
+    payload: dict[str, str | None] = {"mode": mode, "provider": provider, "return_to": return_to}
     if user is not None:
         payload["user_id"] = str(user.id)
+
+    if isinstance(provider_instance, VdsOAuthProvider):
+        verifier, challenge = VdsOAuthProvider.generate_pkce()
+        payload["code_verifier"] = verifier
+        await _save_oauth_state(state, payload)
+        return provider_instance.build_authorize_url(state, challenge)
+
     await _save_oauth_state(state, payload)
     return provider_instance.build_authorize_url(state)
 
@@ -197,33 +212,40 @@ async def exchange_and_resolve(
     code: str,
     state: str,
 ) -> dict:
+    if provider not in SUPPORTED_PROVIDERS:
+        raise OAuthError("OAUTH_PROVIDER_UNSUPPORTED", "暂不支持该登录方式", 400)
+
     state_payload = await take_oauth_state(state)
     if not state_payload or state_payload.get("provider") != provider:
-        raise QqOAuthError("OAUTH_STATE_INVALID", "授权状态无效，请重新发起", 400)
+        raise OAuthError("OAUTH_STATE_INVALID", "授权状态无效，请重新发起", 400)
 
-    provider_instance = QqOAuthProvider()
-    try:
+    provider_instance = _get_provider(provider)
+    if isinstance(provider_instance, VdsOAuthProvider):
+        code_verifier = state_payload.get("code_verifier")
+        if not code_verifier or not isinstance(code_verifier, str):
+            raise OAuthError("OAUTH_STATE_INVALID", "授权状态无效，请重新发起", 400)
+        oauth_profile = await provider_instance.exchange_code(code, code_verifier)
+    else:
         oauth_profile = await provider_instance.exchange_code(code)
-    except QqOAuthError:
-        raise
 
     mode = state_payload.get("mode", "login")
     provider_user_id = oauth_profile["provider_user_id"]
     unionid = oauth_profile.get("unionid")
+    label = PROVIDER_LABELS.get(provider, provider)
 
     if mode == "bind":
         user_id = state_payload.get("user_id")
         if not user_id:
-            raise QqOAuthError("OAUTH_BIND_FAILED", "绑定会话无效", 400)
+            raise OAuthError("OAUTH_BIND_FAILED", "绑定会话无效", 400)
         user = await db.get(User, uuid.UUID(user_id))
         if user is None:
-            raise QqOAuthError("OAUTH_USER_NOT_FOUND", "用户不存在", 404)
+            raise OAuthError("OAUTH_USER_NOT_FOUND", "用户不存在", 404)
 
         existing = await _find_binding(db, provider, provider_user_id, unionid)
         if existing is not None and existing.user_id != user.id:
-            raise QqOAuthError(
+            raise OAuthError(
                 "OAUTH_ALREADY_BOUND",
-                "该 QQ 已绑定其他账号",
+                f"该 {label} 已绑定其他账号",
                 status_code=409,
             )
         if existing is None:
@@ -260,15 +282,15 @@ async def exchange_and_resolve(
     if existing is not None:
         user = await db.get(User, existing.user_id)
         if user is None:
-            raise QqOAuthError("OAUTH_USER_NOT_FOUND", "绑定的账号不存在", 404)
+            raise OAuthError("OAUTH_USER_NOT_FOUND", "绑定的账号不存在", 404)
         if user.status != "active" or not user.is_active:
             if user.status == "pending":
-                raise QqOAuthError(
+                raise OAuthError(
                     "PENDING_APPROVAL",
                     "账号尚未通过审批，请耐心等待",
                     status_code=403,
                 )
-            raise QqOAuthError("ACCOUNT_DISABLED", "账号已被禁用", 403)
+            raise OAuthError("ACCOUNT_DISABLED", "账号已被禁用", 403)
         user.last_login_at = _now()
         tokens = await _issue_tokens(db, user)
         return {
@@ -302,22 +324,25 @@ async def bind_with_credentials(
     oauth_token: str,
     account: str,
     password: str,
+    expected_provider: str | None = None,
 ) -> dict:
     pending = await take_pending_oauth(oauth_token)
     if not pending:
-        raise QqOAuthError("OAUTH_PENDING_EXPIRED", "授权已过期，请重新发起", 400)
+        raise OAuthError("OAUTH_PENDING_EXPIRED", "授权已过期，请重新发起", 400)
+    if expected_provider is not None and pending.get("provider") != expected_provider:
+        raise OAuthError("OAUTH_PROVIDER_MISMATCH", "授权方式不匹配，请重新发起", 400)
 
     user = await auth_service._find_by_account(db, account)
     if user is None or not auth_service.verify_password(password, user.hashed_password):
-        raise QqOAuthError("INVALID_CREDENTIALS", "用户名或密码错误", 401)
+        raise OAuthError("INVALID_CREDENTIALS", "用户名或密码错误", 401)
     if user.status != "active" or not user.is_active:
         if user.status == "pending":
-            raise QqOAuthError(
+            raise OAuthError(
                 "PENDING_APPROVAL",
                 "账号尚未通过审批，请耐心等待",
                 status_code=403,
             )
-        raise QqOAuthError("ACCOUNT_DISABLED", "账号已被禁用", 403)
+        raise OAuthError("ACCOUNT_DISABLED", "账号已被禁用", 403)
 
     existing = await _find_binding(
         db,
@@ -326,9 +351,10 @@ async def bind_with_credentials(
         pending.get("unionid"),
     )
     if existing is not None and existing.user_id != user.id:
-        raise QqOAuthError(
+        label = PROVIDER_LABELS.get(pending["provider"], pending["provider"])
+        raise OAuthError(
             "OAUTH_ALREADY_BOUND",
-            "该 QQ 已绑定其他账号",
+            f"该 {label} 已绑定其他账号",
             status_code=409,
         )
     if existing is None:

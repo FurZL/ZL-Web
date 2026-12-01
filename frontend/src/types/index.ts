@@ -335,9 +335,12 @@ export interface RegistrationConfig {
   require_phone_verification: boolean
 }
 
+export type OauthProviderId = 'qq' | 'vds'
+
 export interface OauthConfig {
   enabled: boolean
   qq_enabled: boolean
+  vds_enabled?: boolean
 }
 
 export interface OauthProviderInfo {

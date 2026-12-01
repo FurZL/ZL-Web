@@ -20,6 +20,7 @@ from app.providers.factory import (
 from app.services import site_setting
 from app.services.audit import audit_admin_mutation
 from app.providers.qq import QqOAuthProvider
+from app.providers.vds import VdsOAuthProvider
 
 router = APIRouter(
     prefix="/admin/settings",
@@ -96,13 +97,23 @@ async def test_captcha():
 
 @router.post("/oauth-provider/{provider}/test")
 async def test_oauth_provider(provider: str):
-    if provider != "qq":
-        return ok({"provider": provider, "configured": False})
-    p = QqOAuthProvider()
-    return ok(
-        {
-            "provider": provider,
-            "configured": p.configured,
-            "redirect_uri": settings.qq_redirect_uri,
-        }
-    )
+    if provider == "qq":
+        p = QqOAuthProvider()
+        return ok(
+            {
+                "provider": provider,
+                "configured": p.configured,
+                "redirect_uri": settings.qq_redirect_uri,
+            }
+        )
+    if provider == "vds":
+        p = VdsOAuthProvider()
+        return ok(
+            {
+                "provider": provider,
+                "configured": p.configured,
+                "redirect_uri": settings.vds_redirect_uri,
+                "scope": settings.vds_scope,
+            }
+        )
+    return ok({"provider": provider, "configured": False})

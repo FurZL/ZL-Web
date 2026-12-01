@@ -1,5 +1,5 @@
 import { request } from './client'
-import type { OauthProviderInfo, OauthResolveResult } from '@/types'
+import type { OauthProviderId, OauthProviderInfo, OauthResolveResult } from '@/types'
 
 export function getOauthProviders() {
   return request<{ providers: OauthProviderInfo[]; frontend_base_url: string }>({
@@ -8,34 +8,65 @@ export function getOauthProviders() {
   })
 }
 
-export function startQqLogin(verificationToken: string, returnTo?: string) {
+export function startOauthLogin(provider: OauthProviderId, verificationToken: string, returnTo?: string) {
   return request<{ authorize_url: string }>({
     method: 'POST',
-    url: '/auth/oauth/qq/start',
+    url: `/auth/oauth/${provider}/start`,
     data: {
       verification_token: verificationToken || undefined,
       return_to: returnTo || undefined,
     },
   })
+}
+
+export function startOauthBind(provider: OauthProviderId, verificationToken: string, returnTo?: string) {
+  return request<{ authorize_url: string }>({
+    method: 'POST',
+    url: `/auth/oauth/${provider}/bind-start`,
+    data: {
+      verification_token: verificationToken || undefined,
+      return_to: returnTo || undefined,
+    },
+  })
+}
+
+export function exchangeOauthCallback(provider: OauthProviderId, code: string, state: string) {
+  return request<OauthResolveResult>({
+    method: 'GET',
+    url: `/auth/oauth/${provider}/callback`,
+    params: { code, state },
+  })
+}
+
+export function bindOauthWithAccount(
+  provider: OauthProviderId,
+  oauthToken: string,
+  account: string,
+  password: string,
+  verificationToken: string,
+) {
+  return request<OauthResolveResult>({
+    method: 'POST',
+    url: `/auth/oauth/${provider}/bind`,
+    data: {
+      oauth_token: oauthToken,
+      account,
+      password,
+      verification_token: verificationToken,
+    },
+  })
+}
+
+export function startQqLogin(verificationToken: string, returnTo?: string) {
+  return startOauthLogin('qq', verificationToken, returnTo)
 }
 
 export function startQqBind(verificationToken: string, returnTo?: string) {
-  return request<{ authorize_url: string }>({
-    method: 'POST',
-    url: '/auth/oauth/qq/bind-start',
-    data: {
-      verification_token: verificationToken || undefined,
-      return_to: returnTo || undefined,
-    },
-  })
+  return startOauthBind('qq', verificationToken, returnTo)
 }
 
 export function exchangeQqCallback(code: string, state: string) {
-  return request<OauthResolveResult>({
-    method: 'GET',
-    url: '/auth/oauth/qq/callback',
-    params: { code, state },
-  })
+  return exchangeOauthCallback('qq', code, state)
 }
 
 export function bindQqWithAccount(
@@ -44,16 +75,15 @@ export function bindQqWithAccount(
   password: string,
   verificationToken: string,
 ) {
-  return request<OauthResolveResult>({
-    method: 'POST',
-    url: '/auth/oauth/qq/bind',
-    data: {
-      oauth_token: oauthToken,
-      account,
-      password,
-      verification_token: verificationToken,
-    },
-  })
+  return bindOauthWithAccount('qq', oauthToken, account, password, verificationToken)
+}
+
+export function startVdsLogin(verificationToken: string, returnTo?: string) {
+  return startOauthLogin('vds', verificationToken, returnTo)
+}
+
+export function startVdsBind(verificationToken: string, returnTo?: string) {
+  return startOauthBind('vds', verificationToken, returnTo)
 }
 
 export function getMyThirdPartyBindings() {

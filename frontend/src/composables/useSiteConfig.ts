@@ -9,7 +9,7 @@ const registrationConfig = ref<RegistrationConfig>({
   require_email_verification: true,
   require_phone_verification: true,
 })
-const oauthConfig = ref<OauthConfig>({ enabled: false, qq_enabled: false })
+const oauthConfig = ref<OauthConfig>({ enabled: false, qq_enabled: false, vds_enabled: false })
 const scheduleConfig = ref<ScheduleConfig>({ file_import_enabled: true, group_join_enabled: true, public_share_enabled: true, fixed_invite_enabled: true })
 const configLoaded = ref(false)
 let fetched = false
@@ -26,7 +26,13 @@ export async function fetchSiteConfig(force = false) {
       siteSubtitle.value = cfg.site_subtitle
     }
     if (cfg.registration_config) registrationConfig.value = cfg.registration_config
-    if (cfg.oauth_config) oauthConfig.value = cfg.oauth_config
+    if (cfg.oauth_config) {
+      oauthConfig.value = {
+        enabled: cfg.oauth_config.enabled ?? false,
+        qq_enabled: cfg.oauth_config.qq_enabled ?? false,
+        vds_enabled: cfg.oauth_config.vds_enabled ?? false,
+      }
+    }
     if (cfg.schedule_config) scheduleConfig.value = cfg.schedule_config
   } catch {
     // 保持默认值
