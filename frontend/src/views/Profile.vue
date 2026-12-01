@@ -414,8 +414,9 @@ watch(
             <span class="text-sm text-sub">已绑定 QQ</span>
             <button class="btn-ghost !px-3 !py-1.5 text-sm" :disabled="qqPending" @click="unbindQq">解绑</button>
           </span>
-          <button v-else class="btn-primary !px-4 !py-2 text-sm" :disabled="qqPending" @click="triggerQqBind">
-            {{ qqPending ? '处理中…' : '绑定 QQ 登录' }}
+          <button v-else class="btn-primary !px-4 !py-2 text-sm inline-flex items-center gap-2" :disabled="qqPending" @click="triggerQqBind">
+            <img src="/oauth/qq-symbol.png" alt="" width="16" height="16" class="h-4 w-4 shrink-0 object-contain" />
+            <span>{{ qqPending ? '处理中…' : '绑定 QQ 登录' }}</span>
           </button>
         </div>
       </div>
