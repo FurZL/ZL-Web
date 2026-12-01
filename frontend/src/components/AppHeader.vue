@@ -6,7 +6,6 @@ import { useSiteConfig } from '@/composables/useSiteConfig'
 import { getAppointments } from '@/api/schedule'
 import { getPublishedAnnouncements } from '@/api/site'
 import UserAvatar from '@/components/UserAvatar.vue'
-import QqLoginButton from '@/components/QqLoginButton.vue'
 import type { AnnouncementRecord } from '@/types'
 
 const auth = useAuthStore()
@@ -317,7 +316,6 @@ onBeforeUnmount(() => {
 
         <div class="hidden lg:flex items-center gap-3.5">
           <template v-if="!auth.isLoggedIn">
-            <QqLoginButton size="compact" />
             <RouterLink
               to="/login"
               class="text-[13px] font-medium text-primary-700 bg-primary/5 border border-primary/10 hover:bg-primary/15 rounded-lg px-3 py-1.5 transition"
@@ -537,7 +535,6 @@ onBeforeUnmount(() => {
               >
                 注册
               </RouterLink>
-              <QqLoginButton size="large" block />
             </div>
 
             <button

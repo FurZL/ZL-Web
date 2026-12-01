@@ -5,12 +5,11 @@ import { request } from '@/api/client'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import type { RegistrationConfig } from '@/types'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
-import QqLoginButton from '@/components/QqLoginButton.vue'
 
 const LEGAL_VERSION = '2026-11-19'
 
 const router = useRouter()
-const { registrationConfig, oauthConfig, configLoaded } = useSiteConfig()
+const { registrationConfig } = useSiteConfig()
 
 const type = ref<'member' | 'photographer'>('member')
 const form = ref({
@@ -258,16 +257,6 @@ async function submit() {
           {{ submitting ? '提交中…' : '提交注册' }}
         </button>
       </form>
-
-      <div v-if="configLoaded && oauthConfig.enabled && oauthConfig.qq_enabled" class="mt-6 space-y-4">
-        <div class="flex items-center gap-3">
-          <div class="h-px flex-1 bg-ink/10" />
-          <span class="text-xs text-faint whitespace-nowrap">或使用第三方账号登录</span>
-          <div class="h-px flex-1 bg-ink/10" />
-        </div>
-        <QqLoginButton size="large" block :toast-on-error="false" @error="error = $event" />
-        <p class="text-center text-xs text-faint">使用 QQ 登录可快速关联本站账号</p>
-      </div>
     </div>
   </div>
   <SliderCaptcha :show="captchaShow" @close="captchaShow = false" @verified="onCaptchaVerified" />
