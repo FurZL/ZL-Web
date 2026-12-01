@@ -36,7 +36,7 @@
 - 用户角色与状态变更仅管理员可操作；授予/修改 `admin`、`super_admin`、`moderator` 角色仅 `super_admin` 可执行。
 - 生产环境同时关闭 `/docs`、`/redoc`、`/openapi.json`。
 - 发布过渡期可在服务端显式启用限时旧 Access Token 兼容；默认禁用，具体边界与 Worker 切换见 `DEPLOYMENT.md`，接口本身不新增参数。
-- QQ 登录与绑定：`POST /auth/oauth/qq/start`、`POST /auth/oauth/qq/bind-start`、`GET /auth/oauth/qq/callback`、`POST /auth/oauth/qq/bind`、`GET /auth/oauth/providers`；`state`/授权码经 Redis 短时效保存并一次性消费，前端回调页只负责完成登录态。
+- 第三方登录与绑定：`POST /auth/oauth/{provider}/start`、`POST /auth/oauth/{provider}/bind-start`、`GET /auth/oauth/{provider}/callback`、`POST /auth/oauth/{provider}/bind`、`GET /auth/oauth/providers`（`provider` 支持 `qq`、`vds`）；`state`/PKCE `code_verifier`/授权码经 Redis 短时效保存并一次性消费，前端回调页只负责完成登录态或绑定提示。
 
 ## 接口清单（模块 → 文件对照）
 
@@ -143,21 +143,21 @@
 
 ## 第三方登录 `/auth/oauth`
 
-QQ 的 App ID / App Key 只从后端环境变量读取；`state` 与未绑定账号的临时授权凭证都保存在 Redis，默认 10 分钟过期且一次性消费。前端回调页固定为 `/oauth/qq`。
+QQ（`QQ_APP_ID` / `QQ_APP_KEY`）与 VDS 账户（`VDS_APP_ID` / `VDS_APP_SECRET`，OAuth 2.0 + PKCE `S256`）的凭据只从后端环境变量读取；`state`（VDS 模式下附带 `code_verifier`）与未绑定账号的临时授权凭证都保存在 Redis，默认 10 分钟过期且一次性消费。前端回调页固定为 `/oauth/qq` 与 `/oauth/vds`。
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/auth/oauth/providers` | 无 | 返回可用的第三方登录方式及 `frontend_base_url` |
-| POST | `/auth/oauth/{provider}/start` | 无 + 人机验证 | 发起第三方登录，返回 `{authorize_url}`；`provider` 目前仅支持 `qq` |
+| GET | `/auth/oauth/providers` | 无 | 返回可用的第三方登录方式（`qq`、`vds`）及 `frontend_base_url` |
+| POST | `/auth/oauth/{provider}/start` | 无 + 人机验证 | 发起第三方登录，返回 `{authorize_url}`；`provider` 支持 `qq`、`vds` |
 | POST | `/auth/oauth/{provider}/bind-start` | Bearer + 人机验证 | 已登录用户发起账号绑定，返回 `{authorize_url}` |
-| GET | `/auth/oauth/{provider}/callback` | 无 | QQ 回调：消费 `state`，换取 QQ 身份。已绑定时返回 `{bound:true,user,access_token}` 并写入 Refresh Cookie；未绑定时返回 `{bound:false,oauth_token,nickname,return_to}` |
-| POST | `/auth/oauth/{provider}/bind` | 人机验证 | 未绑定 QQ 用本站账号密码完成绑定并登录；请求 `{oauth_token,account,password,verification_token}` |
+| GET | `/auth/oauth/{provider}/callback` | 无 | 第三方回调：消费 `state`，换取用户身份。登录模式下已绑定返回 `{bound:true,user,access_token}` 并写入 Refresh Cookie；已登录绑定模式下返回 `{bound:true,provider,user,return_to}`；未绑定时返回 `{bound:false,oauth_token,provider,nickname,return_to}` |
+| POST | `/auth/oauth/{provider}/bind` | 人机验证 | 未绑定第三方账号用本站账号密码完成绑定并登录；请求 `{oauth_token,account,password,verification_token}` |
 
 `start` / `bind-start` 请求体为 `{verification_token, return_to?}`。`return_to` 只允许站内绝对路径（必须以 `/` 开头且不能是 `//`），否则返回 400 `INVALID_RETURN_TO`。回调参数为 `code` 与 `state`。
 
 OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不包含该令牌。
 
-常见错误：`CAPTCHA_REQUIRED`（未完成拼图验证）、`OAUTH_DISABLED`（后台关闭该方式）、`OAUTH_QQ_UNAVAILABLE`（App ID/Key 未配置）、`OAUTH_STATE_INVALID`（state 过期/已消费）、`OAUTH_ALREADY_BOUND`（该 QQ 已绑定其他账号）、`OAUTH_PENDING_EXPIRED`（未绑定临时凭证过期）、`PENDING_APPROVAL` / `ACCOUNT_DISABLED`。
+常见错误：`CAPTCHA_REQUIRED`（未完成拼图验证）、`OAUTH_DISABLED`（后台关闭该方式）、`OAUTH_QQ_UNAVAILABLE` / `OAUTH_VDS_UNAVAILABLE`（对应环境变量未配置）、`VDS_TOKEN_FAILED` / `VDS_USERINFO_FAILED`、`OAUTH_STATE_INVALID`（state 过期/已消费）、`OAUTH_ALREADY_BOUND`（该第三方账号已绑定其他账号）、`OAUTH_PENDING_EXPIRED`（未绑定临时凭证过期）、`PENDING_APPROVAL` / `ACCOUNT_DISABLED`。
 
 ---
 
@@ -216,7 +216,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | GET | `/profile/members` | 无 | 公开成员列表（active 用户昵称/简介/头像，不含隐私） |
 | GET | `/profile/{user_id}` | 无 | 公开用户资料（昵称/角色，不含隐私） |
 | GET | `/profile/me/third-party` | Bearer | 查询本人已绑定的第三方账号（provider / provider_user_id / created_at） |
-| DELETE | `/profile/me/third-party/{provider}` | Bearer | 解绑本人第三方账号；目前 `provider` 仅支持 `qq` |
+| DELETE | `/profile/me/third-party/{provider}` | Bearer | 解绑本人第三方账号；`provider` 支持 `qq`、`vds` |
 
 ### 头像上传流程（2026-11-15）
 
@@ -519,7 +519,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | GET | `/site/footer` | 无 | 页脚配置（版权/链接/备案号） |
 | GET | `/site/legal` | 无 | 法律信息（协议/隐私/版权/联系方式） |
 
-法律页面前端路由：`/legal/terms`（用户协议）、`/legal/privacy`（隐私政策）、`/legal/copyright`（版权声明）、`/legal/contact`（联系我们）。隐私政策列出 EdgeOne、腾讯云 COS、QQ 互联、阿里云短信、飞书企业邮箱、Microsoft Bing、Google Fonts 的处理目的与官方隐私政策链接；用户协议包含第三方登录、违法违规信息处置和依法配合有权机关的条款。
+法律页面前端路由：`/legal/terms`（用户协议）、`/legal/privacy`（隐私政策）、`/legal/copyright`（版权声明）、`/legal/contact`（联系我们）；当前版本 `2026-12-01`。隐私政策列出 EdgeOne、腾讯云 COS、QQ 互联、VDS Account（`account.vds.pub`）、阿里云短信、飞书企业邮箱、Microsoft Bing、Google Fonts 的处理目的与官方说明/隐私政策链接；用户协议包含第三方登录（含 VDS Account 身份验证与公开账号信息）、违法违规信息处置和依法配合有权机关的条款。
 
 `GET /site/public-config` 的 `registration_config` 结构：
 
@@ -538,11 +538,12 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 ```json
 {
   "enabled": false,
-  "qq_enabled": false
+  "qq_enabled": false,
+  "vds_enabled": false
 }
 ```
 
-后台「网站设置 → 第三方登录」把同一组字段写入 `SiteSetting(key="oauth_config", is_public=true)`。前端仅在 `enabled=true && qq_enabled=true` 时展示 QQ 登录按钮；后端还会在 `/auth/oauth/*` 再次校验，不能仅靠隐藏按钮保护接口。
+后台「网站设置 → 第三方登录」把同一组字段写入 `SiteSetting(key="oauth_config", is_public=true)`。前端仅在 `enabled=true` 且对应 `qq_enabled` / `vds_enabled` 为 `true` 时在登录页与个人空间展示对应入口；后端还会在 `/auth/oauth/*` 再次校验，不能仅靠隐藏按钮保护接口。
 
 ---
 
@@ -556,7 +557,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | POST | `/admin/settings/email/test` | 管理员 | 测试邮件 Provider |
 | POST | `/admin/settings/sms/test` | 管理员 | 测试短信 Provider |
 | POST | `/admin/settings/captcha/test` | 管理员 | 测试验证码 Provider |
-| POST | `/admin/settings/oauth-provider/{provider}/test` | 管理员 | 检查 QQ Provider 是否已配置，返回 `configured` 与 `redirect_uri`（不回显 App Key） |
+| POST | `/admin/settings/oauth-provider/{provider}/test` | 管理员 | 检查 `qq` / `vds` Provider 是否已配置，返回 `configured`、`redirect_uri`（`vds` 另含 `scope`；不回显密钥） |
 
 ---
 
@@ -582,7 +583,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | `src/api/client.ts` | 通用请求封装（Bearer 注入、401 刷新、统一解包） |
 | `src/api/token.ts` | Token 管理（access_token 仅内存；refresh_token 由后端 HttpOnly Cookie 承载） |
 | `src/api/bootstrap.ts` | 共享登录态恢复，供首屏与受保护路由调用 |
-| `src/api/oauth.ts` | QQ 登录/绑定、回调换会话、本人第三方绑定查询/解绑 |
+| `src/api/oauth.ts` | QQ / VDS 登录与绑定、回调换会话、本人第三方绑定查询/解绑 |
 | `src/api/profile.ts` | 个人主页布局、发布/丢弃、主题、素材、公开页与展示授权 API 封装；另含头像上传/删除 |
 | `src/api/schedule.ts` | 课表、日程与约饭 API（见下文） |
 | `src/api/site.ts` | 站点/公告 API（11 个接口） |
@@ -627,15 +628,19 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 |---|---|---|
 | `bootstrapAuth()` | `(): Promise<void>` | 同一次页面生命周期仅初始化一次，并发调用共享 Promise；存在 Refresh Token 时先 ensureAccessToken 再 fetchMe，失败保持未登录。App 首屏与 requiresAuth 守卫共用 |
 
-## 前端 `src/api/oauth.ts` — QQ 登录与绑定
+## 前端 `src/api/oauth.ts` — QQ / VDS 第三方登录与绑定
 
 | 函数 | 签名 | 对应接口 |
 |---|---|---|
 | `getOauthProviders()` | `(): Promise<{providers, frontend_base_url}>` | `GET /auth/oauth/providers` |
-| `startQqLogin(verificationToken, returnTo?)` | `(string, string?) => Promise<{authorize_url}>` | `POST /auth/oauth/qq/start` |
-| `startQqBind(verificationToken, returnTo?)` | `(string, string?) => Promise<{authorize_url}>` | `POST /auth/oauth/qq/bind-start` |
-| `exchangeQqCallback(code, state)` | `(string, string) => Promise<OauthResolveResult>` | `GET /auth/oauth/qq/callback` |
-| `bindQqWithAccount(oauthToken, account, password, verificationToken)` | `(string, string, string, string) => Promise<OauthResolveResult>` | `POST /auth/oauth/qq/bind` |
+| `startOauthLogin(provider, verificationToken, returnTo?)` | `(OauthProviderId, string, string?) => Promise<{authorize_url}>` | `POST /auth/oauth/{provider}/start` |
+| `startOauthBind(provider, verificationToken, returnTo?)` | `(OauthProviderId, string, string?) => Promise<{authorize_url}>` | `POST /auth/oauth/{provider}/bind-start` |
+| `exchangeOauthCallback(provider, code, state)` | `(OauthProviderId, string, string) => Promise<OauthResolveResult>` | `GET /auth/oauth/{provider}/callback` |
+| `bindOauthWithAccount(provider, oauthToken, account, password, verificationToken)` | `(OauthProviderId, string, string, string, string) => Promise<OauthResolveResult>` | `POST /auth/oauth/{provider}/bind` |
+| `startQqLogin(verificationToken, returnTo?)` / `startVdsLogin(...)` | `(string, string?) => Promise<{authorize_url}>` | 对应 `startOauthLogin` 快捷封装 |
+| `startQqBind(verificationToken, returnTo?)` / `startVdsBind(...)` | `(string, string?) => Promise<{authorize_url}>` | 对应 `startOauthBind` 快捷封装 |
+| `exchangeQqCallback(code, state)` | `(string, string) => Promise<OauthResolveResult>` | 对应 `exchangeOauthCallback('qq', ...)` 兼容封装 |
+| `bindQqWithAccount(oauthToken, account, password, verificationToken)` | `(string, string, string, string) => Promise<OauthResolveResult>` | 对应 `bindOauthWithAccount('qq', ...)` 兼容封装 |
 | `getMyThirdPartyBindings()` | `(): Promise<{items: ThirdPartyBinding[]}>` | `GET /profile/me/third-party` |
 | `deleteMyThirdPartyBinding(provider)` | `(string) => Promise<{message}>` | `DELETE /profile/me/third-party/{provider}` |
 
@@ -780,20 +785,20 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | `reject_user(db, user_id) -> User` | 拒绝注册 |
 | `_send_email_notification(to, subject, template, username)` | 注册/审批邮件通知（fire-and-forget，发送失败仅记录日志） |
 
-### `services/third_party_auth.py` — QQ OAuth 与绑定
+### `services/third_party_auth.py` — 第三方 OAuth 与绑定（QQ / VDS）
 
 | 函数 / 常量 | 说明 |
 |---|---|
 | `OAUTH_STATE_TTL_SECONDS` / `OAUTH_PENDING_TTL_SECONDS` | OAuth state 与未绑定临时凭证的 Redis TTL，均为 600 秒 |
-| `SUPPORTED_PROVIDERS` | 当前支持的第三方 Provider 集合，仅 `{"qq"}` |
-| `build_authorize_url(provider, mode, user, return_to)` | 生成 QQ 授权地址并把登录/绑定上下文写入 Redis |
-| `exchange_and_resolve(db, provider, code, state)` | 消费 state、换取 QQ 身份；已绑定发登录态，未绑定返回短时 `oauth_token` |
-| `bind_with_credentials(db, oauth_token, account, password)` | 未绑定 QQ 通过本站账号密码完成绑定并签发会话 |
+| `SUPPORTED_PROVIDERS` | 当前支持的第三方 Provider 集合：`{"qq", "vds"}` |
+| `build_authorize_url(provider, mode, user, return_to)` | 生成 QQ / VDS 授权地址，VDS 模式另生成 PKCE `S256` 并将 `code_verifier` 连同登录/绑定上下文写入 Redis |
+| `exchange_and_resolve(db, provider, code, state)` | 消费 state、换取第三方身份；登录模式已绑定发登录态，绑定模式直接写入绑定并返回 `{bound:true,provider,user,return_to}`，未绑定返回短时 `oauth_token` |
+| `bind_with_credentials(db, oauth_token, account, password, expected_provider=None)` | 未绑定第三方账号通过本站账号密码完成绑定并签发会话（校验 `expected_provider` 一致） |
 | `list_bindings(db, user)` | 返回本人第三方绑定列表 |
 | `unbind_provider(db, user, provider)` | 删除本人指定 Provider 的全部绑定 |
-| `is_oauth_public_enabled(db, provider)` | 读取后台总开关与对应 Provider 子开关 |
+| `is_oauth_public_enabled(db, provider)` | 读取后台总开关与对应 Provider 子开关（`qq_enabled` / `vds_enabled`） |
 
-Redis Key：`oauth:state:{token}`、`oauth:pending:{token}`，读取后立即删除，避免重放。`UserThirdParty` 保存 `provider`、`provider_user_id`、`unionid`、QQ 令牌及原始资料；数据库只记录绑定关系。
+Redis Key：`oauth:state:{token}`、`oauth:pending:{token}`，读取后立即删除，避免重放。`UserThirdParty` 保存 `provider`、`provider_user_id`、`unionid`、第三方令牌及原始资料；数据库只记录绑定关系。
 
 ### `providers/qq.py` — QQ 互联 Provider
 
@@ -801,9 +806,20 @@ Redis Key：`oauth:state:{token}`、`oauth:pending:{token}`，读取后立即删
 |---|---|
 | `configured` | 是否配置 `QQ_APP_ID` 与 `QQ_APP_KEY` |
 | `build_authorize_url(state)` | 生成 `graph.qq.com/oauth2.0/authorize` 地址，scope 为 `get_user_info` |
-| `exchange_code(code)` | 换取 Access Token、OpenID / UnionID、昵称和头像；失败抛 `QqOAuthError` |
+| `exchange_code(code)` | 换取 Access Token、OpenID / UnionID、昵称和头像；失败抛 `OAuthError`（兼容别名 `QqOAuthError`） |
 
 QQ 接口入口：`https://graph.qq.com/oauth2.0/authorize`、`/token`、`/me`、`/user/get_user_info`。前端固定回调 `/oauth/qq`，生产完整地址为 `https://www.furzl.cn/oauth/qq`。
+
+### `providers/vds.py` — VDS 账户 OAuth Provider
+
+| 方法 / 属性 | 说明 |
+|---|---|
+| `configured` | 是否配置 `VDS_APP_ID` 与 `VDS_APP_SECRET` |
+| `generate_pkce()` | 生成 PKCE `verifier` 与 43 位 `S256` `code_challenge` |
+| `build_authorize_url(state, code_challenge)` | 生成 `https://account.vds.pub/authorize` 地址（`VDS_AUTHORIZE_URL`），携带 `scope`（默认 `openid email user:avatar`）与 `code_challenge_method=S256` |
+| `exchange_code(code, code_verifier)` | 向 `https://open-global.vdsentnet.com/api/proxy/account/sso/token`（`client_secret_post`）换取令牌，再携带 Bearer Token 请求 `/sso/userinfo` 解析 `sub`、邮箱与头像 |
+
+VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oauth/vds`）。
 
 ### `services/image.py` — 公开图片服务
 

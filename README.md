@@ -78,10 +78,10 @@ npm run dev
 
 ## 第三方登录、法律页面与图片代理
 
-- QQ 登录采用「后端生成授权地址 → QQ 回调前端 `/oauth/qq` → 前端携带 `code/state` 调后端换取登录态」流程。登录、发起绑定和绑定已有账号都要先通过滑块拼图验证。
-- 已绑定 QQ 直接登录；未绑定 QQ 进入绑定页，用已审批的本站账号密码完成绑定并登录；已登录用户可在个人主页绑定或解绑 QQ。
-- 后台「网站设置 → 第三方登录」提供总开关与 QQ 子开关。QQ 的 App ID / App Key 只放后端环境变量，不写入 `site_settings`。
-- 注册必须分别勾选《用户协议》和《隐私政策》。后端记录协议版本与同意时间；用户协议和隐私政策包含第三方服务清单、官方隐私政策链接、违法信息处置及依法配合有权机关的条款。
+- 第三方登录支持 **QQ 互联** 与 **VDS 账户（`account.vds.pub` + PKCE `S256`）**，统一采用「后端生成授权地址 → 第三方回调前端 `/oauth/qq` 或 `/oauth/vds` → 前端携带 `code/state` 调后端换取登录态或完成绑定」流程。登录、发起绑定和绑定已有账号都要先通过滑块拼图验证；入口仅在登录页与个人空间展示（不在顶部导航栏或注册页展示）。
+- 已绑定第三方账号直接登录；未绑定第三方账号进入绑定页，用已审批的本站账号密码完成绑定并登录；已登录用户可在个人主页绑定或解绑 QQ / VDS 账户（回调返回 `{bound:true,provider,user,return_to}` 后刷新会话并跳回个人空间）。
+- 后台「网站设置 → 第三方登录」提供总开关与 `qq_enabled`、`vds_enabled` 子开关。QQ 的 `QQ_APP_ID` / `QQ_APP_KEY` 与 VDS 的 `VDS_APP_ID` / `VDS_APP_SECRET`（权限范围 `openid email user:avatar`）只放后端环境变量，不写入 `site_settings`。
+- 注册必须分别勾选《用户协议》和《隐私政策》（当前版本 `2026-12-01`）。后端记录协议版本与同意时间；用户协议和隐私政策包含 QQ 互联、VDS Account（`account.vds.pub`）等第三方服务清单、官方隐私政策链接、违法信息处置及依法配合有权机关的条款。
 - 公开图片和头像使用 `PUBLIC_ASSET_BASE_URL`；个人相册通过短期票据和后端代理访问，公开主页图片会重新检查发布与展示授权。COS 原生预签名地址仅用于上传直传。生产须配置 `PUBLIC_API_BASE_URL` 并禁止 COS/CDN 直接公开 `private/`。
 
 | 项目 | 本地开发 | 生产/上线 |
@@ -90,6 +90,7 @@ npm run dev
 | 后端 API | `http://127.0.0.1:8000` | Nginx 反代至 `127.0.0.1:8000` |
 | API 前缀 | `/api/v1` | `/api/v1` |
 | QQ 前端回调 | `/oauth/qq` | `https://www.furzl.cn/oauth/qq` |
+| VDS 前端回调 | `/oauth/vds` | `https://www.furzl.cn/oauth/vds` |
 | 用户协议 | `/legal/terms` | `https://www.furzl.cn/legal/terms` |
 | 隐私政策 | `/legal/privacy` | `https://www.furzl.cn/legal/privacy` |
 | 版权声明 | `/legal/copyright` | `https://www.furzl.cn/legal/copyright` |
@@ -320,7 +321,7 @@ UI 组件在 `components/AppDialog.vue`，挂载在 `App.vue` 根部，无需每
 - 分支：`feat/schedule-shelf` 包含课表运营、移动导航及后续安全、协作和运行保障改动；是否合入 `main` 以仓库实际状态为准。
 - 管理后台：用户审批、角色/状态调整、公告、网站设置、活动、页面、图片举报处理及课表运营已接接口；仪表盘展示真实用户、图片、有效报名和待处理举报统计。
 - 管理员初始化：`backend/scripts/create_admin.py` 已合并到 `main`；账号已存在时默认不覆盖密码，使用 `--reset-password` 才会显式重置，并自动确保管理员角色和启用状态。
-- QQ 第三方登录：登录页与个人主页绑定均先通过滑块拼图验证，回调统一落回 `https://www.furzl.cn/oauth/qq`；后台「网站设置 → 第三方登录」控制登录入口开关，`QQ_APP_ID` / `QQ_APP_KEY` 只从后端环境变量读取。
+- 第三方登录（QQ / VDS）：登录页与个人主页绑定均先通过滑块拼图验证，回调分别落回 `https://www.furzl.cn/oauth/qq` 与 `https://www.furzl.cn/oauth/vds`；后台「网站设置 → 第三方登录」控制总开关及 `qq_enabled`、`vds_enabled` 子开关，入口仅在登录页与个人空间展示，`QQ_APP_ID` / `QQ_APP_KEY` 与 `VDS_APP_ID` / `VDS_APP_SECRET` 只从后端环境变量读取。
 
 > 图例：✅ 完成　🟡 部分完成　⬜ 未开始
 
@@ -392,6 +393,7 @@ Edge / Chrome 可加载仓库中的 `browser-extension/` 扩展。用户在学�
 
 - **2026-11-23：课表架（命名 / 存档 / 拖动排序）**：课表列表改为“课表架”，每张卡带迷你周网格预览、名称、来源、时段数和创建日期；支持给任意课表改名，把旧学期课表存档到“历史课表”并随时恢复。课表卡支持拖动排序：拖右上角把手或卡片预览即可交换位置，也可用方向键移动；在用课表与历史课表各自组内排序。新增 `PATCH /schedule/{schedule_id}`、`PUT /schedule/order` 与 `schedules.is_archived`、`schedules.sort_order` 列（迁移 `c4a91e7d2b60 → e9b2f7c4a1d0`）；存档自动撤销公开，公开课表查询和约饭选表都会排除存档课表。前端 `npm run build` 通过；`shelf-ui-smoke.cjs` 覆盖命名、拖动/键盘排序、存档/恢复、存档当前课表后的自动切换、约饭选表过滤与 390px 无整页溢出；后端全量 79 passed / 1 skipped。
 
+- **2026-12-01：QQ 登录按钮规范整改 + VDS Account OAuth 2.0 接入**：采用 QQ 互联官方透明企鹅图标（`frontend/public/oauth/qq-symbol.png`）与毛玻璃胶囊按钮重构登录入口，并收敛到仅在登录页（`/login`）与个人空间（`/profile`）展示（不在顶栏与注册页展示）。新增 VDS Account（`account.vds.pub` + `open-global.vdsentnet.com/api/proxy/account/sso/{token,userinfo}`，PKCE `S256`，权限范围 `openid email user:avatar`）第三方登录、绑定与回调路由 `/oauth/vds`，后台「网站设置 → 第三方登录」新增 `vds_enabled` 开关；修复 `OAuthCallback.vue` 已登录绑定模式未携带 `access_token` 时的状态处理；同步更新《用户协议》和《隐私政策》（`2026-12-01`）披露 VDS Account 身份验证说明，并新增 `backend/tests/test_vds_oauth.py`（7 项单元测试通过）。
 - **2026-11-23：课表网格内添加节次 + 拖动课程**：周网格底部直接显示“添加一节”（沿用当前课时与节间隔生成下一节，当天时间不足时禁用），仍调用 `PUT /schedule/{schedule_id}/timing` 并走 revision 校验，不必先打开作息窗格；课程/日程卡片支持鼠标或触控笔拖动到其他星期/节次，拖卡片底部调整结束节次，拖动时有落点幽灵提示；保存失败（如版本冲突）会回滚位置并提示。触屏暂不启用拖拽，避免与课表横向滚动冲突。未新增接口或数据库迁移；`npm run build` 通过，`drag-ui-smoke.cjs` 覆盖添加节次、跨星期拖动、拉伸、冲突回滚与 390px 无整页溢出。
 
 - **2026-11-19：一对一多候选约饭**：基于双方明确接受的课表与日期日程推荐时间，最终双确认后才生成两条关联日程。新增站内提醒、取消与冲突重算；接口见 docs/API.md。

@@ -2,13 +2,20 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
+import { bootstrapAuth } from '@/api/bootstrap'
 import { bindOauthWithAccount, exchangeOauthCallback } from '@/api/oauth'
+import { useDialog } from '@/composables/useDialog'
 import { useAuthStore } from '@/stores/auth'
 import type { OauthProvidedUser, OauthProviderId } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const { showToast } = useDialog()
+
+function isSafePath(path: string | undefined | null): path is string {
+  return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//')
+}
 
 const provider = computed<OauthProviderId>(() => {
   const metaProvider = route.meta.oauthProvider
@@ -64,7 +71,13 @@ async function handleCallback() {
     const data = await exchangeOauthCallback(provider.value, code, state)
     if (data.bound && data.access_token && data.user) {
       finishSession(data.access_token, data.user)
-      router.replace(data.return_to || '/')
+      router.replace(isSafePath(data.return_to) ? data.return_to : '/')
+      return
+    }
+    if (data.bound && data.user) {
+      await bootstrapAuth()
+      showToast(`${label} 绑定成功`)
+      router.replace(isSafePath(data.return_to) ? data.return_to : '/profile')
       return
     }
     if (!data.bound && data.oauth_token) {

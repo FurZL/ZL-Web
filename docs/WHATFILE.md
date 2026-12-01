@@ -56,6 +56,7 @@
 | `fonts/fonts.css` | 本地字体 `@font-face` 声明（HarmonyOS Sans SC，子集化 woff2） |
 | `fonts/HarmonyOS_Sans_SC_Regular.woff2` | 鸿蒙简体中文 Regular（子集化 154KB，覆盖项目全部用到的字符） |
 | `fonts/HarmonyOS_Sans_SC_Bold.woff2` | 鸿蒙简体中文 Bold（子集化 152KB） |
+| `oauth/qq-symbol.png` | QQ 互联官方透明扁平企鹅图标（250×300 RGBA，用于登录页与个人空间绑定按钮） |
 
 ### dev/ — 开发演示
 
@@ -80,7 +81,7 @@
 | `client.ts` | Axios 实例封装（Bearer Token、`withCredentials` Cookie、401 刷新重试、响应解包；提取业务错误和 FastAPI 字段校验错误） |
 | `token.ts` | Token 管理（access_token 仅存内存；refresh_token 由后端 HttpOnly Cookie 承载，前端只维护本地会话标记） |
 | `bootstrap.ts` | 登录态初始化（bootstrapAuth 共享 Promise，供 App 和路由守卫等待会话恢复） |
-| `oauth.ts` | QQ 登录/绑定、回调会话交换、本人第三方绑定查询/解绑 API 封装 |
+| `oauth.ts` | QQ / VDS 登录与绑定（含通用 `startOauthLogin`/`startOauthBind`/`exchangeOauthCallback`/`bindOauthWithAccount` 与 Provider 快捷封装）、本人第三方绑定查询/解绑 API 封装 |
 | `profile.ts` | 个人主页 API 封装（布局读写、发布/丢弃、主题、素材清单、匿名公开页、图片展示授权） |
 | `schedule.ts` | 课表 API（上传、手工创建、编辑保存、课表架命名/存档/排序、PDF/HTML/CSV 预览、群组创建/加入/审批/共享/对比、对比页固定时间约定、读取、按周对比、可见性、删除） |
 | `site.ts` | 站点/公告 API（公开配置/页脚/法律/社团介绍/公告 CRUD/管理设置读写） |
@@ -93,7 +94,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `index.ts` | 全部 TypeScript 接口（含 ProfileBlock/Theme/Media/LayoutResponse/PageResponse、RegistrationConfig、OauthConfig/OauthResolveResult/ThirdPartyBinding、模块类型与栅格宽度类型） |
+| `index.ts` | 全部 TypeScript 接口（含 ProfileBlock/Theme/Media/LayoutResponse/PageResponse、RegistrationConfig、OauthProviderId/OauthConfig/OauthResolveResult/ThirdPartyBinding、模块类型与栅格宽度类型） |
 
 #### src/stores/ — Pinia 状态管理
 
@@ -106,7 +107,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `index.ts` | Vue Router 配置（含 `/profile/me/edit`、`/oauth/qq`、`/legal/:slug`；requiresAuth 守卫先等待 bootstrapAuth，另有 requiresAdmin 校验） |
+| `index.ts` | Vue Router 配置（含 `/profile/me/edit`、`/oauth/qq`、`/oauth/vds`、`/legal/:slug`；requiresAuth 守卫先等待 bootstrapAuth，另有 requiresAdmin 校验） |
 
 #### src/composables/ — 组合式函数
 
@@ -140,6 +141,8 @@
 | `UserAvatar.vue` | 用户头像组件（支持真实头像图片 + 首字母圆形回退、可调尺寸、渐变背景、加载失败自动回退） |
 | `ImageLightbox.vue` | 图片详情弹窗（大图展示、描述、拍摄者、下载按钮，Gallery 与私有相册共用） |
 | `ImagePlaceholder.vue` | 图片占位符（加载/缺图时的渐变背景 + 首字母占位） |
+| `QqLoginButton.vue` | QQ 互联官方透明图标胶囊登录按钮（使用 `/oauth/qq-symbol.png`，点击先触发滑块验证再发起 `/auth/oauth/qq/start`） |
+| `VdsLoginButton.vue` | VDS 账户胶囊登录按钮（点击先触发滑块验证再发起 `/auth/oauth/vds/start`） |
 
 #### src/components/schedule/ — 课表对比子组件
 
@@ -239,17 +242,17 @@
 | `About.vue` | 社团介绍（社团故事[从 /club/intro API 拉取，可后台编辑]、成员展示网格[头像悬停放大并可进入成员公开主页]、加入方式） |
 | `Gallery.vue` | 公开图片展示（标签筛选、瀑布流图片列表、图片详情弹窗、上传入口 [摄影师/管理员]） |
 | `Schedule.vue` | 课表对比工具（三步流程：上传课表 → 选对比对象 → 网格可视化对比结果；走真实 API）；课表架命名/存档/排序、PDF/HTML/CSV 预览导入、群组逐人对比入口、对比页固定时间约定、课表网格内的约定邀请卡片与接受弹窗、网格内添加节次与拖动/拉伸课程在此统一持久化 |
-| `Profile.vue` | 个人空间（本人布局与私有相册、公开主页链接分享、QQ 账号绑定/解绑；访客可读取已发布主页，统计在前台每分钟刷新） |
+| `Profile.vue` | 个人空间（本人布局与私有相册、公开主页链接分享、QQ 与 VDS 账号绑定/解绑；访客可读取已发布主页，统计在前台每分钟刷新） |
 | `ProfileEditor.vue` | 个人主页编辑页（/profile/me/edit，模块库/画布/属性/主题/预览、快捷键、离开前未保存提示、统计在前台每分钟刷新） |
-| `Login.vue` | 登录页（用户名/密码、登录按钮[触发滑块人机验证]、注册关闭时隐藏去注册链接、第三方登录开关下显示 QQ 登录并先做拼图验证） |
-| `Register.vue` | 注册页（注册配置联动、用户名/昵称/密码长度与格式校验、邮箱/手机 OTP 格式校验、密码确认+强度校验、验证码倒计时、普通成员/摄影师类型及摄影师申请信息、用户协议与隐私政策独立勾选） |
+| `Login.vue` | 登录页（用户名/密码、登录按钮[触发滑块人机验证]、注册关闭时隐藏去注册链接、第三方登录开关下分别展示 `QqLoginButton` 与 `VdsLoginButton`；仅登录页与个人空间展示第三方入口） |
+| `Register.vue` | 注册页（注册配置联动、用户名/昵称/密码长度与格式校验、邮箱/手机 OTP 格式校验、密码确认+强度校验、验证码倒计时、普通成员/摄影师类型及摄影师申请信息、用户协议与隐私政策独立勾选[当前版本 `2026-12-01`]） |
 | `RegisterPending.vue` | 注册成功等待审批提示页 |
 | `ForgotPassword.vue` | 找回密码页（邮箱/手机验证、密码确认+强度校验、验证码倒计时、重置密码） |
 | `ChangePassword.vue` | 登录后修改密码页（验证当前密码、新密码强度与确认；成功后清除本地登录态） |
 | `Events.vue` | 活动页（活动列表、筛选 Tab、报名/取消/签到、候补状态显示） |
 | `DynamicPage.vue` | 动态页面渲染器（白名单 Schema 组件：hero/rich_text/image/countdown/button/notice/event_info/card/divider，未知组件忽略） |
-| `LegalPage.vue` | 法律页面（`/legal/:slug`：用户协议、隐私政策、版权声明、联系我们；含 EdgeOne/COS/QQ/阿里云短信/飞书/Bing/Google Fonts 服务清单与官方隐私政策外链、依法配合条款；联系邮箱 contact@furzl.cn） |
-| `OAuthCallback.vue` | QQ OAuth 回调页（`/oauth/qq`；已绑定直接完成会话，未绑定进入账号密码绑定，绑定提交前滑块验证） |
+| `LegalPage.vue` | 法律页面（`/legal/:slug`：用户协议、隐私政策、版权声明、联系我们；含 EdgeOne/COS/QQ/VDS Account（`account.vds.pub`）/阿里云短信/飞书/Bing/Google Fonts 服务清单与官方链接、依法配合条款；联系邮箱 contact@furzl.cn） |
+| `OAuthCallback.vue` | 第三方 OAuth 回调页（`/oauth/qq` 与 `/oauth/vds`；登录模式直接完成会话，已登录绑定模式刷新会话并提示后跳回个人空间，未绑定进入账号密码绑定，绑定提交前滑块验证） |
 | `NotFound.vue` | 404 页面 |
 
 #### src/views/admin/ — 管理后台页面
@@ -262,7 +265,7 @@
 | `AdminEvents.vue` | 活动管理（活动 CRUD、发布/取消、报名列表/签到管理弹窗） |
 | `AdminPages.vue` | 页面管理（页面列表、JSON Schema 编辑器、发布/下线、版本历史/回滚） |
 | `AdminAnnouncements.vue` | 公告管理（公告列表、新建/编辑弹窗、置顶/发布/删除操作） |
-| `AdminSettings.vue` | 网站设置（六个 Tab；注册及第三方登录选项使用统一边框和复选框） |
+| `AdminSettings.vue` | 网站设置（六个 Tab；注册及第三方登录[总开关 + QQ 登录 + VDS 账户登录]选项使用统一边框和复选框） |
 | `AdminSchedule.vue` | 课表运营：脱敏聚合概况、功能开关、最近设置变更记录及稳定加载占位 |
 | `AdminAudit.vue` | 管理操作审计：按对象、动作、操作者、时间筛选及分页查看；入口位于网站设置 |
 | `PlaceholderView.vue` | 通用占位页面组件（尚未开发的管理子模块共用的空壳视图） |
@@ -334,7 +337,7 @@
 | 文件 | 用途 |
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
-| `config.py` | Pydantic Settings 配置（环境变量、连接与第三方服务；含认证 Cookie、QQ OAuth App ID/Key/回调、COS_DEV_PREFIX、SMTP_*、OTP_*；PROFILE_LAYOUT_MAX_BLOCKS 默认 16） |
+| `config.py` | Pydantic Settings 配置（环境变量、连接与第三方服务；含认证 Cookie、QQ OAuth 与 VDS OAuth 配置项、COS_DEV_PREFIX、SMTP_*、OTP_*；PROFILE_LAYOUT_MAX_BLOCKS 默认 16） |
 | `database.py` | SQLAlchemy 2.x 异步引擎 / Base / get_db 依赖（AsyncSession 工厂） |
 | `redis.py` | Redis 连接池（异步 redis.asyncio，限流/缓存用，含 close_redis） |
 | `security.py` | 密码哈希（Argon2id）与 JWT 生成/验证（Access Token 签发与解码） |
@@ -355,7 +358,7 @@
 | `__init__.py` | 统一导出业务模型供应用及 Alembic 加载（含 ProfileLayout、UserThirdParty） |
 | `base.py` | 通用字段混入（TimestampMixin：created_at / updated_at） |
 | `user.py` | User（用户名/邮箱/手机/密码/bio/avatar/角色/状态/摄影师申请、terms_version/privacy_version/legal_accepted_at）、UserSession（刷新令牌会话）、VerificationChallenge（验证码挑战） |
-| `third_party.py` | UserThirdParty（用户与 QQ 的绑定关系、OpenID/UnionID、第三方令牌与原始资料、时间戳） |
+| `third_party.py` | UserThirdParty（用户与 QQ / VDS 等第三方账号的绑定关系、OpenID/UnionID/sub、第三方令牌与原始资料、时间戳） |
 | `image.py` | StoredObject（对象存储元数据）、Image（公开图片）、ProfileImage（私有相册图片，新增默认 false 的 is_displayable 展示授权） |
 | `image_job.py` | 图片处理任务、重试状态与租约 |
 | `profile_layout.py` | ProfileLayout 模型（JSONB 草稿、已发布块、主题、公开开关及时间戳，按用户唯一） |
@@ -389,7 +392,7 @@
 | `auth.py` | 认证服务（注册、登录、会话族刷新轮换和重放撤销、审批；Argon2id + JWT） |
 | `audit.py` | 管理操作的同事务审计，白名单记录状态变化并隐藏正文与敏感值 |
 | `reports.py` | 图片举报分页查询、处理与下架，同事务更新状态并记录审计 |
-| `third_party_auth.py` | QQ 第三方登录/绑定服务（Redis state 与 pending 凭证、QQ 身份解析、绑定关系查询/解绑、OAuth 开关校验、会话签发） |
+| `third_party_auth.py` | QQ / VDS 第三方登录与绑定服务（Redis state / PKCE code_verifier 与 pending 凭证、身份解析、绑定关系查询/解绑、OAuth 开关校验、会话签发） |
 | `otp.py` | OTP 验证码服务（生成/发送/校验；哈希存储、短时效、单次使用、用途隔离、OTP_DEV_MODE 开发模式） |
 | `image.py` | 图片服务（上传意图：MIME 白名单/随机 Object Key/预签名 URL；上传完成：HEAD 复核/落库；列表/删除） |
 | `image_processing.py` | 图片处理服务（下载原图 → 解码校验/防解压炸弹 → 生成 2000px 展示图 + 800px 缩略图 WebP → 上传派生图） |
@@ -417,7 +420,8 @@
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
 | `sms/aliyun.py` | 阿里云短信 Provider（SMS_PROVIDER=aliyun 时启用） |
-| `qq.py` | QQ 互联 OAuth Provider（授权地址、code 换 token、OpenID/UnionID 和用户资料解析） |
+| `qq.py` | QQ 互联 OAuth Provider（授权地址、code 换 token、OpenID/UnionID 和用户资料解析；导出 `OAuthError` 兼容别名 `QqOAuthError`） |
+| `vds.py` | VDS 账户 OAuth 2.0 (PKCE S256) Provider（`account.vds.pub/authorize` 授权跳转、`open-global.vdsentnet.com/api/proxy/account/sso/{token,userinfo}` 令牌交换与用户信息解析） |
 | `factory.py` | Provider 工厂（get_storage_provider / get_email_provider[EMAIL_PROVIDER=smtp→SmtpEmailProvider] / get_sms_provider / get_captcha_provider / get_human_verification_provider，按配置选择实现） |
 | `storage/base.py` | 存储 Provider 抽象基类（presign_upload / presign_download / head_object / delete_object / get_object_bytes / put_object_bytes / public_url） |
 | `storage/cos.py` | 腾讯云 COS 实现（单桶 public/private 前缀隔离、asyncio.to_thread 包装同步 SDK） |
@@ -512,6 +516,7 @@
 | `test_permissions.py` | 权限矩阵测试（各角色操作权限验证） |
 | `test_profile_layout.py` | 个人主页布局路由/service 契约测试（发布/丢弃、主题范围与素材授权、本人素材清单、匿名公开页隐私与统一 404；DB/存储为测试替身） |
 | `test_security_controls.py` | Cookie 来源校验及 PostgreSQL 会话族重放回归测试 |
+| `test_vds_oauth.py` | VDS 账户 OAuth Provider 纯单元测试（PKCE S256、授权跳转参数、`httpx.MockTransport` 换取令牌与用户信息解析、未配置 503 与异常分支） |
 
 ### furry_zjut_backend.egg-info/ — pip 安装元数据（自动生成）
 
