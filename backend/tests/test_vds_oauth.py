@@ -20,10 +20,12 @@ def _patch_vds_settings(
     app_id: str | None = "vds-client-123",
     app_secret: str | None = "vds-secret-456",
     base_url: str = "https://open-global.vdsentnet.com",
+    authorize_url: str = "https://account.vds.pub/authorize",
     redirect_uri: str = "https://www.furzl.cn/oauth/vds",
     scope: str = "openid email user:avatar",
 ) -> None:
     monkeypatch.setattr(settings, "vds_base_url", base_url)
+    monkeypatch.setattr(settings, "vds_authorize_url", authorize_url)
     monkeypatch.setattr(settings, "vds_app_id", app_id)
     monkeypatch.setattr(settings, "vds_app_secret", app_secret)
     monkeypatch.setattr(settings, "vds_redirect_uri", redirect_uri)
@@ -62,7 +64,7 @@ def test_build_authorize_url_params(monkeypatch: pytest.MonkeyPatch):
     qs = parse_qs(parsed.query)
 
     assert f"{parsed.scheme}://{parsed.netloc}{parsed.path}" == (
-        "https://open-global.vdsentnet.com/api/proxy/account/sso/authorize"
+        "https://account.vds.pub/authorize"
     )
     assert qs["client_id"] == ["vds-client-123"]
     assert qs["redirect_uri"] == ["https://www.furzl.cn/oauth/vds"]

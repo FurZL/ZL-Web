@@ -61,7 +61,7 @@ class VdsOAuthProvider:
                 "code_challenge_method": "S256",
             }
         )
-        return f"{self._base_url}/api/proxy/account/sso/authorize?{query}"
+        return f"{settings.vds_authorize_url.rstrip('/')}?{query}"
 
     async def exchange_code(self, code: str, code_verifier: str) -> dict:
         if not self.configured:

@@ -110,6 +110,9 @@ class Settings(BaseSettings):
     vds_base_url: str = Field(
         default="https://open-global.vdsentnet.com", alias="VDS_BASE_URL"
     )
+    vds_authorize_url: str = Field(
+        default="https://account.vds.pub/authorize", alias="VDS_AUTHORIZE_URL"
+    )
     vds_app_id: str | None = Field(default=None, alias="VDS_APP_ID")
     vds_app_secret: str | None = Field(default=None, alias="VDS_APP_SECRET")
     vds_redirect_uri: str = Field(
