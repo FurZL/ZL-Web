@@ -6,10 +6,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, rate_limit
@@ -17,10 +18,11 @@ from app.api.response import error_to_http, ok
 from app.api.v1.endpoints.captcha import check_verification_token
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.user import User
+from app.models.user import User, UserSession
 from app.schemas.auth import (
     LoginRequest,
     OtpRequest,
+    PasswordChangeRequest,
     PasswordForgotRequest,
     PasswordResetRequest,
     RefreshRequest,
@@ -29,7 +31,7 @@ from app.schemas.auth import (
 from app.services import auth as auth_service
 from app.services import avatar as avatar_service
 from app.services.auth import AuthError
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.services.otp import OtpError, send_otp, verify_otp
 from app.services import site_setting
 
@@ -252,6 +254,38 @@ async def forgot_password(
     except Exception:
         raise HTTPException(status_code=500, detail={"code": "SEND_FAILED", "message": "验证码发送失败"})
     return ok(result)
+
+
+@router.post("/password/change")
+async def change_password(
+    body: PasswordChangeRequest,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(rate_limit("password_change", 10, 60)),
+):
+    if body.new_password != body.new_password_confirm:
+        raise HTTPException(status_code=422, detail={"code": "PASSWORD_MISMATCH", "message": "两次输入的密码不一致"})
+
+    locked_user = await db.scalar(
+        select(User).where(User.id == user.id).with_for_update().execution_options(populate_existing=True)
+    )
+    if locked_user is None or not locked_user.is_active or locked_user.status != "active":
+        raise HTTPException(status_code=401, detail={"code": "INVALID_TOKEN", "message": "账号不可用"})
+    if not verify_password(body.current_password, locked_user.hashed_password):
+        raise HTTPException(status_code=400, detail={"code": "INVALID_CURRENT_PASSWORD", "message": "当前密码不正确"})
+    if body.current_password == body.new_password:
+        raise HTTPException(status_code=400, detail={"code": "PASSWORD_UNCHANGED", "message": "新密码不能与当前密码相同"})
+
+    locked_user.hashed_password = hash_password(body.new_password)
+    await db.execute(
+        update(UserSession)
+        .where(UserSession.user_id == locked_user.id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(timezone.utc))
+    )
+    await db.commit()
+    _clear_refresh_cookie(response)
+    return ok({"message": "密码已修改，请重新登录"})
 
 
 @router.post("/password/reset")

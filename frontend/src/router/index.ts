@@ -13,6 +13,7 @@ const router = createRouter({
     { path: '/profile', name: 'profile', component: () => import('@/views/Profile.vue'), meta: { requiresAuth: true } },
     // 两段路径，永不与 /profile/:username 冲突
     { path: '/profile/me/edit', name: 'profile-edit', component: () => import('@/views/ProfileEditor.vue'), meta: { requiresAuth: true } },
+    { path: '/account/password', name: 'change-password', component: () => import('@/views/ChangePassword.vue'), meta: { requiresAuth: true } },
     { path: '/profile/:username', name: 'user-profile', component: () => import('@/views/Profile.vue') },
     { path: '/login', name: 'login', component: () => import('@/views/Login.vue') },
     { path: '/oauth/qq', name: 'oauth-qq', component: () => import('@/views/OAuthCallback.vue') },

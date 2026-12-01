@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { request } from '@/api/client'
 import UserAvatar from '@/components/UserAvatar.vue'
+import RoleSelect from '@/components/admin/RoleSelect.vue'
 import type { AdminUser } from '@/types'
 import { useAuthStore } from '@/stores/auth'
 import { useDialog } from '@/composables/useDialog'
@@ -75,6 +76,16 @@ const roleLabel: Record<string, string> = {
   admin: '管理员',
   super_admin: '超级管理员',
 }
+
+const roleOptions = computed(() => [
+  { value: 'member', label: '成员' },
+  { value: 'photographer', label: '摄影师' },
+  ...(auth.role === 'super_admin' ? [
+    { value: 'moderator', label: '审核员' },
+    { value: 'admin', label: '管理员' },
+    { value: 'super_admin', label: '超级管理员' },
+  ] : []),
+])
 
 function canEditRole(u: AdminUser) {
   return u.id !== auth.user?.id && u.status !== 'pending' && (auth.role === 'super_admin' || (auth.role === 'admin' && !['admin', 'super_admin', 'moderator'].includes(u.role)))
@@ -210,14 +221,9 @@ onMounted(load)
           </span>
         </div>
         <div v-if="tab === 'all' && (canEditRole(u) || canEditStatus(u))" class="mt-4 flex flex-wrap items-end gap-2 border-t border-primary-100 pt-3">
-          <label v-if="canEditRole(u)" class="text-xs text-sub">角色
-            <select v-model="roleSelections[u.id]" class="input mt-1 block min-w-32" :disabled="acting === u.id">
-              <option value="member">成员</option><option value="photographer">摄影师</option>
-              <template v-if="auth.role === 'super_admin'"><option value="moderator">审核员</option><option value="admin">管理员</option><option value="super_admin">超级管理员</option></template>
-            </select>
-          </label>
-          <button v-if="canEditRole(u)" class="btn-sm" :disabled="acting === u.id || roleSelections[u.id] === u.role" @click="changeRole(u)">保存角色</button>
-          <button v-if="canEditStatus(u)" class="btn-sm" :disabled="acting === u.id" @click="changeStatus(u)">{{ u.status === 'active' ? '禁用账号' : '启用账号' }}</button>
+          <RoleSelect v-if="canEditRole(u)" v-model="roleSelections[u.id]" :id="u.id" :user-name="u.display_name || u.username" :options="roleOptions" :disabled="acting === u.id" />
+          <button v-if="canEditRole(u)" class="btn-sm h-9 !text-sub disabled:opacity-50" :disabled="acting === u.id || roleSelections[u.id] === u.role" @click="changeRole(u)">保存角色</button>
+          <button v-if="canEditStatus(u)" class="btn-sm h-9 !text-sub disabled:opacity-50" :disabled="acting === u.id" @click="changeStatus(u)">{{ u.status === 'active' ? '禁用账号' : '启用账号' }}</button>
         </div>
       </div>
     </div>

@@ -20,6 +20,9 @@ const validationFieldLabels: Record<string, string> = {
   phone: '手机号',
   password: '密码',
   password_confirm: '确认密码',
+  current_password: '当前密码',
+  new_password: '新密码',
+  new_password_confirm: '确认新密码',
   email_code: '邮箱验证码',
   phone_code: '手机验证码',
 }

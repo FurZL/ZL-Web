@@ -171,10 +171,10 @@ const statusMap = MODERATION_STATUS
       </div>
     </div>
 
-    <div class="mt-6 flex gap-2" role="tablist" aria-label="图片管理视图">
-      <button type="button" role="tab" class="btn-sm" :aria-selected="view === 'images'" :class="view === 'images' ? 'bg-primary/20 text-primary-800' : ''" @click="router.replace({ query: {} })">图片</button>
-      <button type="button" role="tab" class="btn-sm" :aria-selected="view === 'reports'" :class="view === 'reports' ? 'bg-primary/20 text-primary-800' : ''" @click="router.replace({ query: { view: 'reports' } })">举报</button>
-      <button type="button" role="tab" class="btn-sm" :aria-selected="view === 'jobs'" :class="view === 'jobs' ? 'bg-primary/20 text-primary-800' : ''" @click="router.replace({ query: { view: 'jobs' } })">处理任务</button>
+    <div class="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="图片管理视图">
+      <button type="button" role="tab" class="rounded-full px-5 py-2 text-sm font-medium text-primary-700 transition" :aria-selected="view === 'images'" :class="view === 'images' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'" @click="router.replace({ query: {} })">图片</button>
+      <button type="button" role="tab" class="rounded-full px-5 py-2 text-sm font-medium text-primary-700 transition" :aria-selected="view === 'reports'" :class="view === 'reports' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'" @click="router.replace({ query: { view: 'reports' } })">举报</button>
+      <button type="button" role="tab" class="rounded-full px-5 py-2 text-sm font-medium text-primary-700 transition" :aria-selected="view === 'jobs'" :class="view === 'jobs' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'" @click="router.replace({ query: { view: 'jobs' } })">处理任务</button>
     </div>
     <ImageReports v-if="view === 'reports'" />
     <ImageProcessingJobs v-else-if="view === 'jobs'" />

@@ -352,7 +352,7 @@ const tabs = [
         </div>
 
         <!-- 是否开启注册 -->
-        <label class="flex items-center justify-between p-4 rounded-xl bg-white/60 border border-white/60 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
           <div>
             <p class="font-medium text-ink">开启注册</p>
             <p class="text-sm text-sub">关闭后前端注册入口隐藏，后端拒绝注册请求</p>
@@ -365,7 +365,7 @@ const tabs = [
         </label>
 
         <!-- 是否开启邮箱验证 -->
-        <label class="flex items-center justify-between p-4 rounded-xl bg-white/60 border border-white/60 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
           <div>
             <p class="font-medium text-ink">要求邮箱验证</p>
             <p class="text-sm text-sub">关闭后注册时无需填写邮箱验证码，但邮箱字段仍然必填</p>
@@ -378,7 +378,7 @@ const tabs = [
         </label>
 
         <!-- 是否开启手机验证 -->
-        <label class="flex items-center justify-between p-4 rounded-xl bg-white/60 border border-white/60 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
           <div>
             <p class="font-medium text-ink">要求手机验证</p>
             <p class="text-sm text-sub">关闭后注册时无需填写手机验证码，但手机字段仍然必填</p>
@@ -402,7 +402,7 @@ const tabs = [
           <p class="text-sm text-sub mt-1">控制登录页是否展示第三方登录入口；App ID / App Key 仍从后端环境变量读取。</p>
         </div>
 
-        <label class="flex items-center justify-between p-4 rounded-xl bg-white/60 border border-white/60 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
           <div>
             <p class="font-medium text-ink">开启第三方登录</p>
             <p class="text-sm text-sub">总开关，关闭后前端登录页隐藏全部第三方入口</p>
@@ -414,7 +414,7 @@ const tabs = [
           />
         </label>
 
-        <label class="flex items-center justify-between p-4 rounded-xl bg-white/60 border border-white/60 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
           <div>
             <p class="font-medium text-ink">QQ 登录</p>
             <p class="text-sm text-sub">在登录页显示「QQ 登录」按钮；登录与绑定均要求先通过拼图验证</p>

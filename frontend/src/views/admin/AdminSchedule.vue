@@ -76,13 +76,18 @@ onMounted(load)
       <button type="button" class="btn-sm" :disabled="loading || saving" @click="load">刷新</button>
     </div>
     <p v-if="error" role="alert" class="mt-4 text-sm text-red-600">{{ error }}</p>
-    <p v-if="loading" class="mt-6 text-sm text-sub">正在加载…</p>
-    <template v-else-if="config && overview">
+    <div v-if="loading && !(config && overview)" class="mt-6 min-h-screen" role="status">
+      <p class="text-sm text-sub">正在加载…</p>
+      <div aria-hidden="true" class="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div v-for="n in 4" :key="n" class="glass-card h-24 animate-pulse motion-reduce:animate-none"></div>
+      </div>
+    </div>
+    <template v-if="config && overview">
       <section class="mt-6">
         <h2 class="text-lg font-semibold text-ink">运行概况</h2>
-        <dl class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-primary-100 bg-primary-100 sm:grid-cols-4">
-          <div v-for="item in [{ label: '课表总数', value: overview.schedules }, { label: '已存档', value: overview.archived }, { label: '公开课表', value: overview.public }, { label: '群组总数', value: overview.groups }]" :key="item.label" class="bg-white px-4 py-3">
-            <dt class="text-xs text-sub">{{ item.label }}</dt><dd class="mt-1 text-xl font-semibold text-ink">{{ item.value }}</dd>
+        <dl class="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div v-for="item in [{ label: '课表总数', value: overview.schedules }, { label: '已存档', value: overview.archived }, { label: '公开课表', value: overview.public }, { label: '群组总数', value: overview.groups }]" :key="item.label" class="glass-card p-5">
+            <dt class="text-xs text-faint">{{ item.label }}</dt><dd class="mt-2 text-3xl font-bold text-ink">{{ item.value }}</dd>
           </div>
         </dl>
         <p class="mt-3 text-sm text-sub">邀约：<span v-if="!Object.keys(overview.appointments_by_status).length">暂无记录</span><span v-for="(count, status) in overview.appointments_by_status" :key="status" class="mr-3">{{ statusLabels[status] ?? status }} {{ count }}</span></p>
@@ -90,13 +95,13 @@ onMounted(load)
 
       <section class="mt-8 border-t border-primary-100 pt-6">
         <h2 class="text-lg font-semibold text-ink">功能设置</h2>
-        <div class="mt-3 divide-y divide-primary-100 border-y border-primary-100">
-          <label v-for="field in fields" :key="field.key" class="flex items-center justify-between gap-4 py-4">
-            <span><span class="block text-sm font-medium text-ink">{{ field.label }}</span><span class="mt-1 block text-xs text-sub">{{ field.detail }}</span></span>
-            <input v-model="config[field.key]" type="checkbox" :disabled="saving" class="h-4 w-4 shrink-0 accent-primary" />
+        <div class="mt-3 grid gap-3">
+          <label v-for="field in fields" :key="field.key" class="glass-card flex cursor-pointer items-center justify-between gap-4 p-5 transition hover:bg-white/80">
+            <span class="min-w-0"><span class="block text-sm font-medium text-ink">{{ field.label }}</span><span class="mt-1 block text-xs leading-relaxed text-sub">{{ field.detail }}</span></span>
+            <input v-model="config[field.key]" type="checkbox" :disabled="saving || loading" class="h-5 w-5 shrink-0 rounded border-gray-300 accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50" />
           </label>
         </div>
-        <button type="button" class="btn-primary mt-4" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存设置' }}</button>
+        <button type="button" class="btn-primary mt-4" :disabled="saving || loading" @click="save">{{ saving ? '保存中…' : '保存设置' }}</button>
       </section>
 
       <section class="mt-8 border-t border-primary-100 pt-6">

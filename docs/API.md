@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 当前代码的 OpenAPI 注册 **131 个 API 路径（154 个方法端点）**。本数量包含图片处理任务、仪表盘、举报处理、群组多人邀约、课表运营配置与审计等接口。
+> 当前代码的 OpenAPI 注册 **132 个 API 路径（155 个方法端点）**。本数量包含图片处理任务、仪表盘、举报处理、群组多人邀约、课表运营配置与审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -31,7 +31,7 @@
 - 各列表的分页能力以具体端点实现为准；例如用户管理列表当前一次性返回全部记录。
 - 写操作使用权限校验；报名等关键操作用幂等键。
 - API 文档仅在开发环境或管理员授权后公开；生产禁用。
-- 登录、OTP 发送、刷新令牌与密码重置按客户端 IP 做应用层限流，超限返回 HTTP 429 `RATE_LIMITED`。
+- 登录、OTP 发送、刷新令牌、密码重置与密码修改按客户端 IP 做应用层限流，超限返回 HTTP 429 `RATE_LIMITED`。
 - 公开图库图片和头像使用 `PUBLIC_ASSET_BASE_URL`；个人相册原图和缩略图通过后端短期票据及 `/profile/media` 代理读取。`PUBLIC_API_BASE_URL` 在跨域部署时应设置为浏览器可访问的 API 源。COS 原生预签名 URL 用于上传直传；COS/CDN 必须禁止直接读取 `private/`，详见 `SECURITY.md`。
 - 用户角色与状态变更仅管理员可操作；授予/修改 `admin`、`super_admin`、`moderator` 角色仅 `super_admin` 可执行。
 - 生产环境同时关闭 `/docs`、`/redoc`、`/openapi.json`。
@@ -106,7 +106,10 @@
 | POST | `/auth/logout-all` | Bearer | 登出所有设备（撤销全部会话并清除 Refresh Cookie） |
 | POST | `/auth/password/forgot` | 无 | 找回密码（发送验证码） |
 | POST | `/auth/password/reset` | 无 | 重置密码（验证码 + 新密码；真实更新密码 + 撤销全部会话） |
+| POST | `/auth/password/change` | Bearer | 使用当前密码修改密码，并撤销全部刷新会话、清除当前 Refresh Cookie |
 | GET | `/auth/me` | Bearer | 获取当前用户信息（含 bio/avatar_url） |
+
+`POST /auth/password/change` 请求体为 `{current_password, new_password, new_password_confirm}`。新密码须为 8–128 位且包含大写字母、小写字母与数字；错误的当前密码返回 400 `INVALID_CURRENT_PASSWORD`，新旧密码相同返回 400 `PASSWORD_UNCHANGED`，两次新密码不一致返回 422 `PASSWORD_MISMATCH`。成功后需重新登录；已签发的 Access Token 不会立即失效，在其剩余有效期内仍可使用。
 
 使用 Cookie 的 refresh/logout 必须提供匹配 `FRONTEND_ORIGINS` 的 Origin，缺失 Origin 时可使用同源 Referer；不匹配返回 403。登录请求若带 Origin 也须匹配。旧 Access Token 需通过刷新换取带用途标识的新令牌。Web Locks 可用时前端会串行化跨标签页刷新。
 

@@ -49,18 +49,22 @@ onMounted(load)
       <h2 class="font-semibold text-ink">快速入口</h2>
       <div class="mt-4 grid sm:grid-cols-2 gap-3">
         <RouterLink to="/admin/images?view=reports" class="flex items-center gap-3 p-4 rounded-xl bg-primary-50 hover:bg-primary-100 transition">
-          <div><p class="text-sm font-medium text-ink">图片举报 <span v-if="stats?.open_reports">({{ stats.open_reports }} 待处理)</span></p></div>
+          <span class="w-8 shrink-0 text-center text-2xl" aria-hidden="true">🖼️</span>
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-ink">图片举报 <span v-if="stats?.open_reports">({{ stats.open_reports }} 待处理)</span></p>
+            <p class="text-xs text-sub">查看和处理图片举报</p>
+          </div>
         </RouterLink>
         <RouterLink to="/admin/users" class="flex items-center gap-3 p-4 rounded-xl bg-primary-50 hover:bg-primary-100 transition">
-          <span class="text-2xl">👥</span>
-          <div>
+          <span class="w-8 shrink-0 text-center text-2xl" aria-hidden="true">👥</span>
+          <div class="min-w-0">
             <p class="text-sm font-medium text-ink">用户审批</p>
             <p class="text-xs text-sub">处理新成员注册申请</p>
           </div>
         </RouterLink>
         <RouterLink to="/admin/settings" class="flex items-center gap-3 p-4 rounded-xl bg-primary-50 hover:bg-primary-100 transition">
-          <span class="text-2xl">⚙️</span>
-          <div>
+          <span class="w-8 shrink-0 text-center text-2xl" aria-hidden="true">⚙️</span>
+          <div class="min-w-0">
             <p class="text-sm font-medium text-ink">网站设置</p>
             <p class="text-xs text-sub">修改社团介绍、页脚信息</p>
           </div>

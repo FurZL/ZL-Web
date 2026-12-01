@@ -81,6 +81,19 @@ class PasswordResetRequest(BaseModel):
         return v
 
 
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+    new_password_confirm: str = Field(min_length=1, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _validate_new_password_strength(cls, v: str) -> str:
+        if not re.search(r"[A-Z]", v) or not re.search(r"[a-z]", v) or not re.search(r"[0-9]", v):
+            raise ValueError("密码必须包含大写字母、小写字母和数字")
+        return v
+
+
 class TokenPair(BaseModel):
     access_token: str
     token_type: str = "bearer"

@@ -122,6 +122,7 @@ const mobileAccountLinks = computed(() => {
   if (!auth.isLoggedIn) return []
   return [
     { to: '/profile', label: '个人空间' },
+    { to: '/account/password', label: '修改密码' },
     ...(auth.isAdmin ? [{ to: '/admin', label: '管理后台' }] : []),
   ]
 })
@@ -382,6 +383,9 @@ onBeforeUnmount(() => {
         </RouterLink>
         <RouterLink to="/schedule" class="block px-3 py-2 text-sm rounded-xl2 hover:bg-primary-50 text-ink" role="menuitem">
           课表
+        </RouterLink>
+        <RouterLink to="/account/password" class="block px-3 py-2 text-sm rounded-xl2 hover:bg-primary-50 text-ink" role="menuitem">
+          修改密码
         </RouterLink>
         <RouterLink v-if="auth.isAdmin" to="/admin" class="block px-3 py-2 text-sm rounded-xl2 hover:bg-primary-50 text-ink" role="menuitem">
           管理后台

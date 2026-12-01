@@ -71,7 +71,7 @@
 |---|---|
 | `main.ts` | Vue 应用入口（创建 app、安装 Pinia / Router、导入全局样式） |
 | `App.vue` | 根组件（AppHeader + RouterView + AppFooter + AppDialog 布局结构，调用共享 bootstrapAuth 恢复登录态） |
-| `assets/main.css` | 全局样式（Tailwind 导入、CSS 变量、glass-card、btn-primary/btn-ghost、dialog-overlay、spinner、tag-badge、input/label 等基础类） |
+| `assets/main.css` | 全局样式（Tailwind 导入、CSS 变量、统一复选框及其焦点/禁用/高对比度状态、glass-card、按钮、输入框等基础类） |
 
 #### src/api/ — API 请求层
 
@@ -184,6 +184,7 @@
 | `ImageCard.vue` | 图片管理卡片（缩略图/状态角标/审核/标签/删除操作） |
 | `ImageTagDialog.vue` | 图片标签编辑弹窗 |
 | `ImageReports.vue` | 图片举报列表、筛选、分页、预览、驳回/处理/下架 |
+| `RoleSelect.vue` | 用户角色选择菜单，支持键盘操作及后台统一浮层样式 |
 | `ImageProcessingJobs.vue` | 管理员查看图片处理任务、筛选分页与重试失败任务 |
 | `PageFormDialog.vue` | 动态页面创建/编辑弹窗（slug/标题/JSON Schema 编辑器） |
 | `PageVersionsDialog.vue` | 页面版本历史弹窗（版本列表/回滚） |
@@ -244,6 +245,7 @@
 | `Register.vue` | 注册页（注册配置联动、用户名/昵称/密码长度与格式校验、邮箱/手机 OTP 格式校验、密码确认+强度校验、验证码倒计时、普通成员/摄影师类型及摄影师申请信息、用户协议与隐私政策独立勾选） |
 | `RegisterPending.vue` | 注册成功等待审批提示页 |
 | `ForgotPassword.vue` | 找回密码页（邮箱/手机验证、密码确认+强度校验、验证码倒计时、重置密码） |
+| `ChangePassword.vue` | 登录后修改密码页（验证当前密码、新密码强度与确认；成功后清除本地登录态） |
 | `Events.vue` | 活动页（活动列表、筛选 Tab、报名/取消/签到、候补状态显示） |
 | `DynamicPage.vue` | 动态页面渲染器（白名单 Schema 组件：hero/rich_text/image/countdown/button/notice/event_info/card/divider，未知组件忽略） |
 | `LegalPage.vue` | 法律页面（`/legal/:slug`：用户协议、隐私政策、版权声明、联系我们；含 EdgeOne/COS/QQ/阿里云短信/飞书/Bing/Google Fonts 服务清单与官方隐私政策外链、依法配合条款；联系邮箱 contact@furzl.cn） |
@@ -254,14 +256,14 @@
 
 | 文件 | 用途 |
 |---|---|
-| `AdminDashboard.vue` | 仪表盘：真实用户、待审批、图片、有效报名和待处理举报聚合统计 |
-| `AdminUsers.vue` | 用户审批、角色与账号状态管理，按权限展示操作并二次确认 |
-| `AdminImages.vue` | 图片审核管理和举报视图入口 |
+| `AdminDashboard.vue` | 仪表盘：真实聚合统计及图片举报、用户审批、网站设置快捷入口 |
+| `AdminUsers.vue` | 用户审批、角色与账号状态管理，角色选择使用统一浮层菜单 |
+| `AdminImages.vue` | 图片审核管理、举报和处理任务视图入口 |
 | `AdminEvents.vue` | 活动管理（活动 CRUD、发布/取消、报名列表/签到管理弹窗） |
 | `AdminPages.vue` | 页面管理（页面列表、JSON Schema 编辑器、发布/下线、版本历史/回滚） |
 | `AdminAnnouncements.vue` | 公告管理（公告列表、新建/编辑弹窗、置顶/发布/删除操作） |
-| `AdminSettings.vue` | 网站设置（社团介绍/公开配置/页脚信息/法律信息/注册设置/第三方登录六个 Tab；第三方登录含总开关与 QQ 子开关） |
-| `AdminSchedule.vue` | 课表运营：脱敏聚合概况、功能开关和最近设置变更记录 |
+| `AdminSettings.vue` | 网站设置（六个 Tab；注册及第三方登录选项使用统一边框和复选框） |
+| `AdminSchedule.vue` | 课表运营：脱敏聚合概况、功能开关、最近设置变更记录及稳定加载占位 |
 | `AdminAudit.vue` | 管理操作审计：按对象、动作、操作者、时间筛选及分页查看；入口位于网站设置 |
 | `PlaceholderView.vue` | 通用占位页面组件（尚未开发的管理子模块共用的空壳视图） |
 
@@ -307,7 +309,7 @@
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
 | `health.py` | 存活检查及 PostgreSQL/Redis 就绪检查（失败或超时返回 503） |
-| `auth.py` | 认证端点（POST /auth/register[注册门控+密码强度+协议同意]、verify/email、verify/phone、login/refresh/logout 写入或清除 HttpOnly Refresh Cookie、logout-all、password/forgot、password/reset、GET /me） |
+| `auth.py` | 认证端点（POST /auth/register[注册门控+密码强度+协议同意]、verify/email、verify/phone、login/refresh/logout 写入或清除 HttpOnly Refresh Cookie、logout-all、password/forgot、password/reset、password/change、GET /me） |
 | `oauth.py` | QQ OAuth 端点（providers、start、bind-start、callback、bind；state/临时凭证存 Redis，callback 可写 Refresh Cookie） |
 | `images.py` | 公开图片端点（GET /images 列表、GET /images/{id} 详情、POST upload-intent、upload-complete、DELETE 删除、POST 举报、GET 下载） |
 | `profile.py` | 个人空间端点（资料/相册/头像、布局 GET/PUT/publish/discard、主题 PUT、素材 GET、图片展示授权 PATCH、匿名公开主页 GET、本人第三方绑定 GET/DELETE） |
@@ -370,7 +372,7 @@
 | 文件 | 用途 |
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
-| `auth.py` | 认证 Schema（注册请求[密码强度+password_confirm+terms/privacy 同意与版本]/登录请求/Token 响应/用户信息响应/密码重置确认） |
+| `auth.py` | 认证 Schema（注册请求[密码强度+password_confirm+terms/privacy 同意与版本]/登录请求/Token 响应/用户信息响应/密码重置与修改确认） |
 | `image.py` | 图片 Schema（上传意图请求、上传完成请求、ProfileUploadIntentRequest 等） |
 | `profile_layout.py` | ProfileImageDisplayPatch（严格布尔 is_displayable，拒绝额外字段） |
 | `schedule.py` | 课表 Schema（CourseSlot/EditableSlot、手工创建、版本化保存、选周对比、上传、可见性、课表架元数据重命名/存档、完整顺序排序、时段边界 ScheduleSegments） |

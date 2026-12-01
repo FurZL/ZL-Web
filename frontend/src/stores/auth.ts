@@ -72,6 +72,10 @@ export const useAuthStore = defineStore('auth', () => {
     } catch {
       // 忽略登出错误，本地登录态仍然清除
     }
+    clearSession()
+  }
+
+  function clearSession() {
     clearTokens()
     user.value = null
   }
@@ -87,5 +91,6 @@ export const useAuthStore = defineStore('auth', () => {
     fetchMe,
     setSession,
     logout,
+    clearSession,
   }
 })
