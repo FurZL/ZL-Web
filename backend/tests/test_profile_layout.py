@@ -655,3 +655,49 @@ def test_delete_profile_image_removes_layout_media_references(profile_api):
     assert layout.draft_blocks == []
     assert layout.published_blocks == []
     assert layout.theme["background_key"] is None
+
+
+def test_profile_media_use_cdn_routes_thumb_and_original_to_public_url(
+    profile_api, monkeypatch
+):
+    client, db, images, user_id, storage = profile_api
+    target = next(
+        image
+        for image in images
+        if image.owner_id == user_id and image.is_displayable
+    )
+    stored = db.stored_objects[target.stored_object_id]
+    stored.processing_status = "ready"
+    stored.object_key = f"private/profiles/{user_id}/sampletoken"
+
+    monkeypatch.setattr(settings, "profile_media_use_cdn", True)
+    monkeypatch.setattr(
+        storage,
+        "public_url",
+        lambda bucket, key: f"https://cos.ap-zl.furzl.cn/{key}",
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "app.services.profile_media.get_storage_provider",
+        lambda: storage,
+    )
+
+    media_resp = client.get("/api/v1/profile/me/media")
+    assert media_resp.status_code == 200
+    item = next(
+        row
+        for row in media_resp.json()["data"]["items"]
+        if row["id"] == str(target.id)
+    )
+    assert item["thumb_url"] == (
+        f"https://cos.ap-zl.furzl.cn/private/profiles/{user_id}/thumb_{settings.image_thumb_max_px}/sampletoken.webp"
+    )
+    assert item["display_url"] == (
+        f"https://cos.ap-zl.furzl.cn/private/profiles/{user_id}/sampletoken"
+    )
+
+    dl_resp = client.get(f"/api/v1/profile/me/images/{target.id}/url")
+    assert dl_resp.status_code == 200
+    assert dl_resp.json()["data"]["url"] == (
+        f"https://cos.ap-zl.furzl.cn/private/profiles/{user_id}/sampletoken"
+    )

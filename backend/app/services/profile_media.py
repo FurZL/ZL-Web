@@ -11,10 +11,23 @@ from app.core.config import settings
 from app.models.image import ProfileImage, StoredObject
 from app.models.profile_layout import ProfileLayout
 from app.models.user import User
+from app.providers.factory import get_storage_provider
 from app.services.image_processing import derive_profile_thumb_key
 
 
-def media_url(image: ProfileImage, variant: str, scope: str) -> str:
+def media_url(
+    image: ProfileImage,
+    variant: str,
+    scope: str,
+    stored: StoredObject | None = None,
+) -> str:
+    if settings.profile_media_use_cdn and stored is not None:
+        key = (
+            derive_profile_thumb_key(stored.object_key)
+            if variant == "thumb"
+            else stored.object_key
+        )
+        return get_storage_provider().public_url(stored.bucket, key)
     now = datetime.now(timezone.utc)
     token = jwt.encode({
         "sub": str(image.owner_id), "image": str(image.id), "variant": variant,

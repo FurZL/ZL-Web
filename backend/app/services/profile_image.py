@@ -144,7 +144,7 @@ async def list_my_profile_images(
         thumb_url = None
         if stored.processing_status == "ready":
             try:
-                thumb_url = media_url(img, "thumb", "owner")
+                thumb_url = media_url(img, "thumb", "owner", stored=stored)
             except Exception:
                 logger.warning("生成缩略图签名 URL 失败 key=%s", stored.object_key, exc_info=True)
                 thumb_url = None
@@ -174,7 +174,7 @@ async def get_profile_image_signed_url(
     if stored is None:
         raise ImageError("NOT_FOUND", "对象不存在", 404)
 
-    url = media_url(image, "original", "owner")
+    url = media_url(image, "original", "owner", stored=stored)
     return {"url": url, "expires_in": settings.private_url_ttl_seconds}
 
 

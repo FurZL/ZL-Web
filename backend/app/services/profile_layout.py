@@ -267,8 +267,8 @@ async def _media_item(
 ) -> dict[str, Any]:
     thumb_url = None
     if stored.processing_status == "ready":
-        thumb_url = media_url(image, "thumb", scope)
-    display_url = media_url(image, "original", scope)
+        thumb_url = media_url(image, "thumb", scope, stored=stored)
+    display_url = media_url(image, "original", scope, stored=stored)
     return {
         "thumb_url": thumb_url,
         "display_url": display_url,
