@@ -77,22 +77,28 @@ const cropDisplaySize = computed(() => cropSize.value * displayScale.value)
 
 // 预览 canvas
 const previewCanvas = ref<HTMLCanvasElement | null>(null)
+const smallPreviewCanvas = ref<HTMLCanvasElement | null>(null)
 
-function updatePreview() {
-  const canvas = previewCanvas.value
-  const img = imgRef.value
-  if (!canvas || !img || !imgLoaded.value) return
-
+function drawPreviewCanvas(canvas: HTMLCanvasElement | null, img: HTMLImageElement) {
+  if (!canvas) return
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-
   canvas.width = 128
   canvas.height = 128
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(
     img,
     cropX.value, cropY.value, cropSize.value, cropSize.value,
     0, 0, 128, 128,
   )
+}
+
+function updatePreview() {
+  const img = imgRef.value
+  if (!img || !imgLoaded.value) return
+  drawPreviewCanvas(previewCanvas.value, img)
+  drawPreviewCanvas(smallPreviewCanvas.value, img)
 }
 
 watch([cropX, cropY, cropSize, imgLoaded], () => {
@@ -262,7 +268,7 @@ function cancel() {
           </div>
           <div>
             <p class="text-xs text-sub mb-1">小尺寸预览</p>
-            <canvas ref="previewCanvas" class="w-8 h-8 rounded-full border border-white/60 shadow-soft" />
+            <canvas ref="smallPreviewCanvas" class="w-8 h-8 rounded-full border border-white/60 shadow-soft" />
           </div>
         </div>
 
