@@ -15,10 +15,10 @@ const router = createRouter({
     { path: '/profile/me/edit', name: 'profile-edit', component: () => import('@/views/ProfileEditor.vue'), meta: { requiresAuth: true } },
     { path: '/account/password', name: 'change-password', component: () => import('@/views/ChangePassword.vue'), meta: { requiresAuth: true } },
     { path: '/profile/:username', name: 'user-profile', component: () => import('@/views/Profile.vue') },
-    { path: '/login', name: 'login', component: () => import('@/views/Login.vue') },
+    { path: '/login', name: 'login', component: () => import('@/views/Login.vue'), meta: { guestOnly: true } },
     { path: '/oauth/qq', name: 'oauth-qq', component: () => import('@/views/OAuthCallback.vue'), meta: { oauthProvider: 'qq' } },
     { path: '/oauth/vds', name: 'oauth-vds', component: () => import('@/views/OAuthCallback.vue'), meta: { oauthProvider: 'vds' } },
-    { path: '/register', name: 'register', component: () => import('@/views/Register.vue') },
+    { path: '/register', name: 'register', component: () => import('@/views/Register.vue'), meta: { guestOnly: true } },
     { path: '/register/pending', name: 'register-pending', component: () => import('@/views/RegisterPending.vue') },
     { path: '/forgot-password', name: 'forgot-password', component: () => import('@/views/ForgotPassword.vue') },
     { path: '/events', name: 'events', component: () => import('@/views/Events.vue') },
@@ -51,9 +51,12 @@ router.beforeEach(async (to) => {
   // 导航守卫只负责体验，真正的权限由后端判定
   await fetchSiteConfig()
   const auth = useAuthStore()
-  if (to.meta.requiresAuth && !auth.isLoggedIn) {
+  if ((to.meta.requiresAuth || to.meta.guestOnly) && !auth.isLoggedIn) {
     // 直链/刷新进入时 token 还没恢复，先等一次（无 refresh token 会立刻返回）
     await bootstrapAuth()
+  }
+  if (to.meta.guestOnly && auth.isLoggedIn) {
+    return { name: 'profile', replace: true }
   }
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
     return { name: 'login', query: { redirect: to.fullPath } }

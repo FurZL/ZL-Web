@@ -107,7 +107,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `index.ts` | Vue Router 配置（含 `/profile/me/edit`、`/oauth/qq`、`/oauth/vds`、`/legal/:slug`；requiresAuth 守卫先等待 bootstrapAuth，另有 requiresAdmin 校验） |
+| `index.ts` | Vue Router 配置（含 `/profile/me/edit`、`/oauth/qq`、`/oauth/vds`、`/legal/:slug`；requiresAuth/guestOnly 守卫先等待 bootstrapAuth，已登录访问 `/login`/`/register` 自动跳转 `/profile`，另有 requiresAdmin 校验） |
 
 #### src/composables/ — 组合式函数
 
