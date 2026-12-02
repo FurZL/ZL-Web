@@ -85,7 +85,7 @@ bash deploy/scripts/verify-backup-furry-zjut.sh /secure/backups/example.age
 ### 从旧版过渡（待生产演练）
 
 - 蓝绿并存前先用独立环境和生产数据的受控副本验证迁移、备份恢复、认证和回退。`f28c7d34a901` 给旧版会话插入提供数据库默认值，但旧版刷新不会传播会话族，过渡期不能声称具备完整的跨版本重放检测。
-- 从 `2b7e4c9d1a60` 升级时，必须以一次 PostgreSQL 事务执行完整迁移链至 `f28c7d34a901`；不得在 `b81e6a24f903` 与该 head 之间提交并继续运行旧实例，否则旧版登录/刷新可能因非空约束失败。先验证实际 Alembic 事务设置、锁等待和回滚行为。
+- 从 `2b7e4c9d1a60` 升级时，必须以一次 PostgreSQL 事务执行完整迁移链至 `b9d5f3a21c04`（当前 head）；不得在 `b81e6a24f903` 与 `f28c7d34a901` 之间提交并继续运行旧实例，否则旧版登录/刷新可能因非空约束失败。先验证实际 Alembic 事务设置、锁等待和回滚行为。
 - 新版预启动时设置 `IMAGE_WORKER_ENABLED=false`，不得让新版 Worker 与旧版内存队列同时处理；旧版停止接收请求、所有旧 Worker 确认退出后，先运行 `python scripts/reconcile_image_jobs.py` 统计，再运行 `python scripts/reconcile_image_jobs.py --apply --old-workers-stopped` 补偿，最后启用新版 Worker。工具只补缺失的 pending/processing 图片任务，不处理失败项或已有任务；需要另行核对与监控。
 - `LEGACY_ACCESS_TOKEN_ISSUED_BEFORE` 默认 `0`（禁用）。仅在安全评估后，可设置为旧实例最后可能签发 Access Token 的 Unix 时间戳；兼容只接受缺少 `purpose` 且签发时间不晚于截止点、有效期不超过配置 TTL 的旧 Token，并在截止点加 TTL 后自动失效。保持旧版 `SECRET_KEY` 与 TTL；过渡结束后移除此配置。旧客户端并发刷新仍可能触发重放保护，需实测并准备重新登录提示。
 - 当前仅用独立 PostgreSQL 18.6 空库和合成数据完成迁移及测试；未验证真实生产数据、COS 策略、加密备份恢复、前后端并存或完整回退，不可据此直接宣布生产就绪。

@@ -10,6 +10,7 @@ import secrets
 import uuid
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.schedule import Schedule
@@ -142,18 +143,28 @@ def _busy_stats(my_slots: list[dict], their_slots: list[dict], week: int | None)
 
 
 async def _group_summary(
-    db: AsyncSession, group: ScheduleGroup, membership: ScheduleGroupMember
+    db: AsyncSession,
+    group: ScheduleGroup,
+    membership: ScheduleGroupMember,
+    *,
+    active_count: int | None = None,
+    pending_count: int | None = None,
 ) -> dict:
-    active_count = await _active_count(db, group.id)
-    pending_count = int(
-        await db.scalar(
-            select(func.count(ScheduleGroupMember.id)).where(
-                ScheduleGroupMember.group_id == group.id,
-                ScheduleGroupMember.status == "pending",
+    if active_count is None:
+        active_count = await _active_count(db, group.id)
+    if pending_count is None:
+        if group.owner_id == membership.user_id:
+            pending_count = int(
+                await db.scalar(
+                    select(func.count(ScheduleGroupMember.id)).where(
+                        ScheduleGroupMember.group_id == group.id,
+                        ScheduleGroupMember.status == "pending",
+                    )
+                )
+                or 0
             )
-        )
-        or 0
-    )
+        else:
+            pending_count = 0
     active = membership.status == "active"
     return {
         "id": str(group.id),
@@ -180,15 +191,52 @@ async def list_groups(db: AsyncSession, user: User) -> dict:
             .order_by(ScheduleGroupMember.created_at.desc())
         )
     ).all()
+    if not memberships:
+        return {"items": []}
+
+    group_ids = list({m.group_id for m in memberships})
+    groups = (
+        await db.scalars(select(ScheduleGroup).where(ScheduleGroup.id.in_(group_ids)))
+    ).all()
+    group_map = {g.id: g for g in groups}
+
+    count_rows = await db.execute(
+        select(
+            ScheduleGroupMember.group_id,
+            ScheduleGroupMember.status,
+            func.count(ScheduleGroupMember.id),
+        )
+        .where(
+            ScheduleGroupMember.group_id.in_(group_ids),
+            ScheduleGroupMember.status.in_(["active", "pending"]),
+        )
+        .group_by(ScheduleGroupMember.group_id, ScheduleGroupMember.status)
+    )
+    counts: dict[uuid.UUID, dict[str, int]] = {
+        gid: {"active": 0, "pending": 0} for gid in group_ids
+    }
+    for gid, st, cnt in count_rows:
+        counts[gid][st] = int(cnt)
+
     items: list[dict] = []
     for membership in memberships:
-        group = await db.get(ScheduleGroup, membership.group_id)
+        group = group_map.get(membership.group_id)
         if group is not None:
-            items.append(await _group_summary(db, group, membership))
+            c = counts.get(group.id, {"active": 0, "pending": 0})
+            items.append(
+                await _group_summary(
+                    db,
+                    group,
+                    membership,
+                    active_count=c["active"],
+                    pending_count=c["pending"],
+                )
+            )
     return {"items": items}
 
 
 async def create_group(db: AsyncSession, user: User, body: ScheduleGroupCreateRequest) -> dict:
+    await db.execute(select(User.id).where(User.id == user.id).with_for_update())
     active_groups = int(
         await db.scalar(
             select(func.count(ScheduleGroupMember.id)).where(
@@ -208,23 +256,24 @@ async def create_group(db: AsyncSession, user: User, body: ScheduleGroupCreateRe
     )
     db.add(group)
     await db.flush()
-    db.add(
-        ScheduleGroupMember(
-            group_id=group.id,
-            user_id=user.id,
-            role="owner",
-            status="active",
-        )
+    membership = ScheduleGroupMember(
+        group_id=group.id,
+        user_id=user.id,
+        role="owner",
+        status="active",
     )
+    db.add(membership)
     await db.commit()
     await db.refresh(group)
-    membership = await _membership(db, group.id, user.id)
-    return await _group_summary(db, group, membership)
+    await db.refresh(membership)
+    return await _group_summary(db, group, membership, active_count=1, pending_count=0)
 
 
 async def join_group(db: AsyncSession, user: User, code: str) -> dict:
     normalized = code.strip().upper()
-    group = await db.scalar(select(ScheduleGroup).where(ScheduleGroup.code == normalized))
+    group = await db.scalar(
+        select(ScheduleGroup).where(ScheduleGroup.code == normalized).with_for_update()
+    )
     if group is None:
         raise ImageError("GROUP_INVITE_INVALID", "邀请码无效", 404)
     existing = await _membership(db, group.id, user.id)
@@ -241,7 +290,11 @@ async def join_group(db: AsyncSession, user: User, code: str) -> dict:
         status="active" if group.join_mode == "open" else "pending",
     )
     db.add(membership)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise ImageError("GROUP_PENDING", "已提交入群申请，请勿重复操作", 409) from exc
     await db.refresh(membership)
     return await _group_summary(db, group, membership)
 
@@ -259,6 +312,8 @@ async def update_group(
     await db.commit()
     await db.refresh(group)
     membership = await _membership(db, group.id, user.id)
+    if membership is None:
+        raise _group_not_found()
     return await _group_summary(db, group, membership)
 
 
@@ -300,7 +355,11 @@ async def set_group_schedule(
 async def approve_member(
     db: AsyncSession, user: User, group_id: uuid.UUID, member_user_id: uuid.UUID
 ) -> dict:
-    group = await _group(db, group_id)
+    group = await db.scalar(
+        select(ScheduleGroup).where(ScheduleGroup.id == group_id).with_for_update()
+    )
+    if group is None:
+        raise _group_not_found()
     if group.owner_id != user.id:
         raise ImageError("GROUP_FORBIDDEN", "只有群主可以审批", 403)
     membership = await _membership(db, group_id, member_user_id)
@@ -311,6 +370,8 @@ async def approve_member(
     membership.status = "active"
     await db.commit()
     owner = await _membership(db, group_id, user.id)
+    if owner is None:
+        raise _group_not_found()
     return await _group_summary(db, group, owner)
 
 

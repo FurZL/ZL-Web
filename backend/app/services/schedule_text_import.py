@@ -306,7 +306,7 @@ def _parse_html(data: bytes) -> TextImportResult:
     try:
         document = lxml_html.document_fromstring(_decode(data))
     except Exception as exc:
-        raise ScheduleParseError("HTML_PARSE_FAILED", f"HTML 解析失败：{exc}") from exc
+        raise ScheduleParseError("HTML_PARSE_FAILED", "HTML 课表文件格式无效，无法解析") from exc
     title = _clean(" ".join(document.xpath("//title//text()")))
     slots: list[CourseSlot] = []
     warnings: list[str] = []

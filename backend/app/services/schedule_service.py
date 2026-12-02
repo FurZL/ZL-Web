@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import secrets
 import uuid
@@ -110,23 +111,32 @@ async def complete_schedule_upload(
         raise ImageError("INVALID_KEY", "无效的对象 Key")
 
     storage = get_storage_provider()
-    head = await storage.head_object(bucket or storage.bucket, object_key)
+    actual_bucket = storage.bucket
+    head = await storage.head_object(actual_bucket, object_key)
     if not head.exists:
         raise ImageError("OBJECT_NOT_FOUND", "对象不存在，请重新上传")
+    if head.size_bytes is None or head.size_bytes <= 0 or head.size_bytes > settings.upload_max_bytes:
+        raise ImageError("FILE_TOO_LARGE", "文件大小超出限制")
+
+    existing_stored = await db.scalar(
+        select(StoredObject).where(StoredObject.object_key == object_key)
+    )
+    if existing_stored is not None:
+        raise ImageError("DUPLICATE_UPLOAD", "该文件已处理，请勿重复提交", 409)
 
     # 下载文件内容
-    data = await storage.get_object_bytes(bucket or storage.bucket, object_key)
+    data = await storage.get_object_bytes(actual_bucket, object_key)
 
     # 解析
     try:
-        parsed = parse_schedule(data, original_name)
+        parsed = await asyncio.to_thread(parse_schedule, data, original_name)
     except ScheduleParseError as exc:
         raise ImageError("PARSE_FAILED", exc.message)
 
     # 落库 StoredObject + Schedule
     stored = StoredObject(
         provider=settings.storage_provider,
-        bucket=bucket or storage.bucket,
+        bucket=actual_bucket,
         object_key=object_key,
         visibility="private",
         mime_type=None,
@@ -179,15 +189,17 @@ async def delete_schedule(db: AsyncSession, schedule_id: uuid.UUID, user: User) 
     if s is None or s.owner_id != user.id:
         raise ImageError("NOT_FOUND", "课表不存在", 404)
     stored = await db.get(StoredObject, s.stored_object_id) if s.stored_object_id else None
+    delete_target = (stored.bucket, stored.object_key) if stored else None
     if stored:
-        try:
-            storage = get_storage_provider()
-            await storage.delete_object(stored.bucket, stored.object_key)
-        except Exception:
-            logger.warning("删除课表对象失败 key=%s", stored.object_key, exc_info=True)
         await db.delete(stored)
     await db.delete(s)
     await db.commit()
+    if delete_target:
+        try:
+            storage = get_storage_provider()
+            await storage.delete_object(*delete_target)
+        except Exception:
+            logger.warning("删除课表对象失败 key=%s", delete_target[1], exc_info=True)
 
 
 async def get_public_schedule_by_owner(db: AsyncSession, owner_id: uuid.UUID) -> dict:

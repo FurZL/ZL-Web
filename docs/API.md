@@ -28,7 +28,7 @@
 }
 ```
 
-- 各列表的分页能力以具体端点实现为准；例如用户管理列表当前一次性返回全部记录。
+- 各列表的分页能力以具体端点实现为准（如图片、活动、公告、用户管理及审计日志均支持分页与每页上限限制）。
 - 写操作使用权限校验；报名等关键操作用幂等键。
 - API 文档仅在开发环境或管理员授权后公开；生产禁用。
 - 登录、OTP 发送、刷新令牌、密码重置与密码修改按客户端 IP 做应用层限流，超限返回 HTTP 429 `RATE_LIMITED`。
@@ -210,7 +210,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | POST | `/profile/me/images/upload-complete` | Bearer | 私有图片上传完成 |
 | GET | `/profile/me/images/{image_id}/url` | Bearer | 校验本人归属后返回带短期票据的后端原图 URL |
 | DELETE | `/profile/me/images/{image_id}` | Bearer | 删除私有图片 |
-| POST | `/profile/me/avatar/upload-intent` | Bearer | 头像上传凭证（返回 COS 预签名 URL，限 5MB） |
+| POST | `/profile/me/avatar/upload-intent` | Bearer | 头像上传凭证（`AvatarUploadIntentRequest` 校验，返回 COS 预签名 URL，限 5MB） |
 | POST | `/profile/me/avatar/upload-complete` | Bearer | 头像上传完成（验证对象存在，自动清理旧头像） |
 | DELETE | `/profile/me/avatar` | Bearer | 删除头像 |
 | GET | `/profile/members` | 无 | 公开成员展示（排除 uid=1 初始管理员，随机抽取最多 5 位 active 用户，支持 `?limit=`） |
@@ -915,7 +915,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 
 | 函数 | 说明 |
 |---|---|
-| `list_events(db, user) -> dict` | 活动列表（含报名状态/人数/候补数） |
+| `list_events(db, user) -> dict` | 活动列表（批量统计，无 N+1，含报名状态/人数/候补数） |
 | `admin_list_events(db) -> dict` | 管理端活动列表（批量统计，无 N+1） |
 | `_batch_counts(db, event_ids) -> dict` | 批量查询活动报名/候补统计（1 次 GROUP BY 查询） |
 | `get_event(db, event_id, user) -> dict` | 活动详情 |

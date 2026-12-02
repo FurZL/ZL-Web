@@ -352,7 +352,7 @@ curl -s -o /dev/null -w "%{http_code}" https://api.furzl.cn/docs
 curl -s https://api.furzl.cn/api/v1/captcha/challenge
 ```
 
-应返回 `{success: true, data: {token, gap_x, gap_y, expires_in}}`。
+应返回 `{success: true, data: {token, bg_image, piece_image, y, width, height, piece_size, expires_in}}`（服务端渲染拼图，`gap_x` 仅存 Redis 不下发）。
 
 ```bash
 curl -s https://api.furzl.cn/api/v1/auth/login \

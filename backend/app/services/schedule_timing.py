@@ -69,10 +69,16 @@ def normalize_timing(value: dict | None) -> dict:
         result["segments"] = dict(DEFAULT_SEGMENTS)
     periods = value.get("periods")
     if not isinstance(periods, list) or not MIN_PERIOD_COUNT <= len(periods) <= MAX_PERIOD_COUNT:
-        result["periods"] = build_periods(
-            result["first_start"], result["lesson_minutes"], result["break_minutes"],
-            DEFAULT_PERIOD_COUNT,
-        )
+        try:
+            result["periods"] = build_periods(
+                result["first_start"], result["lesson_minutes"], result["break_minutes"],
+                DEFAULT_PERIOD_COUNT,
+            )
+        except (ValueError, TypeError, KeyError):
+            result["first_start"] = base["first_start"]
+            result["lesson_minutes"] = base["lesson_minutes"]
+            result["break_minutes"] = base["break_minutes"]
+            result["periods"] = base["periods"]
     return result
 
 

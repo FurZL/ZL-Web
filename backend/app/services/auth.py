@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -91,9 +92,9 @@ def _send_email_notification(to: str, subject: str, template: str, username: str
             _logger.warning("通知邮件发送失败 to=%s template=%s", to, template, exc_info=True)
 
     try:
-        _asyncio.ensure_future(_send())
+        _asyncio.get_running_loop().create_task(_send())
     except RuntimeError:
-        pass
+        _logger.debug("当前无运行中的事件循环，跳过异步邮件通知 template=%s", template)
 
 
 # ---------- 注册 ----------
@@ -141,7 +142,11 @@ async def register_user(
         is_active=False,
     )
     db.add(user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise AuthError("ACCOUNT_CONFLICT", "用户名、邮箱或手机号已被注册", 409) from exc
     await db.refresh(user)
 
     if user.email:

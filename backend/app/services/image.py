@@ -204,7 +204,7 @@ async def list_public_images(
     ) or 0
 
     return {
-        "items": [await _image_to_dict(db, img) for img in images],
+        "items": await _images_to_dicts(db, list(images)),
         "pagination": {"page": page, "page_size": page_size, "total": int(total)},
     }
 
@@ -219,10 +219,46 @@ def _get_avatar_url(user: User) -> str | None:
     return storage.public_url(storage.bucket, user.avatar_url)
 
 
-async def _image_to_dict(db: AsyncSession, image: Image) -> dict:
-    stored = await db.get(StoredObject, image.stored_object_id)
+async def _images_to_dicts(db: AsyncSession, images: list[Image]) -> list[dict]:
+    if not images:
+        return []
+    stored_ids = list({img.stored_object_id for img in images if img.stored_object_id})
+    uploader_ids = list({img.uploader_id for img in images if img.uploader_id})
+    stored_rows = (
+        (await db.scalars(select(StoredObject).where(StoredObject.id.in_(stored_ids)))).all()
+        if stored_ids
+        else []
+    )
+    uploader_rows = (
+        (await db.scalars(select(User).where(User.id.in_(uploader_ids)))).all()
+        if uploader_ids
+        else []
+    )
+    stored_map = {s.id: s for s in stored_rows}
+    uploader_map = {u.id: u for u in uploader_rows}
+    return [
+        await _image_to_dict(
+            db,
+            img,
+            stored=stored_map.get(img.stored_object_id),
+            uploader=uploader_map.get(img.uploader_id),
+        )
+        for img in images
+    ]
+
+
+async def _image_to_dict(
+    db: AsyncSession,
+    image: Image,
+    *,
+    stored: StoredObject | None = None,
+    uploader: User | None = None,
+) -> dict:
+    if stored is None and image.stored_object_id:
+        stored = await db.get(StoredObject, image.stored_object_id)
     storage = get_storage_provider()
-    uploader = await db.get(User, image.uploader_id)
+    if uploader is None and image.uploader_id:
+        uploader = await db.get(User, image.uploader_id)
 
     object_key = stored.object_key if stored else None
     url = storage.public_url(stored.bucket, object_key) if stored else None

@@ -8,7 +8,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -159,6 +159,12 @@ async def update_me(
     })
 
 
+class AvatarUploadIntentRequest(BaseModel):
+    filename: str = Field(default="avatar", max_length=255)
+    mime_type: str = Field(default="image/png", max_length=64)
+    size_bytes: int = Field(default=0, ge=0)
+
+
 class AvatarUploadCompleteRequest(BaseModel):
     object_key: str
     bucket: str = ""
@@ -166,18 +172,15 @@ class AvatarUploadCompleteRequest(BaseModel):
 
 @router.post("/me/avatar/upload-intent")
 async def avatar_upload_intent(
-    body: dict = Body(...),
+    body: AvatarUploadIntentRequest,
     user: User = Depends(get_current_user),
 ):
-    filename = body.get("filename", "avatar")
-    mime_type = body.get("mime_type", "image/png")
-    size_bytes = body.get("size_bytes", 0)
     try:
         intent = await avatar_service.create_avatar_upload_intent(
             user=user,
-            filename=filename,
-            mime_type=mime_type,
-            size_bytes=size_bytes,
+            filename=body.filename,
+            mime_type=body.mime_type,
+            size_bytes=body.size_bytes,
         )
     except ImageError as exc:
         raise error_to_http(exc)

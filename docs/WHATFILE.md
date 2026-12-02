@@ -526,6 +526,8 @@
 | `test_security_fixes.py` | 安全加固回归测试（反代限流 IP、找回密码人机校验与防枚举、OAuth 原子消费、OTP 行锁、生产密钥守卫、审计 IP） |
 | `test_input_guards.py` | 输入安全校验测试（动态页 URL 协议白名单、上传完成服务端桶与大小校验、头像 URL 协议校验） |
 | `test_bugfixes_batch1.py` | 异常与并发稳定性回归测试（`parse_weeks` 上限、SMTP HTML 转义、`busy_intervals` 越界保护、QQ OAuth 502 包装、OTP 发送失败不误锁冷却） |
+| `test_change_password.py` | 修改密码测试（当前密码校验、强度/一致性检查及仅撤销本人其他会话） |
+| `test_image_delete.py` | 图片删除权限与对象存储清理测试（本人可删、他人禁止越权删除） |
 
 ### furry_zjut_backend.egg-info/ — pip 安装元数据（自动生成）
 
@@ -557,7 +559,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 已实现的 131 个 API 路径 / 154 个方法端点；含图片任务、群组协作、HTML/CSV 课表预览与审计接口参考 |
+| `API.md` | 已实现的 132 个 API 路径 / 155 个方法端点；含图片任务、群组协作、HTML/CSV 课表预览与审计接口参考 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
 | `DEPLOYMENT.md` | 部署说明（EdgeOne Pages + 宝塔 2C2G + 本机 PostgreSQL/Redis、关键步骤索引） |
 | `BT-DEPLOYMENT.md` | 宝塔生产部署、排障与备份操作说明 |

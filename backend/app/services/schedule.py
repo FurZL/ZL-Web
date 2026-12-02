@@ -233,7 +233,7 @@ def parse_ics(data: bytes) -> list[CourseSlot]:
     try:
         cal = Calendar.from_ical(data)
     except Exception as exc:
-        raise ScheduleParseError("ICS_PARSE_FAILED", f"ICS 解析失败: {exc}") from exc
+        raise ScheduleParseError("ICS_PARSE_FAILED", "ICS 文件格式无效，无法解析") from exc
 
     slots: list[CourseSlot] = []
     for component in cal.walk("VEVENT"):

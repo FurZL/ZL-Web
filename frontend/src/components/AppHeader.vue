@@ -127,19 +127,40 @@ const mobileAccountLinks = computed(() => {
   ]
 })
 
+let accountOutsideTimer: ReturnType<typeof setTimeout> | null = null
+let noticeOutsideTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearAccountOutsideTimer() {
+  if (accountOutsideTimer !== null) {
+    clearTimeout(accountOutsideTimer)
+    accountOutsideTimer = null
+  }
+}
+
+function clearNoticeOutsideTimer() {
+  if (noticeOutsideTimer !== null) {
+    clearTimeout(noticeOutsideTimer)
+    noticeOutsideTimer = null
+  }
+}
+
 function toggleAccount() {
   closeNotices()
   accountOpen.value = !accountOpen.value
+  clearAccountOutsideTimer()
+  document.removeEventListener('click', onAccountClickOutside)
   if (accountOpen.value) {
     nextTick(updateAccountMenuPos)
-    setTimeout(() => document.addEventListener('click', onAccountClickOutside), 0)
-  } else {
-    document.removeEventListener('click', onAccountClickOutside)
+    accountOutsideTimer = setTimeout(() => {
+      accountOutsideTimer = null
+      if (accountOpen.value) document.addEventListener('click', onAccountClickOutside)
+    }, 0)
   }
 }
 
 function closeAccount() {
   accountOpen.value = false
+  clearAccountOutsideTimer()
   document.removeEventListener('click', onAccountClickOutside)
 }
 
@@ -152,17 +173,21 @@ function onAccountClickOutside(event: MouseEvent) {
 function toggleNotices() {
   closeAccount()
   noticeOpen.value = !noticeOpen.value
+  clearNoticeOutsideTimer()
+  document.removeEventListener('click', onNoticeClickOutside)
   if (noticeOpen.value) {
     nextTick(updateNoticeMenuPos)
     markAnnouncementsSeen()
-    setTimeout(() => document.addEventListener('click', onNoticeClickOutside), 0)
-  } else {
-    document.removeEventListener('click', onNoticeClickOutside)
+    noticeOutsideTimer = setTimeout(() => {
+      noticeOutsideTimer = null
+      if (noticeOpen.value) document.addEventListener('click', onNoticeClickOutside)
+    }, 0)
   }
 }
 
 function closeNotices() {
   noticeOpen.value = false
+  clearNoticeOutsideTimer()
   document.removeEventListener('click', onNoticeClickOutside)
 }
 
@@ -260,6 +285,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearInterval(noticeTimer)
+  clearAccountOutsideTimer()
+  clearNoticeOutsideTimer()
   window.removeEventListener('schedule-notices-changed', refreshNotices)
   document.removeEventListener('keydown', onKeydown)
   document.removeEventListener('click', onAccountClickOutside)

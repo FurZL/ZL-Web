@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -36,6 +37,7 @@ from app.services.otp import OtpError, send_otp, verify_otp
 from app.services import site_setting
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 
 
 def _check_cookie_origin(request: Request) -> None:
@@ -87,6 +89,7 @@ async def send_email_code(
     except OtpError as exc:
         raise error_to_http(exc)
     except Exception:
+        logger.exception("发送重置验证码失败")
         raise HTTPException(status_code=500, detail={"code": "SEND_FAILED", "message": "验证码发送失败"})
     return ok(result)
 
@@ -104,6 +107,7 @@ async def send_phone_code(
     except OtpError as exc:
         raise error_to_http(exc)
     except Exception:
+        logger.exception("发送重置验证码失败")
         raise HTTPException(status_code=500, detail={"code": "SEND_FAILED", "message": "验证码发送失败"})
     return ok(result)
 
@@ -266,6 +270,7 @@ async def forgot_password(
     except OtpError as exc:
         raise error_to_http(exc)
     except Exception:
+        logger.exception("发送重置验证码失败")
         raise HTTPException(status_code=500, detail={"code": "SEND_FAILED", "message": "验证码发送失败"})
     return ok(result)
 

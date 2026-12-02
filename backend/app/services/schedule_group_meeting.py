@@ -84,18 +84,30 @@ async def create_invitation(db, user, group_id, body):
     if slot is None:
         raise ImageError("TIME_BUSY", "共同空闲时间已变化，请重新查询", 409)
     member = await _active_member(db, group_id, user.id)
-    schedule = await db.get(Schedule, member.schedule_id)
+    schedule = await db.get(Schedule, member.schedule_id) if member.schedule_id else None
+    if schedule is None or schedule.owner_id != user.id or schedule.is_archived:
+        raise ImageError("GROUP_SCHEDULE_REQUIRED", "请先共享自己的有效课表", 409)
     calendar = timing_to_calendar((schedule.parsed_json or {}).get("timing"))
     start, end = datetime.fromisoformat(slot["starts_at"]), datetime.fromisoformat(slot["ends_at"])
     existing = (await db.scalars(select(ScheduleAppointment).where(
         ScheduleAppointment.organizer_id == user.id, ScheduleAppointment.status == "pending",
         ScheduleAppointment.expires_at > now(),
     ))).all()
-    for old in existing:
-        if (old.preferences or {}).get("mode") != "group_fixed" or old.preferences.get("fixed_start") != slot["starts_at"]:
-            continue
-        old_ids = set((await db.scalars(select(ScheduleAppointmentParticipant.user_id).where(ScheduleAppointmentParticipant.appointment_id == old.id))).all())
-        if old_ids == {user.id, *body.member_ids}:
+    matching_ids = [
+        old.id for old in existing
+        if (old.preferences or {}).get("mode") == "group_fixed"
+        and old.preferences.get("fixed_start") == slot["starts_at"]
+    ]
+    if matching_ids:
+        part_rows = await db.execute(
+            select(ScheduleAppointmentParticipant.appointment_id, ScheduleAppointmentParticipant.user_id)
+            .where(ScheduleAppointmentParticipant.appointment_id.in_(matching_ids))
+        )
+        by_app: dict = {}
+        for aid, uid in part_rows:
+            by_app.setdefault(aid, set()).add(uid)
+        target_set = {user.id, *body.member_ids}
+        if any(by_app.get(aid) == target_set for aid in matching_ids):
             raise ImageError("INVITATION_EXISTS", "已经向这些成员发出相同时段的邀请", 409)
     window = MealWindow(date_from=start.date(), date_to=start.date(), daily_start=start.strftime("%H:%M"), daily_end=end.strftime("%H:%M"), duration_minutes=int((end - start).total_seconds() // 60))
     preferences = {**window.model_dump(mode="json"), "mode": "group_fixed", "group_id": str(group_id),

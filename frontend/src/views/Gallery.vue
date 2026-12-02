@@ -62,7 +62,7 @@ async function downloadSelected() {
   if (!selected.value) return
   try {
     const data = await request<{ url: string }>({ method: 'GET', url: `/images/${selected.value.id}/download` })
-    window.open(data.url, '_blank')
+    window.open(data.url, '_blank', 'noopener,noreferrer')
   } catch (e) {
     showToast(e instanceof Error ? e.message : '下载失败')
   }

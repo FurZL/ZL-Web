@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { request } from '@/api/client'
 import type { UploadIntent } from '@/types'
 
@@ -12,13 +12,23 @@ const description = ref('')
 const uploading = ref(false)
 const uploadError = ref('')
 
+function revokePreview() {
+  if (filePreview.value) {
+    URL.revokeObjectURL(filePreview.value)
+    filePreview.value = ''
+  }
+}
+
 watch(() => props.show, (val) => {
   if (val) resetUpload()
+  else revokePreview()
 })
 
+onBeforeUnmount(revokePreview)
+
 function resetUpload() {
+  revokePreview()
   file.value = null
-  filePreview.value = ''
   description.value = ''
   uploadError.value = ''
 }
@@ -31,6 +41,7 @@ function onFileChange(e: Event) {
     uploadError.value = '请选择图片文件'
     return
   }
+  revokePreview()
   file.value = f
   uploadError.value = ''
   filePreview.value = URL.createObjectURL(f)

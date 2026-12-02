@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.image import Image, StoredObject
 from app.models.user import User
-from app.services.image import ImageError, _image_to_dict
+from app.services.image import ImageError, _image_to_dict, _images_to_dicts
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ async def list_all_images(
     total = await db.scalar(count_stmt) or 0
 
     return {
-        "items": [await _image_to_dict(db, img) for img in images],
+        "items": await _images_to_dicts(db, list(images)),
         "pagination": {"page": page, "page_size": page_size, "total": int(total)},
     }
 

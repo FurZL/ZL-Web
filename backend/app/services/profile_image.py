@@ -133,10 +133,17 @@ async def list_my_profile_images(
         .order_by(ProfileImage.created_at.desc())
     )
     images = (await db.scalars(stmt)).all()
+    stored_ids = list({img.stored_object_id for img in images if img.stored_object_id})
+    stored_rows = (
+        (await db.scalars(select(StoredObject).where(StoredObject.id.in_(stored_ids)))).all()
+        if stored_ids
+        else []
+    )
+    stored_map = {s.id: s for s in stored_rows}
 
     items = []
     for img in images:
-        stored = await db.get(StoredObject, img.stored_object_id)
+        stored = stored_map.get(img.stored_object_id)
         if stored is None:
             continue
 

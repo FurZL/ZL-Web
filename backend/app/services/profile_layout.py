@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -388,7 +389,17 @@ async def put_layout(db: AsyncSession, user: User, body: Any) -> dict[str, Any]:
         if is_public is not None:
             layout.is_public = is_public
 
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        layout = await db.get(ProfileLayout, user.id)
+        if layout is None:
+            raise
+        layout.draft_blocks = blocks
+        if is_public is not None:
+            layout.is_public = is_public
+        await db.commit()
     await db.refresh(layout)
     return await get_layout_payload(db, user)
 
@@ -460,7 +471,15 @@ async def put_theme(
     else:
         layout.theme = theme
 
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        layout = await db.get(ProfileLayout, user.id)
+        if layout is None:
+            raise
+        layout.theme = theme
+        await db.commit()
     await db.refresh(layout)
     return await get_layout_payload(db, user)
 

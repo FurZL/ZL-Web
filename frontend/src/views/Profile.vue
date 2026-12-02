@@ -296,7 +296,7 @@ async function downloadCurrent() {
       const data = await request<{ url: string }>({ method: 'GET', url: `/profile/me/images/${previewing.value.id}/url` })
       url = data.url
     }
-    window.open(url, '_blank')
+    window.open(url, '_blank', 'noopener,noreferrer')
   } catch (e) {
     showToast(e instanceof Error ? e.message : '下载失败')
   }

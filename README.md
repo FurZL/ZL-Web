@@ -309,7 +309,7 @@ UI 组件在 `components/AppDialog.vue`，挂载在 `App.vue` 根部，无需每
 
 ### 已就绪的关键事实
 
-- 数据库：个人主页、QQ 绑定、课表群组、刷新令牌会话族及图片任务迁移均已实现；代码的 Alembic head 为 `f28c7d34a901`，各环境是否已迁移须分别确认。
+- 数据库：个人主页、QQ 绑定、课表群组、刷新令牌会话族、图片任务及用户 IP 字段迁移均已实现；代码的 Alembic head 为 `b9d5f3a21c04`，各环境是否已迁移须分别确认。
 - 就绪检查：`/api/v1/ready` 同时检查 PostgreSQL 和 Redis，失败返回 503；`/health` 仅检查进程存活。
 - 对象存储：腾讯云 COS 单桶（`public/`/`private/` 前缀隔离），本地测试桶已配置 CORS 与 public 读策略；浏览器上传使用预签名直传，个人相册展示和下载经后端短期票据代理。生产桶策略仍需独立验收。
 - 认证：注册（邮箱/手机 OTP）→ 待审批 → 管理员审批 → 登录/刷新令牌轮换，完整闭环已打通。
@@ -434,7 +434,7 @@ Edge / Chrome 可加载仓库中的 `browser-extension/` 扩展。用户在学�
 - **顶栏导航优化**：页面切换按钮改为更紧凑的圆角矩形（`rounded-lg`、13px 字号、`px-3 py-1.5`），选中态加深底色（`bg-primary/40` + `text-primary-900`），按钮间距增大。
 - **`docs/API.md` 扩充为完整交接文档**：合并原 WHATAPI 内容，整理全部 75 个 API 接口（认证/图片/课表/活动/公告/页面/管理后台），含认证说明、权限矩阵、前后端函数参考、类型定义。
 - **修复全部假功能占位（6 处）**：`DELETE /images/{id}` 真实删除（权限校验+派生图清理）、`POST /images/{id}/report` 真实举报（Report 表+防重复）、`POST /auth/password/reset` 真实更新密码+撤销全部会话、`PUT /profile/me` 真实编辑昵称/简介、`PATCH /admin/users/{id}/role` 真实修改角色（防自改+super_admin 授权限制）、`PATCH /admin/users/{id}/status` 真实启用/禁用（防自改+禁用强制下线）。
-- **修复 `await db.delete()` 运行时炸弹（11 处）**：SQLAlchemy 的 `db.delete()` 是同步方法，误加 `await` 会在运行时抛 TypeError；影响 6 个服务文件的全部删除操作（删活动/公告/页面/课表/私有图/图片），之前调用即 500。已全部移除 `await`。
+- **（已于 2026-11-18 更正）曾误判 `db.delete()` 为同步方法并移除 `await`**：实测 SQLAlchemy `AsyncSession.delete()` 为协程，后续已恢复 `await db.delete(...)` 调用。
 - **修复 N+1 查询**：`admin_events.py` 活动列表对每个活动逐个查报名统计；改为 `GROUP BY` 批量查询（`_batch_counts`），21 次查询 → 2 次。
 - **新增 `bio`/`avatar_url` 用户字段**：Alembic 迁移 `0addd5ed14cc`，`GET /profile/me` 返回 bio/avatar_url，`PUT /profile/me` 支持字段级更新；前端 Profile 页新增编辑资料弹窗。
 - **移除全部 `alert()`/`confirm()`（21 处）**：改用全局对话框 `useDialog`（`showToast` 轻量提示 + `showConfirm` 确认弹窗），UI 组件 `AppDialog.vue` 挂载于 `App.vue`，风格与全站玻璃拟态统一。
@@ -453,6 +453,7 @@ Edge / Chrome 可加载仓库中的 `browser-extension/` 扩展。用户在学�
 - **优化：关于页随机成员、页脚 SPA 跳转与注册验证码反馈**：`GET /profile/members` 排除 `uid=1` 初始管理员并随机抽取最多 5 位活跃成员，`About.vue` 随屏幕宽度自适应减少展示数量；`AppFooter.vue` 站内链接改用 `<RouterLink>` 消除整页刷新导致的顶栏登录态闪烁；`Register.vue` 发送验证码按钮新增请求等待转圈态；`LegalPage.vue` 同步更新《用户协议》与《隐私政策》（`2026-12-02`）。
 - **安全加固：全面修复 8 项审计漏洞**：`captcha.py` + `SliderCaptcha.vue` 改为服务端 Pillow 渲染拼图且不再返回 `gap_x` 并加限流；`deps.py` 限流与 `audit.py` 审计日志改用 `get_client_ip()` 修复反代共用限流桶；`/password/forgot` 增加人机验证且 `/password/reset` 消除账号枚举；`third_party_auth.py` OAuth 状态改用 `redis.getdel` 原子消费；`otp.py` 校验加上 `with_for_update()` 行锁；`config.py` 禁止生产环境使用默认 `secret_key` 或 `otp_dev_mode=True`；`page.py` + `DynamicPage.vue`、`image.py`、`profile.py` 补充 URL 协议白名单与上传服务端校验（新增 `test_captcha.py`、`test_security_fixes.py`、`test_input_guards.py`，全量 `pytest` 172 passed）。
 - **稳定性修复：异常、并发竞态与资源泄漏治理**：`third_party_auth.py` 绑定凭据校验通过后再消费 `oauth_token`；`otp.py` 先发送再落库避免网关失败误锁冷却；`event.py` 报名/取消加行锁并发防超卖并消除 `list_events`/`list_registrations` N+1；`schedule.py` `parse_weeks` 限制 `1..53` 周防 OOM；`schedule_appointment.py` 与 `meal_times.py` 补齐 `next()`/下标越界保护；`endpoints/schedule.py` 与 `endpoints/profile.py` 将解析/图像识别移入 `asyncio.to_thread()`；`qq.py` 补齐 HTTP 异常捕获、`smtp.py` 补齐 HTML 转义；前端补齐对象存储 PUT `res.ok` 校验、异步竞态序号守卫、`OAuthCallback` 跳转校验及定时器/监听/ObjectURL 卸载清理（新增 `test_bugfixes_batch1.py`，全量 `pytest` 177 passed）。
+- **后端深度治理：图片/群组 N+1、行锁与容错加固**：`image.py` / `admin_image.py` / `profile_image.py` 批量加载 `StoredObject` 与 `User` 消除 `2N+1`；`schedule_group.py` `list_groups()` 批量聚合计数（`1+3N` → 3 次查询）并为 `create_group` / `join_group` / `approve_member` 加上行锁与 `IntegrityError` 捕获；`schedule_group_meeting.py` 补充 `schedule` 判空与参与者批量查询；`schedule_service.py` 改为先提交事务再删除对象存储并校验 `size_bytes` 与 `object_key` 幂等；`schedule_timing.py`、`schedule.py`、`schedule_text_import.py` 加固畸形输入与错误脱敏；`services/auth.py`、`profile_layout.py`、`endpoints/auth.py`、`endpoints/profile.py` 补齐 `IntegrityError` 处理、`get_running_loop().create_task`、异常日志与 `AvatarUploadIntentRequest` 类型校验。
 
 ## 分层约定
 
