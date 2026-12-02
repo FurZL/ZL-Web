@@ -10,11 +10,27 @@ import type {
 
 // ---------- 公开 ----------
 
+export interface PublicUserSummary {
+  id: string
+  username: string
+  display_name: string
+  avatar_url: string | null
+  bio: string
+}
+
 /** 读取某用户已发布的主页；未发布或已隐藏时后端返回 404 PROFILE_PAGE_NOT_FOUND */
 export function getProfilePage(username: string): Promise<ProfilePageResponse> {
   return request<ProfilePageResponse>({
     method: 'GET',
     url: `/profile/${encodeURIComponent(username)}/page`,
+  })
+}
+
+/** 按用户名读取基础公开资料（头像/昵称/简介），用于主页未公开时的头部展示 */
+export function getPublicUserSummary(username: string): Promise<PublicUserSummary> {
+  return request<PublicUserSummary>({
+    method: 'GET',
+    url: `/profile/by-username/${encodeURIComponent(username)}`,
   })
 }
 

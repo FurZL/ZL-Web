@@ -23,6 +23,13 @@ function updateMaxVisible() {
 
 const visibleMembers = computed(() => members.value.slice(0, maxVisible.value))
 
+function memberProfileRoute(m: MemberProfile) {
+  if (auth.isLoggedIn && (m.id === auth.user?.id || m.username === auth.user?.username)) {
+    return { name: 'profile' }
+  }
+  return { name: 'user-profile', params: { username: m.username } }
+}
+
 const intro = ref<ClubIntro>({ title: '关于我们', content: '' })
 const loading = ref(true)
 
@@ -100,7 +107,7 @@ const timeline = [
         >
           <div class="flex justify-center">
             <RouterLink
-              :to="{ name: 'user-profile', params: { username: m.username } }"
+              :to="memberProfileRoute(m)"
               class="group inline-flex rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               :aria-label="`打开 ${m.display_name} 的主页`"
             >

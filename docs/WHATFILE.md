@@ -559,7 +559,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 已实现的 132 个 API 路径 / 155 个方法端点；含图片任务、群组协作、HTML/CSV 课表预览与审计接口参考 |
+| `API.md` | 已实现的 133 个 API 路径 / 156 个方法端点；含图片任务、群组协作、HTML/CSV 课表预览与审计接口参考 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
 | `DEPLOYMENT.md` | 部署说明（EdgeOne Pages + 宝塔 2C2G + 本机 PostgreSQL/Redis、关键步骤索引） |
 | `BT-DEPLOYMENT.md` | 宝塔生产部署、排障与备份操作说明 |

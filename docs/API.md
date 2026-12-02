@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 当前代码的 OpenAPI 注册 **132 个 API 路径（155 个方法端点）**。本数量包含图片处理任务、仪表盘、举报处理、群组多人邀约、课表运营配置与审计等接口。
+> 当前代码的 OpenAPI 注册 **133 个 API 路径（156 个方法端点）**。本数量包含图片处理任务、仪表盘、举报处理、群组多人邀约、课表运营配置与审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -214,6 +214,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | POST | `/profile/me/avatar/upload-complete` | Bearer | 头像上传完成（验证对象存在，自动清理旧头像） |
 | DELETE | `/profile/me/avatar` | Bearer | 删除头像 |
 | GET | `/profile/members` | 无 | 公开成员展示（排除 uid=1 初始管理员，随机抽取最多 5 位 active 用户，支持 `?limit=`） |
+| GET | `/profile/by-username/{username}` | 无 | 按用户名读取已激活用户的公开基础资料（头像/昵称/简介），不依赖主页是否公开 |
 | GET | `/profile/{user_id}` | 无 | 公开用户资料（昵称/角色，不含隐私） |
 | GET | `/profile/me/third-party` | Bearer | 查询本人已绑定的第三方账号（provider / provider_user_id / created_at） |
 | DELETE | `/profile/me/third-party/{provider}` | Bearer | 解绑本人第三方账号；`provider` 支持 `qq`、`vds` |
@@ -652,6 +653,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | `saveMyLayout(payload)` | `{blocks: ProfileBlock[], is_public?: boolean}` → `Promise<ProfileLayoutResponse>` | PUT /profile/me/layout，已实现 |
 | `setProfileImageDisplayable(id, is_displayable)` | `(string, boolean)` → `Promise<{id, is_displayable}>` | PATCH /profile/me/images/{id}，已实现 |
 | `getProfilePage(username)` | string → `Promise<ProfilePageResponse>` | GET /profile/{username}/page，已实现（匿名公开） |
+| `getPublicUserSummary(username)` | string → `Promise<PublicUserSummary>` | GET /profile/by-username/{username}，用于未公开主页的头部基础资料展示 |
 | `publishMyLayout()` | `Promise<{published_at}>` | POST /profile/me/layout/publish，已实现 |
 | `discardMyDraft()` | `Promise<ProfileLayoutResponse>` | POST /profile/me/layout/discard，已实现 |
 | `saveMyTheme(theme)` | ProfileTheme → `Promise<{theme: ProfileTheme}>` | PUT /profile/me/theme，已实现（响应为完整布局，前端读取 theme） |

@@ -9,7 +9,7 @@ import EditProfileDialog from '@/components/profile/EditProfileDialog.vue'
 import ProfileRenderer from '@/components/profile/ProfileRenderer.vue'
 import ProfileMediaPickerDialog from '@/components/profile/ProfileMediaPickerDialog.vue'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
-import { getMyLayout, getProfilePage } from '@/api/profile'
+import { getMyLayout, getProfilePage, getPublicUserSummary } from '@/api/profile'
 import { deleteMyThirdPartyBinding, getMyThirdPartyBindings, startQqBind, startVdsBind } from '@/api/oauth'
 import { request } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
@@ -41,7 +41,7 @@ const theme = ref<ProfileTheme>({ ...DEFAULT_THEME })
 const blocks = ref<ProfileBlock[]>([])
 const media = ref<Record<string, ProfileMedia>>({})
 const stats = ref<ProfileStats>({ joined_days: 0, gallery_image_count: 0 })
-const pageUser = ref<{ username: string; display_name: string; avatar_url: string | null } | null>(null)
+const pageUser = ref<{ username: string; display_name: string; avatar_url: string | null; bio?: string | null } | null>(null)
 
 const pageLoading = ref(false)
 const pageError = ref('')
@@ -107,9 +107,14 @@ async function loadPage() {
     dataLoadedAt = Date.now()
   } catch (e) {
     const msg = e instanceof Error ? e.message : '加载失败'
-    // 未发布 / 已隐藏：这不是错误页，而是「这个人还没有公开主页」
+    // 未发布 / 已隐藏：这不是错误页，而是「这个人还没有公开主页」，但仍应加载基础头像和昵称
     if (!isSelf.value && /未发布|不存在|还没有公开主页|not found|PROFILE_PAGE/i.test(msg)) {
-      neverPublished.value = true
+      try {
+        pageUser.value = await getPublicUserSummary(String(route.params.username))
+        neverPublished.value = true
+      } catch {
+        pageError.value = '该用户不存在'
+      }
     } else {
       pageError.value = msg
     }
@@ -338,7 +343,7 @@ async function refreshAll() {
 // ---------- 展示信息 ----------
 const displayName = computed(() => (isSelf.value ? auth.user?.displayName : pageUser.value?.display_name) ?? '')
 const username = computed(() => (isSelf.value ? auth.user?.username : pageUser.value?.username) ?? '')
-const bio = computed(() => (isSelf.value ? auth.user?.bio : '') ?? '')
+const bio = computed(() => (isSelf.value ? auth.user?.bio : pageUser.value?.bio) ?? '')
 const avatarUrl = computed(() => (isSelf.value ? (auth.user?.avatar || null) : (pageUser.value?.avatar_url ?? null)))
 const canShareOwnPage = computed(
   () => isSelf.value && ownPageIsPublic.value && ownPageHasPublishedVersion.value && !!username.value,
@@ -374,10 +379,22 @@ watch(
     void refreshAll()
   },
 )
+function goBack() {
+  if (window.history.state?.back) {
+    router.back()
+  } else {
+    void router.push('/about')
+  }
+}
 </script>
 
 <template>
   <div class="max-w-6xl mx-auto px-4 py-10">
+    <div v-if="!isSelf" class="mb-4">
+      <button type="button" class="btn-ghost !px-3.5 !py-1.5 text-xs inline-flex items-center gap-1" @click="goBack">
+        ← 返回
+      </button>
+    </div>
     <!-- 主页头部 -->
     <div class="glass-card p-6 sm:p-8">
       <div class="flex flex-col sm:flex-row items-center gap-6">
@@ -385,7 +402,7 @@ watch(
 
         <div class="text-center sm:text-left flex-1 min-w-0">
           <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-            <h1 class="text-2xl font-bold text-ink">{{ displayName || '加载中…' }}</h1>
+            <h1 class="text-2xl font-bold text-ink">{{ displayName || (pageLoading ? '加载中…' : '用户主页') }}</h1>
             <span v-if="username" class="text-xs font-medium text-primary-700 bg-primary-100 rounded-full px-2.5 py-0.5">@{{ username }}</span>
             <span v-if="unpublishedHint" class="text-[11px] text-blush bg-blush/10 rounded-full px-2.5 py-0.5">有未发布的修改</span>
           </div>

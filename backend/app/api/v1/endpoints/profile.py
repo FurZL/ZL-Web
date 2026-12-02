@@ -406,6 +406,29 @@ async def list_members(
     ]})
 
 
+@router.get("/by-username/{username}")
+async def public_profile_by_username(username: str, db: AsyncSession = Depends(get_db)):
+    """按用户名返回公开基础资料（头像、昵称、简介），不依赖主页是否公开。"""
+    from sqlalchemy import select
+
+    u = await db.scalar(
+        select(User).where(
+            User.username == username,
+            User.status == "active",
+            User.is_active.is_(True),
+        )
+    )
+    if u is None:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "用户不存在"})
+    return ok({
+        "id": str(u.id),
+        "username": u.username,
+        "display_name": u.display_name,
+        "avatar_url": avatar_service.get_avatar_public_url(u),
+        "bio": u.bio or "",
+    })
+
+
 @router.get("/{username}/page")
 async def get_public_profile_page(username: str, db: AsyncSession = Depends(get_db)):
     try:
