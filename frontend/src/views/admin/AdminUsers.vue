@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { request } from '@/api/client'
 import UserAvatar from '@/components/UserAvatar.vue'
 import RoleSelect from '@/components/admin/RoleSelect.vue'
-import type { AdminUser } from '@/types'
+import type { AdminUser, AdminUserDetail } from '@/types'
 import { useAuthStore } from '@/stores/auth'
 import { useDialog } from '@/composables/useDialog'
 
@@ -13,22 +13,71 @@ const { showConfirm } = useDialog()
 const tab = ref<'pending' | 'all'>('pending')
 const users = ref<AdminUser[]>([])
 const pending = ref<AdminUser[]>([])
+const searchQuery = ref('')
+const page = ref(1)
+const pageSize = ref(8)
+const total = ref(0)
+const pageSizeOptions = [5, 8, 10, 15, 20] as const
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const loading = ref(false)
 const error = ref('')
 const acting = ref<string | null>(null)
 const roleSelections = ref<Record<string, string>>({})
+const detailOpen = ref(false)
+const detailLoading = ref(false)
+const detailError = ref('')
+const detailUser = ref<AdminUserDetail | null>(null)
+
+async function openDetail(u: AdminUser) {
+  detailOpen.value = true
+  detailLoading.value = true
+  detailError.value = ''
+  detailUser.value = { ...u, third_party_bindings: [] }
+  try {
+    detailUser.value = await request<AdminUserDetail>({
+      method: 'GET',
+      url: `/admin/users/${u.id}`,
+    })
+  } catch (e) {
+    detailError.value = e instanceof Error ? e.message : '加载用户详情失败'
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+function closeDetail() {
+  detailOpen.value = false
+}
+
+const providerLabel: Record<string, string> = {
+  qq: 'QQ 登录',
+  vds: 'VDS 账户',
+}
 
 const shown = computed(() => (tab.value === 'pending' ? pending.value : users.value))
 
-async function load() {
+async function load(targetPage = page.value) {
   loading.value = true
   error.value = ''
+  page.value = targetPage
+  const q = searchQuery.value.trim() || undefined
   try {
     const [a, p] = await Promise.all([
-      request<{ items: AdminUser[] }>({ method: 'GET', url: '/admin/users/' }),
-      request<{ items: AdminUser[] }>({ method: 'GET', url: '/admin/users/pending' }),
+      request<{ items: AdminUser[]; total: number; page: number; page_size: number }>({
+        method: 'GET',
+        url: '/admin/users/',
+        params: { page: page.value, page_size: pageSize.value, ...(q ? { q } : {}) },
+      }),
+      request<{ items: AdminUser[] }>({
+        method: 'GET',
+        url: '/admin/users/pending',
+        params: q ? { q } : undefined,
+      }),
     ])
     users.value = a.items
+    total.value = a.total
+    page.value = a.page
+    pageSize.value = a.page_size
     pending.value = p.items
     roleSelections.value = Object.fromEntries(a.items.map(u => [u.id, u.role]))
   } catch (e) {
@@ -36,6 +85,20 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function submitSearch() {
+  load(1)
+}
+
+function clearSearch() {
+  searchQuery.value = ''
+  load(1)
+}
+
+function changePageSize(nextSize: number) {
+  pageSize.value = nextSize
+  load(1)
 }
 
 async function approve(id: string) {
@@ -67,6 +130,17 @@ async function reject(id: string) {
 function fmtDate(s: string) {
   if (!s) return ''
   return s.slice(0, 10)
+}
+
+function fmtDateTime(s: string | null) {
+  if (!s) return '暂无'
+  return new Date(s).toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 const roleLabel: Record<string, string> = {
@@ -125,7 +199,7 @@ async function changeStatus(u: AdminUser) {
   } finally { acting.value = null }
 }
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <template>
@@ -137,22 +211,42 @@ onMounted(load)
       </span>
     </div>
 
-    <!-- Tab 切换 -->
-    <div class="mt-6 flex gap-2">
-      <button
-        class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
-        :class="tab === 'pending' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
-        @click="tab = 'pending'"
-      >
-        待审批
-      </button>
-      <button
-        class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
-        :class="tab === 'all' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
-        @click="tab = 'all'"
-      >
-        全部用户
-      </button>
+    <!-- Tab 切换与搜索 -->
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex gap-2">
+        <button
+          class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
+          :class="tab === 'pending' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
+          @click="tab = 'pending'"
+        >
+          待审批
+        </button>
+        <button
+          class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
+          :class="tab === 'all' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
+          @click="tab = 'all'"
+        >
+          全部用户
+        </button>
+      </div>
+
+      <form class="flex flex-wrap items-center gap-2 flex-1 max-w-md justify-end" @submit.prevent="submitSearch">
+        <input
+          v-model="searchQuery"
+          type="search"
+          placeholder="搜索 #短ID / @用户名 / 邮箱 / 手机号"
+          class="input !py-2 !rounded-full flex-1 min-w-[220px]"
+        />
+        <button type="submit" class="btn-primary !px-5 !py-2 text-sm">搜索</button>
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="btn-ghost !px-4 !py-2 text-sm"
+          @click="clearSearch"
+        >
+          清空
+        </button>
+      </form>
     </div>
 
     <div v-if="error" class="mt-4 text-sm text-blush bg-blush/10 rounded-lg px-4 py-2.5">{{ error }}</div>
@@ -169,12 +263,13 @@ onMounted(load)
     </div>
 
     <!-- 用户列表 -->
-    <div v-else class="mt-6 space-y-3">
-      <div v-for="u in shown" :key="u.id" class="glass-card p-5">
+    <div v-else class="mt-5 space-y-2.5">
+      <div v-for="u in shown" :key="u.id" class="glass-card p-4">
         <div class="flex flex-wrap items-start gap-4">
           <UserAvatar :name="u.display_name || u.username" :size="48" />
           <div class="flex-1 min-w-[180px]">
             <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-mono font-semibold text-primary-700 bg-primary/10 rounded-md px-2 py-0.5">#{{ u.uid }}</span>
               <span class="font-semibold text-ink">{{ u.display_name }}</span>
               <span class="text-xs text-faint">@{{ u.username }}</span>
               <span v-if="u.applied_role" class="text-xs font-medium text-blush bg-blush/10 rounded-full px-2.5 py-0.5">
@@ -215,17 +310,156 @@ onMounted(load)
             >
               拒绝
             </button>
+            <button
+              type="button"
+              class="btn-ghost !px-3.5 !py-1.5 text-xs"
+              @click="openDetail(u)"
+            >
+              详情
+            </button>
           </div>
-          <span v-else class="text-xs shrink-0 font-medium rounded-full px-2.5 py-0.5" :class="u.status === 'active' ? 'text-emerald-700 bg-emerald-50' : 'text-faint bg-neutral-100'">
-            {{ ({ active: '已激活', disabled: '已禁用', pending: '待审批' } as Record<string, string>)[u.status] ?? u.status }}
-          </span>
+          <div v-else class="flex items-center gap-2 shrink-0">
+            <span class="text-xs font-medium rounded-full px-2.5 py-0.5" :class="u.status === 'active' ? 'text-emerald-700 bg-emerald-50' : 'text-faint bg-neutral-100'">
+              {{ ({ active: '已激活', disabled: '已禁用', pending: '待审批' } as Record<string, string>)[u.status] ?? u.status }}
+            </span>
+            <button
+              v-if="!(canEditRole(u) || canEditStatus(u))"
+              type="button"
+              class="btn-ghost h-7 !px-3.5 !py-0 text-xs"
+              @click="openDetail(u)"
+            >
+              详情
+            </button>
+          </div>
         </div>
-        <div v-if="tab === 'all' && (canEditRole(u) || canEditStatus(u))" class="mt-4 flex flex-wrap items-end gap-2 border-t border-primary-100 pt-3">
+        <div v-if="tab === 'all' && (canEditRole(u) || canEditStatus(u))" class="mt-2.5 flex flex-wrap items-center gap-2 border-t border-primary-100 pt-2.5">
           <RoleSelect v-if="canEditRole(u)" v-model="roleSelections[u.id]" :id="u.id" :user-name="u.display_name || u.username" :options="roleOptions" :disabled="acting === u.id" />
-          <button v-if="canEditRole(u)" class="btn-sm h-9 !text-sub disabled:opacity-50" :disabled="acting === u.id || roleSelections[u.id] === u.role" @click="changeRole(u)">保存角色</button>
-          <button v-if="canEditStatus(u)" class="btn-sm h-9 !text-sub disabled:opacity-50" :disabled="acting === u.id" @click="changeStatus(u)">{{ u.status === 'active' ? '禁用账号' : '启用账号' }}</button>
+          <button v-if="canEditRole(u)" class="btn-ghost h-7 !px-3.5 !py-0 text-xs disabled:opacity-40" :disabled="acting === u.id || roleSelections[u.id] === u.role" @click="changeRole(u)">保存角色</button>
+          <button v-if="canEditStatus(u)" class="btn-ghost h-7 !px-3.5 !py-0 text-xs disabled:opacity-40" :disabled="acting === u.id" @click="changeStatus(u)">{{ u.status === 'active' ? '禁用账号' : '启用账号' }}</button>
+          <button type="button" class="btn-ghost h-7 !px-3.5 !py-0 text-xs ml-auto" @click="openDetail(u)">详情</button>
         </div>
       </div>
     </div>
+
+    <!-- 分页与每页条数（全部用户 Tab） -->
+    <div v-if="tab === 'all' && !loading && total > 0" class="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm text-sub">
+      <div class="flex items-center gap-2">
+        <span>共 {{ total }} 人 · 每页</span>
+        <div class="flex items-center gap-1.5">
+          <button
+            v-for="size in pageSizeOptions"
+            :key="size"
+            type="button"
+            class="text-xs font-medium rounded-full px-3 py-1 transition"
+            :class="pageSize === size ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 text-primary-700 hover:bg-primary/15'"
+            @click="changePageSize(size)"
+          >
+            {{ size }}
+          </button>
+        </div>
+        <span>条</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="btn-ghost !px-4 !py-1.5 text-xs disabled:opacity-40"
+          :disabled="page <= 1"
+          @click="load(page - 1)"
+        >
+          上一页
+        </button>
+        <span class="text-xs font-medium text-ink">第 {{ page }} / {{ totalPages }} 页</span>
+        <button
+          type="button"
+          class="btn-ghost !px-4 !py-1.5 text-xs disabled:opacity-40"
+          :disabled="page >= totalPages"
+          @click="load(page + 1)"
+        >
+          下一页
+        </button>
+      </div>
+    </div>
   </div>
+
+  <!-- 用户详情弹窗 -->
+  <Teleport to="body">
+    <div
+      v-if="detailOpen && detailUser"
+      class="fixed inset-0 z-[220] flex items-center justify-center bg-slate-900/35 backdrop-blur-sm p-4"
+      @click.self="closeDetail"
+    >
+      <div class="glass-card w-full max-w-lg p-6 shadow-xl relative max-h-[88vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-3 border-b border-primary-100 pb-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <UserAvatar :name="detailUser.display_name || detailUser.username" :size="44" />
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-mono font-semibold text-primary-700 bg-primary/10 rounded-md px-2 py-0.5">#{{ detailUser.uid }}</span>
+                <h2 class="text-lg font-bold text-ink truncate">{{ detailUser.display_name }}</h2>
+              </div>
+              <p class="text-xs text-faint mt-0.5">@{{ detailUser.username }} · {{ roleLabel[detailUser.role] ?? detailUser.role }}</p>
+            </div>
+          </div>
+          <button type="button" class="btn-ghost h-8 w-8 !p-0 text-sm shrink-0" aria-label="关闭" @click="closeDetail">✕</button>
+        </div>
+
+        <div v-if="detailError" class="mt-3 text-xs text-blush bg-blush/10 rounded-lg px-3 py-2">{{ detailError }}</div>
+
+        <div class="mt-4 space-y-3 text-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white/60 rounded-xl p-3.5 border border-white/70">
+            <div>
+              <div class="text-xs text-faint">手机号</div>
+              <div class="mt-0.5 text-ink font-medium break-all">{{ detailUser.phone_e164 || '未绑定' }}</div>
+            </div>
+            <div>
+              <div class="text-xs text-faint">邮箱</div>
+              <div class="mt-0.5 text-ink font-medium break-all">{{ detailUser.email || '未填写' }}</div>
+            </div>
+            <div>
+              <div class="text-xs text-faint">注册 IP</div>
+              <div class="mt-0.5 font-mono text-xs text-ink">{{ detailUser.register_ip || '未记录' }}</div>
+            </div>
+            <div>
+              <div class="text-xs text-faint">注册时间</div>
+              <div class="mt-0.5 text-xs text-ink">{{ fmtDateTime(detailUser.created_at) }}</div>
+            </div>
+            <div>
+              <div class="text-xs text-faint">最后登录 IP</div>
+              <div class="mt-0.5 font-mono text-xs text-ink">{{ detailUser.last_login_ip || '未记录' }}</div>
+            </div>
+            <div>
+              <div class="text-xs text-faint">最后登录时间</div>
+              <div class="mt-0.5 text-xs text-ink">{{ detailUser.last_login_at ? fmtDateTime(detailUser.last_login_at) : '暂无' }}</div>
+            </div>
+          </div>
+
+          <div class="bg-white/60 rounded-xl p-3.5 border border-white/70">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-sub">第三方登录绑定</span>
+              <span v-if="detailLoading" class="text-xs text-faint">加载中…</span>
+            </div>
+            <div v-if="!detailLoading && detailUser.third_party_bindings.length === 0" class="mt-2 text-xs text-faint">
+              未绑定任何第三方登录账号
+            </div>
+            <div v-else-if="detailUser.third_party_bindings.length > 0" class="mt-2 space-y-2">
+              <div
+                v-for="b in detailUser.third_party_bindings"
+                :key="b.id"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-50/50 px-3 py-2 text-xs"
+              >
+                <div class="min-w-0">
+                  <span class="font-semibold text-primary-700">{{ providerLabel[b.provider] ?? b.provider }}</span>
+                  <span v-if="b.nickname" class="ml-2 text-ink">{{ b.nickname }}</span>
+                  <div class="mt-0.5 font-mono text-[11px] text-sub break-all">
+                    ID: {{ b.provider_user_id }}<template v-if="b.unionid"> · UnionID: {{ b.unionid }}</template>
+                  </div>
+                </div>
+                <span v-if="b.created_at" class="text-[11px] text-faint shrink-0">绑定于 {{ fmtDate(b.created_at) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>

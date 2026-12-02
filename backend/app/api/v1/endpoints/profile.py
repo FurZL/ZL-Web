@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -343,20 +343,25 @@ async def delete_image(
 
 
 @router.get("/members")
-async def list_members(db: AsyncSession = Depends(get_db)):
-    """公开成员列表（仅 active 用户，不含邮箱/手机等隐私）。"""
-    from sqlalchemy import select
+async def list_members(
+    limit: int = Query(default=5, ge=1, le=20),
+    db: AsyncSession = Depends(get_db),
+):
+    """公开成员展示列表（排除 uid=1 初始管理员，随机抽取最多 limit 位 active 用户）。"""
+    from sqlalchemy import func, select
 
     users = (
         await db.scalars(
             select(User)
-            .where(User.status == "active")
-            .order_by(User.created_at.asc())
+            .where(User.status == "active", User.uid != 1)
+            .order_by(func.random())
+            .limit(limit)
         )
     ).all()
     return ok({"items": [
         {
             "id": str(u.id),
+            "uid": u.uid,
             "username": u.username,
             "display_name": u.display_name,
             "role": u.role,

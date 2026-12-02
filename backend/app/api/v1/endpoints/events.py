@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_user
 from app.api.response import error_to_http, ok, parse_uuid
 from app.core.database import get_db
 from app.models.user import User
@@ -24,7 +24,7 @@ class RegisterRequest(BaseModel):
 
 @router.get("/")
 async def list_events(
-    user: User | None = Depends(get_current_user),
+    user: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db),
 ):
     """公开活动列表（登录后含自己的报名状态）。"""
@@ -38,7 +38,7 @@ async def list_events(
 @router.get("/{event_id}")
 async def get_event(
     event_id: str,
-    user: User | None = Depends(get_current_user),
+    user: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db),
 ):
     try:

@@ -296,7 +296,7 @@
 | 文件 | 用途 |
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
-| `deps.py` | FastAPI 依赖注入（get_current_user：从 Bearer Token 解析当前用户） |
+| `deps.py` | FastAPI 依赖注入（get_current_user / get_optional_user：从 Bearer Token 解析当前用户或可选用户） |
 | `response.py` | 统一响应封装（ok() / err()：生成 {success, data, error, request_id} JSON） |
 
 ### app/api/v1/ — API v1 路由
@@ -477,7 +477,9 @@
 | `versions/a7d2e9c14b83_add_schedule_groups.py` | 课表群组 schedule_groups / schedule_group_members（邀请码、审批、成员共享课表） |
 | `versions/b81e6a24f903_refresh_token_family.py` | 为已有和新会话添加会话族及索引，支持刷新令牌重放检测 |
 | `versions/d34a81e7b9c2_image_processing_jobs.py` | 图片任务表与旧的未完成图片任务恢复 |
-| `versions/f28c7d34a901_legacy_session_default.py` | 当前 head：旧版实例写入会话时提供数据库端会话族默认值 |
+| `versions/f28c7d34a901_legacy_session_default.py` | 旧版实例写入会话时提供数据库端会话族默认值 |
+| `versions/a8c4e2f19b03_add_user_uid.py` | 为用户表新增按创建时间递增的唯一短编号 `uid`（序列 `users_uid_seq`，从 1 开始） |
+| `versions/b9d5f3a21c04_add_user_ip_fields.py` | 当前 head：为用户表新增 `register_ip`（注册 IP）与 `last_login_ip`（最后登录 IP） |
 
 ### scripts/ — 运维/测试脚本
 
@@ -517,6 +519,9 @@
 | `test_profile_layout.py` | 个人主页布局路由/service 契约测试（发布/丢弃、主题范围与素材授权、本人素材清单、匿名公开页隐私与统一 404；DB/存储为测试替身） |
 | `test_security_controls.py` | Cookie 来源校验及 PostgreSQL 会话族重放回归测试 |
 | `test_vds_oauth.py` | VDS 账户 OAuth Provider 纯单元测试（PKCE S256、授权跳转参数、`httpx.MockTransport` 换取令牌与用户信息解析、未配置 503 与异常分支） |
+| `test_events.py` | 活动列表与详情可选认证测试（未登录公开浏览、草稿 404、无效 Token 401、已登录报名状态与未登录报名拦截） |
+| `test_user_uid.py` | 用户自增短编号 `uid` 顺序分配与 `UserOut` / `/auth/me` 序列化测试 |
+| `test_user_ip.py` | 可信代理 IP 提取（`get_client_ip`）、注册 IP 与最后登录 IP/时间记录测试 |
 
 ### furry_zjut_backend.egg-info/ — pip 安装元数据（自动生成）
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import time
 import uuid
 
@@ -16,6 +17,34 @@ from app.models.user import User
 from app.services.auth import decode_access_token
 
 bearer_scheme = HTTPBearer(auto_error=False)
+_TRUSTED_PROXIES = {"127.0.0.1", "::1"}
+
+
+def _parse_valid_ip(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    candidate = raw.strip()
+    if not candidate:
+        return None
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return None
+
+
+def get_client_ip(request: Request) -> str | None:
+    """获取客户端真实 IP；仅当直连来自本机反代时信任 X-Real-IP / X-Forwarded-For。"""
+    peer_host = request.client.host if request.client else None
+    if peer_host in _TRUSTED_PROXIES:
+        real_ip = _parse_valid_ip(request.headers.get("x-real-ip"))
+        if real_ip:
+            return real_ip
+        xff = request.headers.get("x-forwarded-for", "")
+        if xff:
+            first_ip = _parse_valid_ip(xff.split(",")[0])
+            if first_ip:
+                return first_ip
+    return _parse_valid_ip(peer_host)
 
 
 async def get_current_user(
@@ -48,6 +77,17 @@ async def get_current_user(
             detail={"code": "INVALID_TOKEN", "message": "账号不可用"},
         )
     return user
+
+
+async def get_optional_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """可选认证：未携带 Bearer Token 返回 None；携带了则按严格规则校验（过期仍触发 401 以便前端刷新）。"""
+    if credentials is None:
+        return None
+    return await get_current_user(request, credentials, db)
 
 
 def require_role(*roles: str):

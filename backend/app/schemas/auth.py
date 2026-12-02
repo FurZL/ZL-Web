@@ -104,12 +104,17 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    uid: int
     username: str
     display_name: str
     email: str = Field(default="")
+    phone_e164: str | None = None
     role: str
     status: str
     applied_role: str | None
     application_reason: str | None
     application_portfolio: str | None
+    register_ip: str | None = None
+    last_login_ip: str | None = None
+    last_login_at: datetime | None = None
     created_at: datetime

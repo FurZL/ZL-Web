@@ -95,13 +95,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="relative text-xs text-sub">
-    <span :id="`${listId}-label`" class="block">角色</span>
+  <div ref="root" class="relative flex items-center gap-1.5 text-xs text-sub">
+    <span :id="`${listId}-label`" class="shrink-0">角色</span>
     <button
       ref="trigger"
       type="button"
       role="combobox"
-      class="mt-1 flex h-9 min-w-32 items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white/70 px-3 text-left text-xs text-ink outline-none transition hover:border-primary-200 focus-visible:border-primary-400 focus-visible:ring-2 focus-visible:ring-primary-100 disabled:opacity-50"
+      class="flex h-7 min-w-24 items-center justify-between gap-2 rounded-full border border-primary/15 bg-white/75 px-3 text-left text-xs text-ink outline-none transition hover:border-primary/35 focus-visible:border-primary-400 focus-visible:ring-2 focus-visible:ring-primary-100 disabled:opacity-50"
       :aria-label="`为 ${userName} 选择角色`"
       aria-haspopup="listbox"
       :aria-expanded="open"

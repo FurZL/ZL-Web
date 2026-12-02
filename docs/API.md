@@ -107,7 +107,7 @@
 | POST | `/auth/password/forgot` | 无 | 找回密码（发送验证码） |
 | POST | `/auth/password/reset` | 无 | 重置密码（验证码 + 新密码；真实更新密码 + 撤销全部会话） |
 | POST | `/auth/password/change` | Bearer | 使用当前密码修改密码，并撤销全部刷新会话、清除当前 Refresh Cookie |
-| GET | `/auth/me` | Bearer | 获取当前用户信息（含 bio/avatar_url） |
+| GET | `/auth/me` | Bearer | 获取当前用户信息（含 uid/bio/avatar_url） |
 
 `POST /auth/password/change` 请求体为 `{current_password, new_password, new_password_confirm}`。新密码须为 8–128 位且包含大写字母、小写字母与数字；错误的当前密码返回 400 `INVALID_CURRENT_PASSWORD`，新旧密码相同返回 400 `PASSWORD_UNCHANGED`，两次新密码不一致返回 422 `PASSWORD_MISMATCH`。成功后需重新登录；已签发的 Access Token 不会立即失效，在其剩余有效期内仍可使用。
 
@@ -165,9 +165,9 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/admin/users/` | 管理员 | 用户列表 |
-| GET | `/admin/users/pending` | 管理员 | 待审批用户列表 |
-| GET | `/admin/users/{user_id}` | 管理员 | 用户详情 |
+| GET | `/admin/users/` | 管理员 | 用户列表（按 `uid` 倒序分页，`?page=&page_size=&q=`，默认每页 8 条；`#数字` 精确查短 ID，否则匹配 ID/@用户名/邮箱/手机） |
+| GET | `/admin/users/pending` | 管理员 | 待审批用户列表（支持 `?q=` 搜索） |
+| GET | `/admin/users/{user_id}` | 管理员 | 用户详情（含手机号、注册/最后登录 IP 与时间、`third_party_bindings` 第三方绑定信息） |
 | POST | `/admin/users/{user_id}/approve` | 管理员 | 审批通过（激活账号） |
 | POST | `/admin/users/{user_id}/reject` | 管理员 | 拒绝注册申请 |
 | PATCH | `/admin/users/{user_id}/role` | 管理员 | 修改用户角色（禁止改自己；admin/super_admin 仅 super_admin 可授予） |
@@ -213,7 +213,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | POST | `/profile/me/avatar/upload-intent` | Bearer | 头像上传凭证（返回 COS 预签名 URL，限 5MB） |
 | POST | `/profile/me/avatar/upload-complete` | Bearer | 头像上传完成（验证对象存在，自动清理旧头像） |
 | DELETE | `/profile/me/avatar` | Bearer | 删除头像 |
-| GET | `/profile/members` | 无 | 公开成员列表（active 用户昵称/简介/头像，不含隐私） |
+| GET | `/profile/members` | 无 | 公开成员展示（排除 uid=1 初始管理员，随机抽取最多 5 位 active 用户，支持 `?limit=`） |
 | GET | `/profile/{user_id}` | 无 | 公开用户资料（昵称/角色，不含隐私） |
 | GET | `/profile/me/third-party` | Bearer | 查询本人已绑定的第三方账号（provider / provider_user_id / created_at） |
 | DELETE | `/profile/me/third-party/{provider}` | Bearer | 解绑本人第三方账号；`provider` 支持 `qq`、`vds` |
@@ -443,8 +443,8 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/events/` | Bearer | 活动列表（含报名状态/人数/候补数） |
-| GET | `/events/{event_id}` | Bearer | 活动详情 |
+| GET | `/events/` | 可选 Bearer | 公开活动列表（登录后含自己的报名状态/人数/候补数） |
+| GET | `/events/{event_id}` | 可选 Bearer | 公开活动详情（登录后含自己的报名状态） |
 | POST | `/events/{event_id}/register` | Bearer | 报名（满员自动候补，支持幂等键） |
 | DELETE | `/events/{event_id}/register` | Bearer | 取消报名（自动递补候补） |
 | POST | `/events/{event_id}/checkin` | Bearer | 签到（仅正式报名者） |
@@ -995,6 +995,8 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | 函数 | 说明 |
 |---|---|
 | `get_current_user(request, credentials, db) -> User` | 从 Bearer Token 解析用户（查库校验 status/is_active） |
+| `get_optional_user(request, credentials, db) -> User \| None` | 可选认证：未携带 Token 返回 `None`，携带了则按严格规则校验 |
+| `get_client_ip(request) -> str \| None` | 获取客户端真实 IP（仅本机反代时信任 `X-Real-IP` / `X-Forwarded-For`） |
 | `require_role(*roles)` | 角色校验依赖工厂 |
 | `require_permission_dep(permission)` | 权限校验依赖工厂（RBAC） |
 
@@ -1038,7 +1040,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `Page<T>` | 分页响应 `{items, pagination}` |
 | `Role` | 角色联合类型 |
 | `User` | 前端用户对象（id/username/displayName/role/avatar/bio） |
-| `MeResponse` | `/auth/me` 响应（snake_case，含 bio/avatar_url） |
+| `MeResponse` | `/auth/me` 响应（snake_case，含 uid/bio/avatar_url） |
 | `AdminUser` | 管理端用户 |
 | `GalleryImage` | 图片（url/display_url/thumb_url/描述/标签/状态） |
 | `UploadIntent` | 上传凭证（upload_url/object_key/expires_in） |

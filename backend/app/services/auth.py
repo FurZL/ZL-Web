@@ -111,6 +111,7 @@ async def register_user(
     application_portfolio: str | None = None,
     terms_version: str = "",
     privacy_version: str = "",
+    register_ip: str | None = None,
 ) -> User:
     email = email.lower().strip() if email else ""
     phone = _normalize_phone(phone) or None
@@ -135,6 +136,7 @@ async def register_user(
         terms_version=terms_version.strip()[:32] or None,
         privacy_version=privacy_version.strip()[:32] or None,
         legal_accepted_at=datetime.now(timezone.utc),
+        register_ip=register_ip,
         status="pending",
         is_active=False,
     )
@@ -199,6 +201,7 @@ async def login(
     *,
     device_name: str | None = None,
     ip_masked: str | None = None,
+    client_ip: str | None = None,
     user_agent: str | None = None,
 ) -> dict:
     user = await _find_by_account(db, account)
@@ -214,6 +217,11 @@ async def login(
         raise AuthError("ACCOUNT_DISABLED", "账号已被禁用", 403)
 
     user.last_login_at = datetime.now(timezone.utc)
+    if client_ip is not None:
+        user.last_login_ip = client_ip
+    if ip_masked is None and client_ip:
+        from app.utils import mask_ip
+        ip_masked = mask_ip(client_ip)
 
     access_token = create_access_token(user.id, user.role)
     refresh_token = _create_refresh_token()
@@ -236,6 +244,7 @@ async def login(
         "refresh_token": refresh_token,
         "user": {
             "id": str(user.id),
+            "uid": user.uid,
             "username": user.username,
             "display_name": user.display_name,
             "role": user.role,

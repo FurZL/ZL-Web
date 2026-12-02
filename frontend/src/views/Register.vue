@@ -6,7 +6,7 @@ import { useSiteConfig } from '@/composables/useSiteConfig'
 import type { RegistrationConfig } from '@/types'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 
-const LEGAL_VERSION = '2026-12-01'
+const LEGAL_VERSION = '2026-12-02'
 
 const router = useRouter()
 const { registrationConfig } = useSiteConfig()
@@ -31,6 +31,8 @@ const phoneRaw = ref('')
 
 const emailCooldown = ref(0)
 const phoneCooldown = ref(0)
+const sendingEmail = ref(false)
+const sendingPhone = ref(false)
 const captchaShow = ref(false)
 const captchaKind = ref<"email" | "phone">("email")
 const agreementAccepted = ref(false)
@@ -58,24 +60,36 @@ function startCooldown(kind: 'email' | 'phone') {
 function triggerSendCode(kind: 'email' | 'phone') {
   error.value = ''
   if (kind === 'email') {
+    if (sendingEmail.value || emailCooldown.value > 0) return
     const email = form.value.email.trim()
     if (!email) { error.value = '请先填写邮箱'; return }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { error.value = '邮箱格式不正确'; return }
     form.value.email = email
+    sendingEmail.value = true
   } else {
+    if (sendingPhone.value || phoneCooldown.value > 0) return
     const raw = phoneRaw.value.trim()
     if (!raw) { error.value = '请先填写手机号'; return }
     if (!/^\d{11}$/.test(raw)) { error.value = '手机号格式不正确，请输入 11 位数字'; return }
     form.value.phone = raw
+    sendingPhone.value = true
   }
   captchaKind.value = kind
   captchaShow.value = true
+}
+
+function onCaptchaClose() {
+  captchaShow.value = false
+  if (captchaKind.value === 'email') sendingEmail.value = false
+  else sendingPhone.value = false
 }
 
 async function onCaptchaVerified(verificationToken: string) {
   captchaShow.value = false
   const kind = captchaKind.value
   const target = kind === 'email' ? form.value.email : form.value.phone
+  if (kind === 'email') sendingEmail.value = true
+  else sendingPhone.value = true
   try {
     await request<{ dev_code?: string }>({
       method: 'POST',
@@ -85,6 +99,9 @@ async function onCaptchaVerified(verificationToken: string) {
     startCooldown(kind)
   } catch (e) {
     error.value = e instanceof Error ? e.message : '验证码发送失败'
+  } finally {
+    if (kind === 'email') sendingEmail.value = false
+    else sendingPhone.value = false
   }
 }
 async function submit() {
@@ -176,11 +193,15 @@ async function submit() {
             <input v-model="form.email" class="input flex-1" placeholder="name@example.com" type="email" autocomplete="email" required />
             <button
               type="button"
-              class="btn-ghost !px-4 !py-2 whitespace-nowrap shrink-0"
-              :disabled="emailCooldown > 0"
+              class="btn-ghost !px-4 !py-2 whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
+              :disabled="emailCooldown > 0 || sendingEmail"
               @click="triggerSendCode('email')"
             >
-              {{ emailCooldown > 0 ? `${emailCooldown}s` : '发送验证码' }}
+              <svg v-if="sendingEmail" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z" />
+              </svg>
+              <span>{{ sendingEmail ? '发送中' : emailCooldown > 0 ? `${emailCooldown}s` : '发送验证码' }}</span>
             </button>
           </div>
           <input v-model="form.emailCode" class="input mt-2" placeholder="邮箱验证码" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
@@ -195,11 +216,15 @@ async function submit() {
             </div>
             <button
               type="button"
-              class="btn-ghost !px-4 !py-2 whitespace-nowrap shrink-0"
-              :disabled="phoneCooldown > 0"
+              class="btn-ghost !px-4 !py-2 whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
+              :disabled="phoneCooldown > 0 || sendingPhone"
               @click="triggerSendCode('phone')"
             >
-              {{ phoneCooldown > 0 ? `${phoneCooldown}s` : '发送验证码' }}
+              <svg v-if="sendingPhone" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z" />
+              </svg>
+              <span>{{ sendingPhone ? '发送中' : phoneCooldown > 0 ? `${phoneCooldown}s` : '发送验证码' }}</span>
             </button>
           </div>
           <input v-model="form.phoneCode" class="input mt-2" placeholder="手机验证码" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
@@ -259,5 +284,5 @@ async function submit() {
       </form>
     </div>
   </div>
-  <SliderCaptcha :show="captchaShow" @close="captchaShow = false" @verified="onCaptchaVerified" />
+  <SliderCaptcha :show="captchaShow" @close="onCaptchaClose" @verified="onCaptchaVerified" />
 </template>

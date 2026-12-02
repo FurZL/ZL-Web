@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_client_ip, get_current_user
 from app.api.response import error_to_http, ok
 from app.api.v1.endpoints.captcha import check_verification_token
 from app.core.config import settings
@@ -127,6 +127,7 @@ async def oauth_bind_start(
 @router.get("/{provider}/callback")
 async def oauth_callback(
     provider: str,
+    request: Request,
     code: str = Query(...),
     state: str = Query(...),
     response: Response = None,
@@ -143,6 +144,7 @@ async def oauth_callback(
             provider=provider,
             code=code,
             state=state,
+            client_ip=get_client_ip(request),
         )
     except OAuthError as exc:
         raise error_to_http(exc)
@@ -163,6 +165,7 @@ async def oauth_callback(
 async def oauth_bind(
     provider: str,
     body: OauthBindRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
@@ -183,6 +186,7 @@ async def oauth_bind(
             account=body.account,
             password=body.password,
             expected_provider=provider,
+            client_ip=get_client_ip(request),
         )
     except OAuthError as exc:
         raise error_to_http(exc)

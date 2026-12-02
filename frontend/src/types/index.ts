@@ -30,6 +30,7 @@ export interface User {
 // 后端 /auth/me 返回的原始结构（snake_case）
 export interface MeResponse {
   id: string
+  uid: number
   username: string
   display_name: string
   email: string
@@ -40,21 +41,43 @@ export interface MeResponse {
   applied_role: string | null
   application_reason: string | null
   application_portfolio: string | null
+  register_ip: string | null
+  last_login_ip: string | null
+  last_login_at: string | null
   created_at: string
 }
 
 // 管理端用户（/admin/users 返回，snake_case）
+export interface AdminThirdPartyBinding {
+  id: string
+  provider: string
+  provider_user_id: string
+  unionid: string | null
+  nickname?: string | null
+  avatar_url?: string | null
+  created_at: string | null
+}
+
 export interface AdminUser {
   id: string
+  uid: number
   username: string
   display_name: string
   email: string
+  phone_e164?: string | null
   role: string
   status: string
   applied_role: string | null
   application_reason: string | null
   application_portfolio: string | null
+  register_ip: string | null
+  last_login_ip: string | null
+  last_login_at: string | null
   created_at: string
+}
+
+export interface AdminUserDetail extends AdminUser {
+  third_party_bindings: AdminThirdPartyBinding[]
 }
 
 export interface GalleryImage {

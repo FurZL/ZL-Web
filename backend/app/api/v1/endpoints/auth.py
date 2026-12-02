@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, rate_limit
+from app.api.deps import get_client_ip, get_current_user, rate_limit
 from app.api.response import error_to_http, ok
 from app.api.v1.endpoints.captcha import check_verification_token
 from app.core.config import settings
@@ -109,7 +109,11 @@ async def send_phone_code(
 
 
 @router.post("/register")
-async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+async def register(
+    body: RegisterRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
     reg_cfg = await site_setting.get_registration_config(db)
 
     if not body.terms_accepted or not body.privacy_accepted:
@@ -158,6 +162,7 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
             application_portfolio=body.application_portfolio,
             terms_version=body.terms_version,
             privacy_version=body.privacy_version,
+            register_ip=get_client_ip(request),
         )
     except AuthError as exc:
         raise error_to_http(exc)
@@ -182,6 +187,7 @@ async def login(
             db,
             account=body.account,
             password=body.password,
+            client_ip=get_client_ip(request),
             user_agent=request.headers.get("user-agent"),
         )
     except AuthError as exc:
@@ -328,6 +334,7 @@ async def reset_password(
 async def me(user: User = Depends(get_current_user)):
     return ok({
         "id": str(user.id),
+        "uid": user.uid,
         "username": user.username,
         "display_name": user.display_name,
         "email": user.email,

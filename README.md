@@ -447,6 +447,10 @@ Edge / Chrome 可加载仓库中的 `browser-extension/` 扩展。用户在学�
 - **重复样式去重（70+ 处）**：弹窗遮罩 → `.dialog-overlay`（7 处）、加载 spinner → `.spinner`（8 处）、状态徽章配色 → `utils/statusStyles.ts` 共享常量（30+ 处）、标签徽章 → `.tag-badge*`（8 处）、小操作按钮 → `.btn-sm*`/`.btn-xs*`（16 处）；统一视觉规范已补入 README「复用样式类」章节。
 - **修复 `/auth/me` 响应格式不一致**：原来用 `response_model=UserOut` 返回裸对象不走 `ok()` 信封，前端 `request()` 解包会抛「请求失败」，导致刷新页面后登录态恢复失败。已统一为 `ok()` 包装。
 - **清理死代码**：删除 7 个零消费者 Schema（`UploadIntentResponse`/`ImageOut`/`EventOut`/`AnnouncementOut`/`ScheduleJobOut`/`CompareResult`/`ScheduleOut`）、清理 4 处未使用导入、删除死文件 `mock.ts`。
+- **修复：`/events` 未登录访问返回 401**：`deps.py` 新增 `get_optional_user`，`GET /events/` 与 `GET /events/{event_id}` 改为可选认证，未登录用户可正常浏览已发布活动。
+- **新增：账号自增短 ID（`uid`）与管理端分页搜索**：`User` 模型新增按创建时间递增的唯一短编号 `uid`（迁移 `a8c4e2f19b03`，从 `1` 开始）；`AdminUsers.vue` 按 `uid` 倒序分页（默认每页 8 条，支持 `5/8/10/15/20` 切换），支持 `#数字` 精确查短 ID 及用户名/邮箱/手机号模糊搜索，并新增「详情」弹窗。
+- **新增：用户注册 IP 与最后登录 IP/时间记录**：`deps.py` 新增 `get_client_ip`（仅本机反代时信任 `X-Real-IP` / `X-Forwarded-For`），`User` 模型新增 `register_ip` / `last_login_ip`（迁移 `b9d5f3a21c04`），密码登录与 QQ/VDS 登录同步更新 `last_login_at` 与 `last_login_ip`；管理后台用户详情弹窗展示手机号、邮箱、注册/登录 IP 与时间及第三方绑定信息。
+- **优化：关于页随机成员、页脚 SPA 跳转与注册验证码反馈**：`GET /profile/members` 排除 `uid=1` 初始管理员并随机抽取最多 5 位活跃成员，`About.vue` 随屏幕宽度自适应减少展示数量；`AppFooter.vue` 站内链接改用 `<RouterLink>` 消除整页刷新导致的顶栏登录态闪烁；`Register.vue` 发送验证码按钮新增请求等待转圈态；`LegalPage.vue` 同步更新《用户协议》与《隐私政策》（`2026-12-02`）。
 
 ## 分层约定
 

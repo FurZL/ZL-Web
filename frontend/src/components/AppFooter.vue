@@ -41,14 +41,27 @@ onMounted(async () => {
           </div>
         </div>
         <div class="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-sub">
-          <a
+          <template
             v-for="link in (footer?.links?.length ? footer.links : fallbackLinks)"
             :key="link.label"
-            class="hover:text-primary-700 transition"
-            :href="link.href"
           >
-            {{ link.label }}
-          </a>
+            <RouterLink
+              v-if="link.href.startsWith('/')"
+              class="hover:text-primary-700 transition"
+              :to="link.href"
+            >
+              {{ link.label }}
+            </RouterLink>
+            <a
+              v-else
+              class="hover:text-primary-700 transition"
+              :href="link.href"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {{ link.label }}
+            </a>
+          </template>
         </div>
       </div>
       <div class="mt-8 pt-6 border-t border-primary-100/60 text-center text-xs text-faint space-y-1">

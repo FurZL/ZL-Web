@@ -211,6 +211,7 @@ async def exchange_and_resolve(
     provider: str,
     code: str,
     state: str,
+    client_ip: str | None = None,
 ) -> dict:
     if provider not in SUPPORTED_PROVIDERS:
         raise OAuthError("OAUTH_PROVIDER_UNSUPPORTED", "暂不支持该登录方式", 400)
@@ -292,6 +293,8 @@ async def exchange_and_resolve(
                 )
             raise OAuthError("ACCOUNT_DISABLED", "账号已被禁用", 403)
         user.last_login_at = _now()
+        if client_ip is not None:
+            user.last_login_ip = client_ip
         tokens = await _issue_tokens(db, user)
         return {
             "bound": True,
@@ -325,6 +328,7 @@ async def bind_with_credentials(
     account: str,
     password: str,
     expected_provider: str | None = None,
+    client_ip: str | None = None,
 ) -> dict:
     pending = await take_pending_oauth(oauth_token)
     if not pending:
@@ -370,6 +374,8 @@ async def bind_with_credentials(
         await db.commit()
 
     user.last_login_at = _now()
+    if client_ip is not None:
+        user.last_login_ip = client_ip
     tokens = await _issue_tokens(db, user)
     return {
         "bound": True,

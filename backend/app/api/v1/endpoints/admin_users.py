@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_permission_dep
 from app.api.response import ok, parse_uuid
 from app.core.database import get_db
+from app.models.third_party import UserThirdParty
 from app.models.user import User
 from app.schemas.auth import UserOut
 from app.services import auth as auth_service
@@ -28,18 +29,76 @@ ALLOWED_ROLES = {"member", "photographer", "moderator", "admin"}
 ALLOWED_STATUSES = {"active", "disabled"}
 
 
+def _build_user_search_filter(q: str | None):
+    if not q or not q.strip():
+        return None
+    raw = q.strip()
+    if raw.startswith("#"):
+        uid_str = raw[1:].strip()
+        return User.uid == int(uid_str) if uid_str.isdigit() else false()
+
+    stripped = raw.lstrip("@").strip()
+    escaped_raw = raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    escaped_stripped = stripped.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    clauses = [User.email.ilike(f"%{escaped_raw}%", escape="\\")]
+    if stripped:
+        clauses.extend([
+            User.username.ilike(f"%{escaped_stripped}%", escape="\\"),
+            User.display_name.ilike(f"%{escaped_stripped}%", escape="\\"),
+            User.phone_e164.ilike(f"%{escaped_stripped}%", escape="\\"),
+        ])
+        if stripped.isdigit():
+            clauses.append(User.uid == int(stripped))
+        try:
+            clauses.append(User.id == uuid.UUID(stripped))
+        except ValueError:
+            pass
+    return or_(*clauses)
+
+
 @router.get("/")
-async def list_users(db: AsyncSession = Depends(get_db)):
-    users = (await db.scalars(select(User).order_by(User.created_at.desc()))).all()
-    return ok({"items": [UserOut.model_validate(u).model_dump(mode="json") for u in users]})
+async def list_users(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(8, ge=1, le=100),
+    q: str | None = Query(default=None, max_length=128),
+    db: AsyncSession = Depends(get_db),
+):
+    search_filter = _build_user_search_filter(q)
+    count_stmt = select(func.count()).select_from(User)
+    list_stmt = select(User)
+    if search_filter is not None:
+        count_stmt = count_stmt.where(search_filter)
+        list_stmt = list_stmt.where(search_filter)
+
+    total = (await db.scalar(count_stmt)) or 0
+    users = (
+        await db.scalars(
+            list_stmt
+            .order_by(User.uid.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+    return ok({
+        "items": [UserOut.model_validate(u).model_dump(mode="json") for u in users],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    })
 
 
 @router.get("/pending")
-async def pending_users(db: AsyncSession = Depends(get_db)):
+async def pending_users(
+    q: str | None = Query(default=None, max_length=128),
+    db: AsyncSession = Depends(get_db),
+):
+    search_filter = _build_user_search_filter(q)
+    stmt = select(User).where(User.status == "pending")
+    if search_filter is not None:
+        stmt = stmt.where(search_filter)
     users = (
-        await db.scalars(
-            select(User).where(User.status == "pending").order_by(User.created_at.asc())
-        )
+        await db.scalars(stmt.order_by(User.created_at.asc()))
     ).all()
     return ok({"items": [UserOut.model_validate(u).model_dump(mode="json") for u in users]})
 
@@ -49,7 +108,27 @@ async def get_user(user_id: str, db: AsyncSession = Depends(get_db)):
     user = await db.get(User, parse_uuid(user_id))
     if user is None:
         raise HTTPException(status_code=404, detail={"code": "USER_NOT_FOUND", "message": "用户不存在"})
-    return ok(UserOut.model_validate(user).model_dump(mode="json"))
+    bindings = (
+        await db.scalars(
+            select(UserThirdParty)
+            .where(UserThirdParty.user_id == user.id)
+            .order_by(UserThirdParty.created_at.asc())
+        )
+    ).all()
+    payload = UserOut.model_validate(user).model_dump(mode="json")
+    payload["third_party_bindings"] = [
+        {
+            "id": str(b.id),
+            "provider": b.provider,
+            "provider_user_id": b.provider_user_id,
+            "unionid": b.unionid,
+            "nickname": (b.raw_profile or {}).get("nickname") or (b.raw_profile or {}).get("username"),
+            "avatar_url": (b.raw_profile or {}).get("avatar_url"),
+            "created_at": b.created_at.isoformat() if b.created_at else None,
+        }
+        for b in bindings
+    ]
+    return ok(payload)
 
 
 @router.post("/{user_id}/approve")
