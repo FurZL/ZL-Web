@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { getPublishedPage } from '@/api/pages'
 import type { PageBlock, PageSchema } from '@/types'
@@ -103,11 +103,19 @@ function countdownTarget(props: Record<string, unknown>): Date | null {
 }
 
 const countdownNow = ref(Date.now())
+let countdownTimer: ReturnType<typeof setInterval> | null = null
 
 onMounted(() => {
-  setInterval(() => {
+  countdownTimer = setInterval(() => {
     countdownNow.value = Date.now()
   }, 1000)
+})
+
+onUnmounted(() => {
+  if (countdownTimer !== null) {
+    clearInterval(countdownTimer)
+    countdownTimer = null
+  }
 })
 
 function countdownText(target: Date): string {

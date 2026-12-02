@@ -1,6 +1,6 @@
 <script setup lang="ts">
 
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import { request } from '@/api/client'
@@ -14,6 +14,14 @@ const newPasswordConfirm = ref('')
 const error = ref('')
 const submitting = ref(false)
 const cooldown = ref(0)
+let cooldownTimer: ReturnType<typeof setInterval> | null = null
+
+onBeforeUnmount(() => {
+  if (cooldownTimer !== null) {
+    clearInterval(cooldownTimer)
+    cooldownTimer = null
+  }
+})
 const captchaShow = ref(false)
 let captchaVerifyToken = ''
 
@@ -52,9 +60,13 @@ async function doSendCode() {
       data: { target: t, purpose: 'password_reset', verification_token: captchaVerifyToken },
     })
     cooldown.value = 120
-    const timer = setInterval(() => {
+    if (cooldownTimer !== null) clearInterval(cooldownTimer)
+    cooldownTimer = setInterval(() => {
       cooldown.value--
-      if (cooldown.value <= 0) clearInterval(timer)
+      if (cooldown.value <= 0 && cooldownTimer !== null) {
+        clearInterval(cooldownTimer)
+        cooldownTimer = null
+      }
     }, 1000)
     step.value = 'reset'
   } catch (e) {

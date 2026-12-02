@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { ScheduleRecord } from '@/types'
 import ScheduleMiniPreview from './ScheduleMiniPreview.vue'
 
@@ -186,6 +186,12 @@ function onDragEnd(event: PointerEvent) {
 function onDragCancel(event: PointerEvent) {
   endDrag(event, false)
 }
+
+onBeforeUnmount(() => {
+  detachDragListeners()
+  document.body.classList.remove('shelf-dragging')
+  drag.value = null
+})
 </script>
 
 <template>

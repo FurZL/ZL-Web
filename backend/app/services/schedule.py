@@ -38,16 +38,22 @@ _LOCATION_RE = re.compile(r"场地[:：]([^/]+)")
 
 
 def parse_weeks(text: str) -> list[int]:
-    """解析周次：`1-16周` 连续；`1,3,5周` 指定周。"""
+    """解析周次：`1-16周` 连续；`1,3,5周` 指定周（限制 1..53 周防内存溢出）。"""
     if "-" in text:
         m = _WEEKS_RE.search(text)
         if m:
             start, end = int(m.group(1)), int(m.group(2))
-            if start <= end:
+            if 1 <= start <= end <= 53:
                 return list(range(start, end + 1))
+            if start <= end and end > 0:
+                clamped_start = max(1, start)
+                clamped_end = min(53, end)
+                if clamped_start <= clamped_end:
+                    return list(range(clamped_start, clamped_end + 1))
+            return []
     m = _SINGLE_WEEKS_RE.search(text)
     if m:
-        return [int(w) for w in m.group(1).split(",")]
+        return [int(w) for w in m.group(1).split(",") if 1 <= int(w) <= 53]
     return []
 
 

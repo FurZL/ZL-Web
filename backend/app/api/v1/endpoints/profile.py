@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Any
 from urllib.parse import urlsplit
@@ -41,9 +42,14 @@ async def profile_media_content(
         from io import BytesIO
         from PIL import Image as PillowImage
 
+        def _detect_mime(raw: bytes) -> str | None:
+            with PillowImage.open(BytesIO(raw)) as image:
+                return PillowImage.MIME.get(image.format)
+
         try:
-            with PillowImage.open(BytesIO(data)) as image:
-                mime = PillowImage.MIME.get(image.format, mime)
+            detected = await asyncio.to_thread(_detect_mime, data)
+            if detected:
+                mime = detected
         except (OSError, ValueError):
             raise HTTPException(status_code=404, detail="图片不可用")
     return Response(content=data, media_type=mime, headers={

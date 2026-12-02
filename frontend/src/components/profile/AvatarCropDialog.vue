@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 const props = defineProps<{ show: boolean; file: File | null }>()
 const emit = defineEmits<{ confirm: [blob: Blob]; cancel: [] }>()
@@ -21,25 +21,31 @@ const containerH = ref(300)
 const imgSrc = ref('')
 let objectUrl: string | null = null
 
-watch(() => props.show, (val) => {
-  if (val && props.file) {
-    if (objectUrl) URL.revokeObjectURL(objectUrl)
-    objectUrl = URL.createObjectURL(props.file)
-    imgSrc.value = objectUrl
-    imgLoaded.value = false
-    imgNaturalWidth.value = 0
-    imgNaturalHeight.value = 0
+function revokeObjectUrl() {
+  if (objectUrl) {
+    URL.revokeObjectURL(objectUrl)
+    objectUrl = null
   }
-})
+}
 
-watch(() => props.file, (file) => {
-  if (file && props.show) {
-    if (objectUrl) URL.revokeObjectURL(objectUrl)
-    objectUrl = URL.createObjectURL(file)
-    imgSrc.value = objectUrl
-    imgLoaded.value = false
-  }
-})
+watch(
+  () => [props.show, props.file] as const,
+  ([show, file]) => {
+    revokeObjectUrl()
+    if (show && file) {
+      objectUrl = URL.createObjectURL(file)
+      imgSrc.value = objectUrl
+      imgLoaded.value = false
+      imgNaturalWidth.value = 0
+      imgNaturalHeight.value = 0
+    } else if (!show) {
+      imgSrc.value = ''
+      imgLoaded.value = false
+    }
+  },
+)
+
+onBeforeUnmount(revokeObjectUrl)
 
 function onImgLoad() {
   const img = imgRef.value

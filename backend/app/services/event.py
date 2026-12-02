@@ -158,7 +158,7 @@ async def _promote_waitlist(db: AsyncSession, event_id: uuid.UUID, capacity: int
 # ---------- 公开 / 成员端点 ----------
 
 async def list_events(db: AsyncSession, user: User | None = None) -> dict:
-    """公开活动列表：已发布或已取消（让用户看到），按开始时间排序。"""
+    """公开活动列表：已发布或已取消（让用户看到），按开始时间排序（批量统计，无 N+1）。"""
     rows = (
         await db.scalars(
             select(Event)
@@ -166,28 +166,28 @@ async def list_events(db: AsyncSession, user: User | None = None) -> dict:
             .order_by(Event.starts_at.desc())
         )
     ).all()
+    event_ids = [e.id for e in rows]
+    counts = await _batch_counts(db, event_ids)
+    my_regs: dict[uuid.UUID, str] = {}
+    if user and event_ids:
+        reg_rows = await db.execute(
+            select(EventRegistration.event_id, EventRegistration.status).where(
+                EventRegistration.event_id.in_(event_ids),
+                EventRegistration.user_id == user.id,
+                EventRegistration.status.in_(["registered", "waitlisted", "checked_in"]),
+            )
+        )
+        for eid, reg_status in reg_rows:
+            my_regs.setdefault(eid, reg_status)
+
     items = []
     for e in rows:
-        registered_count = await _count_registered(db, e.id)
-        waitlist_count = await _count_waitlisted(db, e.id)
-        my_reg = None
-        if user:
-            my_reg = (
-                await db.scalars(
-                    select(EventRegistration)
-                    .where(
-                        EventRegistration.event_id == e.id,
-                        EventRegistration.user_id == user.id,
-                        EventRegistration.status.in_(["registered", "waitlisted", "checked_in"]),
-                    )
-                    .limit(1)
-                )
-            ).first()
+        c = counts.get(e.id, {"registered": 0, "waitlist": 0})
         items.append(
             _event_to_dict(e, {
-                "registered_count": registered_count,
-                "waitlist_count": waitlist_count,
-                "my_status": my_reg.status if my_reg else None,
+                "registered_count": c["registered"],
+                "waitlist_count": c["waitlist"],
+                "my_status": my_regs.get(e.id),
             })
         )
     return {"items": items}
@@ -227,7 +227,7 @@ async def register(
     user: User,
     idempotency_key: str | None = None,
 ) -> dict:
-    e = await db.get(Event, event_id)
+    e = await db.scalar(select(Event).where(Event.id == event_id).with_for_update())
     if e is None or e.status == "draft":
         raise EventError("NOT_FOUND", "活动不存在", 404)
     if e.status == "cancelled":
@@ -290,7 +290,7 @@ async def cancel_registration(
     event_id: uuid.UUID,
     user: User,
 ) -> dict:
-    e = await db.get(Event, event_id)
+    e = await db.scalar(select(Event).where(Event.id == event_id).with_for_update())
     if e is None:
         raise EventError("NOT_FOUND", "活动不存在", 404)
 
@@ -309,12 +309,12 @@ async def cancel_registration(
         raise EventError("NOT_REGISTERED", "尚未报名该活动", 404)
 
     reg.status = "cancelled"
-    await db.commit()
+    await db.flush()
 
     # 递补候补
     if e.capacity is not None:
         await _promote_waitlist(db, event_id, e.capacity)
-        await db.commit()
+    await db.commit()
 
     return {"message": "已取消报名"}
 
@@ -438,10 +438,14 @@ async def list_registrations(db: AsyncSession, event_id: uuid.UUID) -> dict:
             .order_by(EventRegistration.signup_at.asc())
         )
     ).all()
-    items = []
-    for r in regs:
-        u = await db.get(User, r.user_id)
-        items.append(_reg_to_dict(r, u))
+    user_ids = list({r.user_id for r in regs})
+    users = (
+        (await db.scalars(select(User).where(User.id.in_(user_ids)))).all()
+        if user_ids
+        else []
+    )
+    user_map = {u.id: u for u in users}
+    items = [_reg_to_dict(r, user_map.get(r.user_id)) for r in regs]
     return {
         "event": _event_to_dict(e),
         "items": items,

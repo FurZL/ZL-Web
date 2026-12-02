@@ -71,6 +71,26 @@ async def send_otp(
             remaining = int(settings.otp_cooldown_seconds - elapsed)
             raise OtpError("COOLDOWN", f"发送过于频繁，请 {remaining} 秒后再试")
 
+    # 先发送，发送成功后再落库提交，避免网关失败时留下待校验记录触发冷却锁定
+    if not settings.otp_dev_mode:
+        if channel == "email":
+            from app.providers.factory import get_email_provider
+
+            await get_email_provider().send(
+                to=target,
+                subject="验证码",
+                template="otp",
+                variables={"code": code, "purpose": purpose, "ttl_minutes": settings.otp_ttl_seconds // 60},
+            )
+        else:
+            from app.providers.factory import get_sms_provider
+
+            await get_sms_provider().send_code(
+                phone=target,
+                template="otp",
+                variables={"code": code},
+            )
+
     # 作废该 target+purpose 下未消费的旧验证码
     pending = await db.scalars(
         select(VerificationChallenge).where(
@@ -94,30 +114,6 @@ async def send_otp(
     )
     db.add(challenge)
     await db.commit()
-
-    # 发送
-    if settings.otp_dev_mode:
-        sent_by = "dev"
-    else:
-        if channel == "email":
-            from app.providers.factory import get_email_provider
-
-            await get_email_provider().send(
-                to=target,
-                subject="验证码",
-                template="otp",
-                variables={"code": code, "purpose": purpose, "ttl_minutes": settings.otp_ttl_seconds // 60},
-            )
-            sent_by = "email"
-        else:
-            from app.providers.factory import get_sms_provider
-
-            await get_sms_provider().send_code(
-                phone=target,
-                template="otp",
-                variables={"code": code},
-            )
-            sent_by = "sms"
 
     result: dict = {"sent": True, "channel": channel, "expires_in": settings.otp_ttl_seconds}
     if settings.otp_dev_mode:

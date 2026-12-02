@@ -66,7 +66,10 @@ async def access(db, mid, uid, lock=True):
             )
         ).all()
     )
-    return meal, members, next(p for p in members if p.user_id == uid)
+    viewer = next((p for p in members if p.user_id == uid), None)
+    if viewer is None:
+        raise AppointmentError("NOT_FOUND", "约饭不存在", 404)
+    return meal, members, viewer
 
 
 def common_ids(members):
@@ -129,9 +132,9 @@ async def detail(db, meal, members, viewer, names=None):
         },
         "participants": [
             {
-                "username": names[m.user_id]["username"],
-                "display_name": names[m.user_id]["display_name"],
-                "avatar_url": names[m.user_id]["avatar_url"],
+                "username": names.get(m.user_id, {}).get("username", ""),
+                "display_name": names.get(m.user_id, {}).get("display_name", "已注销用户"),
+                "avatar_url": names.get(m.user_id, {}).get("avatar_url"),
                 "role": m.role,
                 "status": m.status,
                 "has_chosen": bool(m.choices_json),
@@ -518,7 +521,9 @@ async def confirm(db, appointment_id, user, body):
     viewer.confirmed_candidate_id = body.candidate_id
     if all(p.confirmed_candidate_id == body.candidate_id for p in members):
         window, busy = await occupancy(db, meal, members)
-        c = next(c for c in meal.candidates_json if c["id"] == body.candidate_id)
+        c = next((c for c in meal.candidates_json if c["id"] == body.candidate_id), None)
+        if c is None:
+            raise AppointmentError("INVALID_CANDIDATE", "候选已变化，请刷新并重新选择", 409)
         start, end = datetime.fromisoformat(c["starts_at"]), datetime.fromisoformat(c["ends_at"])
         instant = now()
         if not available(start, end, busy, window.buffer_minutes * MINUTE, instant):

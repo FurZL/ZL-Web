@@ -261,25 +261,31 @@ async function unbindProvider(provider: OauthProviderId) {
 const previewing = ref<ProfileImage | null>(null)
 const previewUrl = ref('')
 const previewLoading = ref(false)
+let previewGen = 0
 
 async function openPreview(img: ProfileImage) {
+  const gen = ++previewGen
   previewing.value = img
   previewUrl.value = ''
   previewLoading.value = true
   try {
     const data = await request<{ url: string }>({ method: 'GET', url: `/profile/me/images/${img.id}/url` })
+    if (gen !== previewGen || previewing.value?.id !== img.id) return
     previewUrl.value = data.url
   } catch (e) {
+    if (gen !== previewGen) return
     showToast(e instanceof Error ? e.message : '打开失败')
     previewing.value = null
   } finally {
-    previewLoading.value = false
+    if (gen === previewGen) previewLoading.value = false
   }
 }
 
 function closePreview() {
+  ++previewGen
   previewing.value = null
   previewUrl.value = ''
+  previewLoading.value = false
 }
 
 async function downloadCurrent() {

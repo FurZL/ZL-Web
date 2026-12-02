@@ -114,7 +114,7 @@ async function onCaptchaVerified(token: string) {
     const data = await bindOauthWithAccount(provider.value, oauthToken.value, account.value, password.value, token)
     if (data.bound && data.access_token && data.user) {
       finishSession(data.access_token, data.user)
-      router.replace(returnTo.value || '/')
+      router.replace(isSafePath(returnTo.value) ? returnTo.value : '/')
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '绑定失败'

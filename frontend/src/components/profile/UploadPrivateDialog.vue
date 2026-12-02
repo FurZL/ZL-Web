@@ -49,11 +49,14 @@ async function doUpload() {
       url: '/profile/me/images/upload-intent',
       data: { filename: file.value.name, mime_type: file.value.type || 'image/jpeg', size_bytes: file.value.size },
     })
-    await fetch(intent.upload_url, {
+    const putRes = await fetch(intent.upload_url, {
       method: 'PUT',
       headers: { 'Content-Type': file.value.type || 'image/jpeg' },
       body: file.value,
     })
+    if (!putRes.ok) {
+      throw new Error(`对象存储上传失败 (${putRes.status})`)
+    }
     await request({
       method: 'POST',
       url: '/profile/me/images/upload-complete',

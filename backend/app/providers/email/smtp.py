@@ -39,13 +39,15 @@ border-top:1px solid #eee;padding-top:16px">
 
 
 def _build_html(subject: str, body_lines: list[str], site_name: str) -> str:
+    import html as _html
+
     parts = []
     for line in body_lines:
         parts.append(f'<p style="margin:20px 0;font-size:14px;color:#555">{line}</p>')
     return _HTML_WRAPPER.format(
-        header_title=subject,
+        header_title=_html.escape(str(subject)),
         body_html="\n".join(parts),
-        site_name=site_name,
+        site_name=_html.escape(str(site_name)),
     )
 
 
@@ -102,22 +104,26 @@ class SmtpEmailProvider:
         if not self.configured:
             raise RuntimeError("SMTP 未配置")
 
+        import html as _html
+
         vars_dict = variables or {}
+        esc_site = _html.escape(str(self.from_name))
+        esc_user = _html.escape(str(vars_dict.get("username", "")))
 
         if template == "otp":
-            code = vars_dict.get("code", "000000")
-            ttl = vars_dict.get("ttl_minutes", 10)
+            code = _html.escape(str(vars_dict.get("code", "000000")))
+            ttl = int(vars_dict.get("ttl_minutes", 10))
             body_lines = [line.format(code=code, ttl_minutes=ttl) for line in _OTP_BODY]
         elif template == "register_pending":
-            body_lines = [line.format(site_name=self.from_name, username=vars_dict.get("username", "")) for line in _REGISTER_PENDING_BODY]
+            body_lines = [line.format(site_name=esc_site, username=esc_user) for line in _REGISTER_PENDING_BODY]
         elif template == "account_approved":
-            body_lines = [line.format(site_name=self.from_name, username=vars_dict.get("username", "")) for line in _ACCOUNT_APPROVED_BODY]
+            body_lines = [line.format(site_name=esc_site, username=esc_user) for line in _ACCOUNT_APPROVED_BODY]
         elif template == "account_rejected":
-            body_lines = [line.format(site_name=self.from_name, username=vars_dict.get("username", "")) for line in _ACCOUNT_REJECTED_BODY]
+            body_lines = [line.format(site_name=esc_site, username=esc_user) for line in _ACCOUNT_REJECTED_BODY]
         elif template == "test":
-            body_lines = [line.format(site_name=self.from_name) for line in _TEST_BODY]
+            body_lines = [line.format(site_name=esc_site) for line in _TEST_BODY]
         else:
-            body_lines = [template]
+            body_lines = [_html.escape(str(template))]
 
         html = _build_html(subject, body_lines, self.from_name)
 

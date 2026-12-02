@@ -95,6 +95,16 @@ async def save_pending_oauth(
     )
 
 
+async def peek_pending_oauth(token: str) -> dict | None:
+    raw = await redis.get(_pending_key(token))
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+
+
 async def take_pending_oauth(token: str) -> dict | None:
     raw = await redis.getdel(_pending_key(token))
     if not raw:
@@ -328,7 +338,7 @@ async def bind_with_credentials(
     expected_provider: str | None = None,
     client_ip: str | None = None,
 ) -> dict:
-    pending = await take_pending_oauth(oauth_token)
+    pending = await peek_pending_oauth(oauth_token)
     if not pending:
         raise OAuthError("OAUTH_PENDING_EXPIRED", "授权已过期，请重新发起", 400)
     if expected_provider is not None and pending.get("provider") != expected_provider:
@@ -359,17 +369,21 @@ async def bind_with_credentials(
             f"该 {label} 已绑定其他账号",
             status_code=409,
         )
+
+    consumed = await take_pending_oauth(oauth_token)
+    if not consumed:
+        raise OAuthError("OAUTH_PENDING_EXPIRED", "授权已过期，请重新发起", 400)
+
     if existing is None:
         db.add(
             UserThirdParty(
                 user_id=user.id,
-                provider=pending["provider"],
-                provider_user_id=pending["provider_user_id"],
-                unionid=pending.get("unionid"),
+                provider=consumed["provider"],
+                provider_user_id=consumed["provider_user_id"],
+                unionid=consumed.get("unionid"),
                 raw_profile={},
             )
         )
-        await db.commit()
 
     user.last_login_at = _now()
     if client_ip is not None:
@@ -378,7 +392,7 @@ async def bind_with_credentials(
     return {
         "bound": True,
         "user": _user_payload(user),
-        "return_to": pending.get("return_to"),
+        "return_to": consumed.get("return_to"),
         **tokens,
     }
 

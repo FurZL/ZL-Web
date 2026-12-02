@@ -242,9 +242,10 @@ async function loadAppointments() {
     calendarEntries.value = calendar.items
     window.dispatchEvent(new CustomEvent('schedule-notices-changed'))
   } catch (error) {
+    if (version !== generation) return
     appointmentError.value = error instanceof Error ? error.message : '邀请加载失败'
   } finally {
-    appointmentLoading.value = false
+    if (version === generation) appointmentLoading.value = false
   }
 }
 

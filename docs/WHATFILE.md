@@ -525,6 +525,7 @@
 | `test_captcha.py` | 滑块验证码服务端渲染测试（挑战不泄露 `gap_x`、正确位置通过与重放拦截、错误消费、限流 429） |
 | `test_security_fixes.py` | 安全加固回归测试（反代限流 IP、找回密码人机校验与防枚举、OAuth 原子消费、OTP 行锁、生产密钥守卫、审计 IP） |
 | `test_input_guards.py` | 输入安全校验测试（动态页 URL 协议白名单、上传完成服务端桶与大小校验、头像 URL 协议校验） |
+| `test_bugfixes_batch1.py` | 异常与并发稳定性回归测试（`parse_weeks` 上限、SMTP HTML 转义、`busy_intervals` 越界保护、QQ OAuth 502 包装、OTP 发送失败不误锁冷却） |
 
 ### furry_zjut_backend.egg-info/ — pip 安装元数据（自动生成）
 

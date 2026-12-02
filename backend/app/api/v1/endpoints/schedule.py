@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -90,7 +92,7 @@ async def preview_pdf(
     if len(data) > MAX_PDF_BYTES:
         raise error_to_http(ImageError("PDF_TOO_LARGE", "PDF 文件不能超过 10 MB", 422))
     try:
-        result = parse_pdf_schedule(data)
+        result = await asyncio.to_thread(parse_pdf_schedule, data)
     except PdfParseError as exc:
         raise error_to_http(ImageError(exc.code, exc.message, 422))
     return ok(
@@ -114,7 +116,7 @@ async def preview_text(
     if len(data) > MAX_TEXT_BYTES:
         raise error_to_http(ImageError("TEXT_TOO_LARGE", "HTML/CSV 文件不能超过 2 MB", 422))
     try:
-        result = parse_text_schedule(data, file.filename or "")
+        result = await asyncio.to_thread(parse_text_schedule, data, file.filename or "")
     except ScheduleParseError as exc:
         raise error_to_http(ImageError(exc.code, exc.message, 422))
     return ok(

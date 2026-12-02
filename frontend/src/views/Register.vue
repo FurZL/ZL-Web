@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { request } from '@/api/client'
 import { useSiteConfig } from '@/composables/useSiteConfig'
@@ -48,14 +48,24 @@ onMounted(async () => {
   if (!regCfg.value.registration_enabled) router.replace('/')
 })
 
+const cooldownTimers: Partial<Record<'email' | 'phone', ReturnType<typeof setInterval>>> = {}
+
 function startCooldown(kind: 'email' | 'phone') {
   const cd = kind === 'email' ? emailCooldown : phoneCooldown
+  if (cooldownTimers[kind]) clearInterval(cooldownTimers[kind])
   cd.value = 120
-  const timer = setInterval(() => {
+  cooldownTimers[kind] = setInterval(() => {
     cd.value--
-    if (cd.value <= 0) clearInterval(timer)
+    if (cd.value <= 0) {
+      clearInterval(cooldownTimers[kind])
+      delete cooldownTimers[kind]
+    }
   }, 1000)
 }
+
+onBeforeUnmount(() => {
+  Object.values(cooldownTimers).forEach((t) => { if (t) clearInterval(t) })
+})
 
 function triggerSendCode(kind: 'email' | 'phone') {
   error.value = ''

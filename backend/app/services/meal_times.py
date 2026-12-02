@@ -25,10 +25,14 @@ def busy_intervals(window, calendars, events):
             week = (day - anchor).days // 7 + 1
             for s in slots:
                 if s["weekday"] == day.weekday() and (not s["weeks"] or week in s["weeks"]):
+                    ls = int(s.get("lesson_start", 0))
+                    le = int(s.get("lesson_end", 0))
+                    if not (1 <= ls <= le <= len(periods)):
+                        continue
                     intervals.append(
                         (
-                            clock(day, periods[s["lesson_start"] - 1][0]),
-                            clock(day, periods[s["lesson_end"] - 1][1]),
+                            clock(day, periods[ls - 1][0]),
+                            clock(day, periods[le - 1][1]),
                         )
                     )
             day += DAY
