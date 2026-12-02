@@ -24,6 +24,7 @@ const mobileCloseRef = ref<HTMLElement | null>(null)
 const accountMenuStyle = ref<Record<string, string>>({})
 const noticeMenuStyle = ref<Record<string, string>>({})
 let previousBodyOverflow = ''
+let previousBodyPaddingRight = ''
 
 interface PendingInvitation {
   id: string
@@ -256,11 +257,18 @@ function logoutAndRedirect() {
 watch(mobileOpen, async (open) => {
   if (open) {
     previousBodyOverflow = document.body.style.overflow
+    previousBodyPaddingRight = document.body.style.paddingRight
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth
+    if (scrollbarWidth > 0) {
+      const currentPaddingRight = Number.parseFloat(getComputedStyle(document.body).paddingRight) || 0
+      document.body.style.paddingRight = `${currentPaddingRight + scrollbarWidth}px`
+    }
     document.body.style.overflow = 'hidden'
     await nextTick()
     mobileCloseRef.value?.focus()
   } else {
     document.body.style.overflow = previousBodyOverflow
+    document.body.style.paddingRight = previousBodyPaddingRight
   }
 })
 
@@ -294,6 +302,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScrollOrResize, true)
   window.removeEventListener('resize', onScrollOrResize)
   document.body.style.overflow = previousBodyOverflow
+  document.body.style.paddingRight = previousBodyPaddingRight
 })
 </script>
 
@@ -479,8 +488,8 @@ onBeforeUnmount(() => {
   <!-- 移动端 / 窄屏抽屉导航 -->
   <Teleport to="body">
     <transition name="drawer">
-      <div v-if="mobileOpen" class="fixed inset-0 z-[250] lg:hidden">
-        <div class="absolute inset-0 bg-ink/35 backdrop-blur-[2px]" @click="closeMobileMenu"></div>
+      <div v-if="mobileOpen" class="drawer-root fixed inset-0 z-[250] lg:hidden">
+        <div class="drawer-backdrop absolute inset-0 bg-ink/25" @click="closeMobileMenu"></div>
         <aside
           id="mobile-navigation"
           class="drawer-panel absolute inset-y-0 right-0 flex w-[min(88vw,21rem)] flex-col border-l border-white/70"
@@ -594,22 +603,26 @@ onBeforeUnmount(() => {
 }
 
 .drawer-panel {
-  background: rgba(251, 251, 255, 0.96);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
   box-shadow: -18px 0 48px rgba(31, 27, 51, 0.16);
 }
 
 .drawer-enter-active,
 .drawer-leave-active {
+  transition: visibility 0.28s ease;
+}
+.drawer-enter-active .drawer-backdrop,
+.drawer-leave-active .drawer-backdrop {
   transition: opacity 0.24s ease;
 }
 .drawer-enter-active .drawer-panel,
 .drawer-leave-active .drawer-panel {
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.drawer-enter-from,
-.drawer-leave-to {
+.drawer-enter-from .drawer-backdrop,
+.drawer-leave-to .drawer-backdrop {
   opacity: 0;
 }
 .drawer-enter-from .drawer-panel,
@@ -620,6 +633,8 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .drawer-enter-active,
   .drawer-leave-active,
+  .drawer-enter-active .drawer-backdrop,
+  .drawer-leave-active .drawer-backdrop,
   .drawer-enter-active .drawer-panel,
   .drawer-leave-active .drawer-panel {
     transition: none;
