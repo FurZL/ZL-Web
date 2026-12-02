@@ -128,20 +128,11 @@ onMounted(() => {
   void fetchSiteConfig(true)
   void loadMine()
   window.addEventListener('message', onScheduleExtensionMessage)
-  window.addEventListener('focus', refreshCalendarData)
-  document.addEventListener('visibilitychange', refreshCalendarData)
   window.postMessage({ source: 'furzl-schedule-page', type: 'READY' }, window.location.origin)
 })
 onUnmounted(() => {
   window.removeEventListener('message', onScheduleExtensionMessage)
-  window.removeEventListener('focus', refreshCalendarData)
-  document.removeEventListener('visibilitychange', refreshCalendarData)
 })
-
-function refreshCalendarData() {
-  if (document.hidden) return
-  void loadAppointments()
-}
 
 // ---------- 课表内的约定邀请 ----------
 const appointments = ref<AppointmentDetail[]>([])
@@ -212,6 +203,7 @@ watch(
   { immediate: true },
 )
 
+let focusedGroupTimer: ReturnType<typeof setTimeout> | null = null
 watch(
   [focusInvitation, () => step.value],
   async ([invitation]) => {
@@ -222,8 +214,10 @@ watch(
     element.scrollIntoView({ block: 'center', behavior: 'smooth' })
     element.focus({ preventScroll: true })
     focusedGroupId.value = invitation.id
-    window.setTimeout(() => {
+    if (focusedGroupTimer !== null) clearTimeout(focusedGroupTimer)
+    focusedGroupTimer = setTimeout(() => {
       if (focusedGroupId.value === invitation.id) focusedGroupId.value = null
+      focusedGroupTimer = null
     }, 1800)
   },
 )
@@ -249,7 +243,7 @@ async function loadAppointments() {
   }
 }
 
-let poll: ReturnType<typeof setInterval>
+let poll: ReturnType<typeof setInterval> | null = null
 function refreshVisible() {
   if (!document.hidden && !appointmentWorking.value && !appointmentLoading.value) void loadAppointments()
 }
@@ -257,8 +251,20 @@ onMounted(() => {
   void loadAppointments()
   poll = setInterval(refreshVisible, 30000)
   window.addEventListener('focus', refreshVisible)
+  document.addEventListener('visibilitychange', refreshVisible)
 })
-onUnmounted(() => { clearInterval(poll); window.removeEventListener('focus', refreshVisible) })
+onUnmounted(() => {
+  if (poll !== null) {
+    clearInterval(poll)
+    poll = null
+  }
+  if (focusedGroupTimer !== null) {
+    clearTimeout(focusedGroupTimer)
+    focusedGroupTimer = null
+  }
+  window.removeEventListener('focus', refreshVisible)
+  document.removeEventListener('visibilitychange', refreshVisible)
+})
 
 function replaceAppointment(updated: AppointmentDetail) {
   const index = appointments.value.findIndex(item => item.id === updated.id)
@@ -333,7 +339,7 @@ async function createBlank(name: string) {
   if (creating.value) return
   creating.value = true
   try {
-    const record = await createManualSchedule(name)
+    const record = normalizeSchedule(await createManualSchedule(name))
     mySchedules.value.unshift(record)
     activeSchedule.value = record
   } catch (error) {
@@ -640,7 +646,7 @@ async function uploadFile(f: File) {
 // ---------- 分享 / 删除 ----------
 async function toggleShare(s: ScheduleRecord) {
   try {
-    const updated = await setScheduleVisibility(s.id, !s.is_public)
+    const updated = normalizeSchedule(await setScheduleVisibility(s.id, !s.is_public))
     const idx = mySchedules.value.findIndex((x) => x.id === s.id)
     if (idx >= 0) mySchedules.value[idx] = updated
     if (activeSchedule.value?.id === s.id) activeSchedule.value = updated
@@ -655,7 +661,7 @@ async function removeSchedule(s: ScheduleRecord) {
     await deleteSchedule(s.id)
     mySchedules.value = mySchedules.value.filter((x) => x.id !== s.id)
     if (activeSchedule.value?.id === s.id) {
-      activeSchedule.value = mySchedules.value[0] ?? null
+      activeSchedule.value = mySchedules.value.find(item => !item.is_archived) ?? null
     }
   } catch (e) {
     showToast(e instanceof Error ? e.message : '删除失败')
@@ -708,11 +714,12 @@ async function runCompare(week: number | null = null) {
     // 每次重新读取已保存课表，尊重圈友撤销公开及最新日程。
     const [mine, shared] = await Promise.all([getMySchedules(), getSharedSchedule(partner.value.owner!.username)])
     if (sequence !== compareSequence) return
-    const current = mine.items.find(s => s.id === activeSchedule.value?.id)
+    const items = mine.items.map(normalizeSchedule)
+    const current = items.find(s => s.id === activeSchedule.value?.id)
     if (!current) throw new Error('当前课表已删除，请重新选择')
     activeSchedule.value = current
-    mySchedules.value = mine.items
-    partner.value = shared
+    mySchedules.value = items
+    partner.value = normalizeSchedule(shared)
     const compared = await compareSchedules(current.slots, shared.slots, week)
     if (sequence !== compareSequence) return
     result.value = compared

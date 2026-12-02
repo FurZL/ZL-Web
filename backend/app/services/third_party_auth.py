@@ -8,6 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -205,6 +206,7 @@ async def _issue_tokens(db: AsyncSession, user: User) -> dict:
 def _user_payload(user: User) -> dict:
     return {
         "id": str(user.id),
+        "uid": user.uid,
         "username": user.username,
         "display_name": user.display_name,
         "role": user.role,
@@ -346,6 +348,18 @@ async def bind_with_credentials(
 
     user = await auth_service._find_by_account(db, account)
     if user is None or not auth_service.verify_password(password, user.hashed_password):
+        fail_key = f"oauth:bind_fail:{oauth_token}"
+        fails = await redis.incr(fail_key)
+        if fails == 1:
+            await redis.expire(fail_key, OAUTH_PENDING_TTL_SECONDS)
+        if fails >= 5:
+            await take_pending_oauth(oauth_token)
+            await redis.delete(fail_key)
+            raise OAuthError(
+                "OAUTH_PENDING_EXPIRED",
+                "尝试次数过多，授权已失效，请重新发起",
+                400,
+            )
         raise OAuthError("INVALID_CREDENTIALS", "用户名或密码错误", 401)
     if user.status != "active" or not user.is_active:
         if user.status == "pending":
@@ -373,6 +387,7 @@ async def bind_with_credentials(
     consumed = await take_pending_oauth(oauth_token)
     if not consumed:
         raise OAuthError("OAUTH_PENDING_EXPIRED", "授权已过期，请重新发起", 400)
+    await redis.delete(f"oauth:bind_fail:{oauth_token}")
 
     if existing is None:
         db.add(
@@ -388,7 +403,16 @@ async def bind_with_credentials(
     user.last_login_at = _now()
     if client_ip is not None:
         user.last_login_ip = client_ip
-    tokens = await _issue_tokens(db, user)
+    try:
+        tokens = await _issue_tokens(db, user)
+    except IntegrityError as exc:
+        await db.rollback()
+        label = PROVIDER_LABELS.get(consumed["provider"], consumed["provider"])
+        raise OAuthError(
+            "OAUTH_ALREADY_BOUND",
+            f"该 {label} 已绑定其他账号",
+            status_code=409,
+        ) from exc
     return {
         "bound": True,
         "user": _user_payload(user),

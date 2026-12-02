@@ -9,7 +9,7 @@ from __future__ import annotations
 import secrets
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -321,13 +321,9 @@ async def delete_group(db: AsyncSession, user: User, group_id: uuid.UUID) -> Non
     group = await _group(db, group_id)
     if group.owner_id != user.id:
         raise ImageError("GROUP_FORBIDDEN", "只有群主可以解散群组", 403)
-    members = (
-        await db.scalars(
-            select(ScheduleGroupMember).where(ScheduleGroupMember.group_id == group_id)
-        )
-    ).all()
-    for member in members:
-        await db.delete(member)
+    await db.execute(
+        delete(ScheduleGroupMember).where(ScheduleGroupMember.group_id == group_id)
+    )
     await db.delete(group)
     await db.commit()
 

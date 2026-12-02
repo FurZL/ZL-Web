@@ -13,7 +13,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.event import Event, EventRegistration
@@ -239,12 +239,16 @@ async def register(
     if e.registration_ends_at and now > e.registration_ends_at:
         raise EventError("CLOSED", "报名已截止")
 
-    # 幂等：同一幂等键已有记录则直接返回
+    # 幂等：同一幂等键已有记录则直接返回（限定同一活动与同一用户）
     if idempotency_key:
         existing = (
             await db.scalars(
                 select(EventRegistration)
-                .where(EventRegistration.idempotency_key == idempotency_key)
+                .where(
+                    EventRegistration.idempotency_key == idempotency_key,
+                    EventRegistration.event_id == event_id,
+                    EventRegistration.user_id == user.id,
+                )
                 .limit(1)
             )
         ).first()
@@ -415,14 +419,9 @@ async def delete_event(db: AsyncSession, event_id: uuid.UUID) -> None:
     e = await db.get(Event, event_id)
     if e is None:
         raise EventError("NOT_FOUND", "活动不存在", 404)
-    # 删除报名记录
-    regs = (
-        await db.scalars(
-            select(EventRegistration).where(EventRegistration.event_id == event_id)
-        )
-    ).all()
-    for r in regs:
-        await db.delete(r)
+    await db.execute(
+        delete(EventRegistration).where(EventRegistration.event_id == event_id)
+    )
     await db.delete(e)
     await db.commit()
 

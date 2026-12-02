@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -76,9 +78,7 @@ def _create_refresh_token() -> str:
 # ---------- 邮件通知 (fire-and-forget) ----------
 
 def _send_email_notification(to: str, subject: str, template: str, username: str) -> None:
-    import asyncio as _asyncio
-    import logging as _logging
-    _logger = _logging.getLogger(__name__)
+    _logger = logging.getLogger(__name__)
 
     async def _send() -> None:
         try:
@@ -92,7 +92,7 @@ def _send_email_notification(to: str, subject: str, template: str, username: str
             _logger.warning("通知邮件发送失败 to=%s template=%s", to, template, exc_info=True)
 
     try:
-        _asyncio.get_running_loop().create_task(_send())
+        asyncio.get_running_loop().create_task(_send())
     except RuntimeError:
         _logger.debug("当前无运行中的事件循环，跳过异步邮件通知 template=%s", template)
 
@@ -300,7 +300,7 @@ async def refresh_tokens(db: AsyncSession, refresh_token: str) -> dict:
         raise AuthError("REFRESH_EXPIRED", "刷新令牌已过期", 401)
 
     user = await db.get(User, session.user_id)
-    if user is None or user.status != "active":
+    if user is None or user.status != "active" or not user.is_active:
         raise AuthError("ACCOUNT_DISABLED", "账号不可用", 403)
 
     session.revoked_at = datetime.now(timezone.utc)
@@ -340,17 +340,20 @@ async def revoke_session(db: AsyncSession, refresh_token: str) -> None:
         await db.commit()
 
 
-async def revoke_all_sessions(db: AsyncSession, user_id: uuid.UUID) -> None:
-    sessions = await db.scalars(
-        select(UserSession).where(
+async def revoke_all_sessions(
+    db: AsyncSession, user_id: uuid.UUID, *, commit: bool = True
+) -> None:
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        update(UserSession)
+        .where(
             UserSession.user_id == user_id,
             UserSession.revoked_at.is_(None),
         )
+        .values(revoked_at=now)
     )
-    now = datetime.now(timezone.utc)
-    for s in sessions:
-        s.revoked_at = now
-    await db.commit()
+    if commit:
+        await db.commit()
 
 
 async def reset_password(
@@ -365,8 +368,8 @@ async def reset_password(
         raise AuthError("RESET_FAILED", "重置密码失败，请检查账号或验证码", 400)
 
     user.hashed_password = hash_password(new_password)
+    await revoke_all_sessions(db, user.id, commit=False)
     await db.commit()
-    await revoke_all_sessions(db, user.id)
 
 
 # ---------- 审批 ----------

@@ -523,7 +523,7 @@
 | `test_user_uid.py` | 用户自增短编号 `uid` 顺序分配与 `UserOut` / `/auth/me` 序列化测试 |
 | `test_user_ip.py` | 可信代理 IP 提取（`get_client_ip`）、注册 IP 与最后登录 IP/时间记录测试 |
 | `test_captcha.py` | 滑块验证码服务端渲染测试（挑战不泄露 `gap_x`、正确位置通过与重放拦截、错误消费、限流 429） |
-| `test_security_fixes.py` | 安全加固回归测试（反代限流 IP、找回密码人机校验与防枚举、OAuth 原子消费、OTP 行锁、生产密钥守卫、审计 IP） |
+| `test_security_fixes.py` | 安全加固回归测试（反代限流 IP、找回密码人机校验与防枚举、OAuth 原子消费与绑定失败锁定、OTP 行锁、生产密钥守卫、审计 IP、活动幂等键隔离、停用账号刷新拦截） |
 | `test_input_guards.py` | 输入安全校验测试（动态页 URL 协议白名单、上传完成服务端桶与大小校验、头像 URL 协议校验） |
 | `test_bugfixes_batch1.py` | 异常与并发稳定性回归测试（`parse_weeks` 上限、SMTP HTML 转义、`busy_intervals` 越界保护、QQ OAuth 502 包装、OTP 发送失败不误锁冷却） |
 | `test_change_password.py` | 修改密码测试（当前密码校验、强度/一致性检查及仅撤销本人其他会话） |

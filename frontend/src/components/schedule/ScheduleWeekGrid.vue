@@ -146,6 +146,15 @@ function onFreeDragMove(event: PointerEvent) {
   dragEnd.value = { day, lesson: last }
 }
 
+let suppressClickTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleSuppressClickReset() {
+  if (suppressClickTimer !== null) clearTimeout(suppressClickTimer)
+  suppressClickTimer = setTimeout(() => {
+    suppressClick.value = false
+    suppressClickTimer = null
+  }, 0)
+}
+
 function onFreeDragEnd() {
   window.removeEventListener('pointermove', onFreeDragMove)
   window.removeEventListener('pointerup', onFreeDragEnd)
@@ -163,7 +172,7 @@ function onFreeDragEnd() {
   )
   const rect = rectOf(cell)
   if (rect) emit('freePin', { weekday: start.day, lesson_start: lessonStart, lesson_end: lessonEnd, rect })
-  setTimeout(() => { suppressClick.value = false }, 0)
+  scheduleSuppressClickReset()
 }
 
 function onFreeDragCancel() {
@@ -173,10 +182,14 @@ function onFreeDragCancel() {
   dragging.value = false
   dragStart.value = null
   dragEnd.value = null
-  setTimeout(() => { suppressClick.value = false }, 0)
+  scheduleSuppressClickReset()
 }
 
 onBeforeUnmount(() => {
+  if (suppressClickTimer !== null) {
+    clearTimeout(suppressClickTimer)
+    suppressClickTimer = null
+  }
   window.removeEventListener('pointermove', onFreeDragMove)
   window.removeEventListener('pointerup', onFreeDragEnd)
   window.removeEventListener('pointercancel', onFreeDragCancel)

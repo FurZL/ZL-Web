@@ -15,9 +15,11 @@ from app.api.deps import rate_limit
 from app.api.v1.endpoints import auth as auth_endpoints
 from app.core.config import Settings, settings
 from app.core.security import hash_code, hash_token, verify_password
+from app.models.event import Event
 from app.models.user import User, UserSession, VerificationChallenge
 from app.services import audit as audit_service
 from app.services import auth as auth_service
+from app.services import event as event_service
 from app.services import otp as otp_service
 from app.services import third_party_auth
 
@@ -154,7 +156,7 @@ def test_reset_password_uses_find_by_account_and_revokes_sessions(monkeypatch):
         found_accounts.append(account)
         return user
 
-    async def _fake_revoke(_db, user_id: uuid.UUID):
+    async def _fake_revoke(_db, user_id: uuid.UUID, **_kwargs):
         revoked_users.append(user_id)
 
     class _FakeDb:
@@ -295,5 +297,180 @@ def test_audit_admin_mutation_uses_get_client_ip():
         finally:
             audit_service.event.listen = orig_listen
             audit_service.event.remove = orig_remove
+
+    asyncio.run(exercise())
+
+
+def test_event_register_idempotency_key_scoped_to_event_and_user():
+    event_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    fake_event = Event(
+        id=event_id,
+        title="Test Event",
+        starts_at=datetime.now(timezone.utc) + timedelta(days=1),
+        ends_at=datetime.now(timezone.utc) + timedelta(days=1, hours=2),
+        capacity=10,
+        status="published",
+    )
+    fake_user = SimpleNamespace(id=user_id)
+    captured_scalars_sql: list[str] = []
+    scalar_calls = 0
+
+    class _EmptyScalarsResult:
+        def first(self):
+            return None
+
+    class _FakeDb:
+        async def scalar(self, _stmt):
+            nonlocal scalar_calls
+            scalar_calls += 1
+            if scalar_calls == 1:
+                return fake_event
+            return 0
+
+        async def scalars(self, stmt):
+            captured_scalars_sql.append(str(stmt.compile(dialect=postgresql.dialect())))
+            return _EmptyScalarsResult()
+
+        def add(self, obj):
+            if getattr(obj, "id", None) is None:
+                obj.id = uuid.uuid4()
+
+        async def commit(self):
+            pass
+
+        async def refresh(self, _obj):
+            pass
+
+    async def exercise():
+        await event_service.register(
+            _FakeDb(),  # type: ignore[arg-type]
+            event_id,
+            fake_user,  # type: ignore[arg-type]
+            idempotency_key="shared-client-key",
+        )
+
+    asyncio.run(exercise())
+    assert len(captured_scalars_sql) >= 1
+    idempotency_sql = captured_scalars_sql[0]
+    assert "event_registrations.idempotency_key" in idempotency_sql
+    assert "event_registrations.event_id" in idempotency_sql
+    assert "event_registrations.user_id" in idempotency_sql
+
+
+def test_refresh_tokens_rejects_inactive_user():
+    user_id = uuid.uuid4()
+    session_row = UserSession(
+        user_id=user_id,
+        family_id=uuid.uuid4(),
+        refresh_token_hash=hash_token("raw-refresh-token"),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+        revoked_at=None,
+    )
+    inactive_user = User(
+        id=user_id,
+        username="disabled_user",
+        display_name="Disabled",
+        hashed_password="x",
+        status="active",
+        is_active=False,
+        role="member",
+    )
+
+    class _FakeDb:
+        async def scalar(self, _stmt):
+            return session_row
+
+        async def execute(self, _stmt):
+            return None
+
+        async def get(self, model, _pk):
+            if model is User:
+                return inactive_user
+            return None
+
+    async def exercise():
+        with pytest.raises(auth_service.AuthError) as exc_info:
+            await auth_service.refresh_tokens(_FakeDb(), "raw-refresh-token")  # type: ignore[arg-type]
+        assert exc_info.value.code == "ACCOUNT_DISABLED"
+        assert exc_info.value.status_code == 403
+
+    asyncio.run(exercise())
+
+
+def test_oauth_bind_with_credentials_locks_after_five_failures(monkeypatch):
+    store: dict[str, str] = {}
+    oauth_token = "tok_test_123"
+    pending_key = f"oauth:pending:{oauth_token}"
+    fail_key = f"oauth:bind_fail:{oauth_token}"
+    store[pending_key] = json.dumps(
+        {
+            "provider": "qq",
+            "provider_user_id": "qq-12345",
+            "unionid": None,
+            "nickname": "Tester",
+            "avatar_url": None,
+            "return_to": None,
+        }
+    )
+
+    class _FakeRedis:
+        async def get(self, key: str):
+            return store.get(key)
+
+        async def getdel(self, key: str):
+            return store.pop(key, None)
+
+        async def incr(self, key: str):
+            val = int(store.get(key, "0")) + 1
+            store[key] = str(val)
+            return val
+
+        async def expire(self, _key: str, _ttl: int):
+            return True
+
+        async def delete(self, *keys: str):
+            for key in keys:
+                store.pop(key, None)
+
+    active_user = User(
+        id=uuid.uuid4(),
+        username="alice",
+        display_name="Alice",
+        hashed_password="hashed",
+        status="active",
+        is_active=True,
+        role="member",
+    )
+
+    async def _fake_find(_db, _account: str):
+        return active_user
+
+    monkeypatch.setattr(third_party_auth, "redis", _FakeRedis())
+    monkeypatch.setattr(auth_service, "_find_by_account", _fake_find)
+    monkeypatch.setattr(auth_service, "verify_password", lambda _p, _h: False)
+
+    async def exercise():
+        for _ in range(4):
+            with pytest.raises(third_party_auth.OAuthError) as exc_info:
+                await third_party_auth.bind_with_credentials(
+                    SimpleNamespace(),  # type: ignore[arg-type]
+                    oauth_token=oauth_token,
+                    account="alice",
+                    password="wrong",
+                )
+            assert exc_info.value.code == "INVALID_CREDENTIALS"
+            assert pending_key in store
+
+        with pytest.raises(third_party_auth.OAuthError) as exc_info:
+            await third_party_auth.bind_with_credentials(
+                SimpleNamespace(),  # type: ignore[arg-type]
+                oauth_token=oauth_token,
+                account="alice",
+                password="wrong",
+            )
+        assert exc_info.value.code == "OAUTH_PENDING_EXPIRED"
+        assert pending_key not in store
+        assert fail_key not in store
 
     asyncio.run(exercise())

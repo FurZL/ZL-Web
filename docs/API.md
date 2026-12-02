@@ -150,14 +150,14 @@ QQ（`QQ_APP_ID` / `QQ_APP_KEY`）与 VDS 账户（`VDS_APP_ID` / `VDS_APP_SECRE
 | GET | `/auth/oauth/providers` | 无 | 返回可用的第三方登录方式（`qq`、`vds`）及 `frontend_base_url` |
 | POST | `/auth/oauth/{provider}/start` | 无 + 人机验证 | 发起第三方登录，返回 `{authorize_url}`；`provider` 支持 `qq`、`vds` |
 | POST | `/auth/oauth/{provider}/bind-start` | Bearer + 人机验证 | 已登录用户发起账号绑定，返回 `{authorize_url}` |
-| GET | `/auth/oauth/{provider}/callback` | 无 | 第三方回调：消费 `state`，换取用户身份。登录模式下已绑定返回 `{bound:true,user,access_token}` 并写入 Refresh Cookie；已登录绑定模式下返回 `{bound:true,provider,user,return_to}`；未绑定时返回 `{bound:false,oauth_token,provider,nickname,return_to}` |
-| POST | `/auth/oauth/{provider}/bind` | 人机验证 | 未绑定第三方账号用本站账号密码完成绑定并登录；请求 `{oauth_token,account,password,verification_token}` |
+| GET | `/auth/oauth/{provider}/callback` | 无 | 第三方回调：消费 `state`，换取用户身份。登录模式下已绑定返回 `{bound:true,user,access_token}` 并写入 Refresh Cookie；已登录绑定模式下返回 `{bound:true,provider,user,return_to}`；未绑定时返回 `{bound:false,oauth_token,provider,nickname,return_to}`（其中 `user` 与 `/auth/login` 同构，包含 `uid`） |
+| POST | `/auth/oauth/{provider}/bind` | 人机验证 | 未绑定第三方账号用本站账号密码完成绑定并登录；请求 `{oauth_token,account,password,verification_token}`，同一 `oauth_token` 连续输错密码 5 次后临时凭证失效 |
 
 `start` / `bind-start` 请求体为 `{verification_token, return_to?}`。`return_to` 只允许站内绝对路径（必须以 `/` 开头且不能是 `//`），否则返回 400 `INVALID_RETURN_TO`。回调参数为 `code` 与 `state`。
 
 OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不包含该令牌。
 
-常见错误：`CAPTCHA_REQUIRED`（未完成拼图验证）、`OAUTH_DISABLED`（后台关闭该方式）、`OAUTH_QQ_UNAVAILABLE` / `OAUTH_VDS_UNAVAILABLE`（对应环境变量未配置）、`VDS_TOKEN_FAILED` / `VDS_USERINFO_FAILED`、`OAUTH_STATE_INVALID`（state 过期/已消费）、`OAUTH_ALREADY_BOUND`（该第三方账号已绑定其他账号）、`OAUTH_PENDING_EXPIRED`（未绑定临时凭证过期）、`PENDING_APPROVAL` / `ACCOUNT_DISABLED`。
+常见错误：`CAPTCHA_REQUIRED`（未完成拼图验证）、`OAUTH_DISABLED`（后台关闭该方式）、`OAUTH_QQ_UNAVAILABLE` / `OAUTH_VDS_UNAVAILABLE`（对应环境变量未配置）、`VDS_TOKEN_FAILED` / `VDS_USERINFO_FAILED`、`OAUTH_STATE_INVALID`（state 过期/已消费）、`OAUTH_ALREADY_BOUND`（该第三方账号已绑定其他账号）、`OAUTH_PENDING_EXPIRED`（未绑定临时凭证过期或输错次数过多失效）、`PENDING_APPROVAL` / `ACCOUNT_DISABLED`。
 
 ---
 
@@ -921,7 +921,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `admin_list_events(db) -> dict` | 管理端活动列表（批量统计，无 N+1） |
 | `_batch_counts(db, event_ids) -> dict` | 批量查询活动报名/候补统计（1 次 GROUP BY 查询） |
 | `get_event(db, event_id, user) -> dict` | 活动详情 |
-| `register(db, event_id, user, idempotency_key) -> dict` | 报名（容量检查、满员候补、幂等键） |
+| `register(db, event_id, user, idempotency_key) -> dict` | 报名（容量检查、满员候补、按活动与用户隔离的幂等键） |
 | `cancel_registration(db, event_id, user) -> dict` | 取消报名（自动递补候补） |
 | `checkin(db, event_id, user) -> dict` | 签到（仅正式报名者，不可重复） |
 | `create_event(db, ...) -> dict` | 创建活动 |

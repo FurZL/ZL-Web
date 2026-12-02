@@ -377,7 +377,7 @@ async def occupancy(db, meal, members):
     ids = [p.user_id for p in members]
     await lock_owners(db, ids)
     calendars = []
-    for p in members:
+    for p in sorted(members, key=lambda m: str(m.schedule_id or "")):
         schedule = await owned(db, p.schedule_id, p.user_id, lock=True)
         slots = (schedule.parsed_json or {}).get("slots", [])
         if (meal.preferences or {}).get("mode") == "group_fixed":
@@ -488,7 +488,7 @@ async def respond(db, appointment_id, user, body):
     viewer.notice = None
     for p in members:
         if p != viewer:
-                p.notice = "对方已接受，请选择时间" if body.accepted else ("群组约定有成员婉拒，邀请已结束" if (meal.preferences or {}).get("mode") == "group_fixed" else "对方婉拒了这次邀请")
+            p.notice = "对方已接受，请选择时间" if body.accepted else ("群组约定有成员婉拒，邀请已结束" if (meal.preferences or {}).get("mode") == "group_fixed" else "对方婉拒了这次邀请")
     viewer.responded_at = now()
     await db.commit()
     return await detail(db, meal, members, viewer)
