@@ -163,6 +163,11 @@ async function submit() {
 <template>
   <div class="max-w-lg mx-auto px-4 py-12">
     <div class="glass-card p-8">
+      <div class="mb-3 flex items-center justify-start">
+        <RouterLink to="/login" class="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline">
+          ← 已有账号？返回登录
+        </RouterLink>
+      </div>
       <div class="text-center">
         <h1 class="text-2xl font-bold text-ink">加入我们</h1>
         <p class="mt-1 text-sm text-sub">注册并通过管理员审批后即可登录</p>
