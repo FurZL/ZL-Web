@@ -120,7 +120,7 @@ def rate_limit(scope: str, limit: int, window_seconds: int):
     """基于 Redis 固定窗口的轻量应用层限流（作为 WAF/网关之外的第二道闸）。"""
 
     async def _dep(request: Request):
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = get_client_ip(request) or "unknown"
         bucket = int(time.time() // window_seconds)
         key = f"ratelimit:{scope}:{client_ip}:{bucket}"
         try:

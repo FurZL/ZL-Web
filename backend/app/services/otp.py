@@ -137,7 +137,7 @@ async def verify_otp(
     target = _normalize_target(target)
     now = datetime.now(timezone.utc)
 
-    # 取最新的 pending 挑战
+    # 取最新的 pending 挑战并加行锁，防并发重放
     challenge = (
         await db.scalars(
             select(VerificationChallenge)
@@ -147,6 +147,8 @@ async def verify_otp(
                 VerificationChallenge.status == "pending",
             )
             .order_by(VerificationChallenge.created_at.desc())
+            .limit(1)
+            .with_for_update()
         )
     ).first()
 

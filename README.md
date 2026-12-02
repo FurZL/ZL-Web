@@ -451,6 +451,7 @@ Edge / Chrome 可加载仓库中的 `browser-extension/` 扩展。用户在学�
 - **新增：账号自增短 ID（`uid`）与管理端分页搜索**：`User` 模型新增按创建时间递增的唯一短编号 `uid`（迁移 `a8c4e2f19b03`，从 `1` 开始）；`AdminUsers.vue` 按 `uid` 倒序分页（默认每页 8 条，支持 `5/8/10/15/20` 切换），支持 `#数字` 精确查短 ID 及用户名/邮箱/手机号模糊搜索，并新增「详情」弹窗。
 - **新增：用户注册 IP 与最后登录 IP/时间记录**：`deps.py` 新增 `get_client_ip`（仅本机反代时信任 `X-Real-IP` / `X-Forwarded-For`），`User` 模型新增 `register_ip` / `last_login_ip`（迁移 `b9d5f3a21c04`），密码登录与 QQ/VDS 登录同步更新 `last_login_at` 与 `last_login_ip`；管理后台用户详情弹窗展示手机号、邮箱、注册/登录 IP 与时间及第三方绑定信息。
 - **优化：关于页随机成员、页脚 SPA 跳转与注册验证码反馈**：`GET /profile/members` 排除 `uid=1` 初始管理员并随机抽取最多 5 位活跃成员，`About.vue` 随屏幕宽度自适应减少展示数量；`AppFooter.vue` 站内链接改用 `<RouterLink>` 消除整页刷新导致的顶栏登录态闪烁；`Register.vue` 发送验证码按钮新增请求等待转圈态；`LegalPage.vue` 同步更新《用户协议》与《隐私政策》（`2026-12-02`）。
+- **安全加固：全面修复 8 项审计漏洞**：`captcha.py` + `SliderCaptcha.vue` 改为服务端 Pillow 渲染拼图且不再返回 `gap_x` 并加限流；`deps.py` 限流与 `audit.py` 审计日志改用 `get_client_ip()` 修复反代共用限流桶；`/password/forgot` 增加人机验证且 `/password/reset` 消除账号枚举；`third_party_auth.py` OAuth 状态改用 `redis.getdel` 原子消费；`otp.py` 校验加上 `with_for_update()` 行锁；`config.py` 禁止生产环境使用默认 `secret_key` 或 `otp_dev_mode=True`；`page.py` + `DynamicPage.vue`、`image.py`、`profile.py` 补充 URL 协议白名单与上传服务端校验（新增 `test_captcha.py`、`test_security_fixes.py`、`test_input_guards.py`，全量 `pytest` 172 passed）。
 
 ## 分层约定
 

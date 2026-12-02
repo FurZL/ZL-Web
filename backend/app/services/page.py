@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,47 @@ class PageError(Exception):
         self.message = message
         self.status_code = status_code
         super().__init__(message)
+
+
+_URL_FIELDS = {"url", "href", "src", "image"}
+
+
+def is_safe_url(value: str) -> bool:
+    """校验 URL 仅允许 http、https 或站内相对路径 /（拒绝 javascript:、data:、// 等）。"""
+    if not isinstance(value, str):
+        return False
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+        return False
+    s = value.strip()
+    if not s:
+        return True
+    parsed = urlsplit(s)
+    scheme = parsed.scheme.lower()
+    if scheme in ("http", "https"):
+        return bool(parsed.netloc)
+    if scheme == "" and parsed.netloc == "":
+        return s.startswith("/") and not s.startswith("//") and not s.startswith("/\\")
+    return False
+
+
+def validate_schema_urls(schema_json: dict) -> None:
+    """递归校验 schema_json 中的 URL 字段，不合法时抛出 PageError。"""
+
+    def _walk(node: object, path: str) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k in _URL_FIELDS and isinstance(v, str):
+                    if not is_safe_url(v):
+                        raise PageError("INVALID_URL", f"不允许的 URL（{path}.{k}）")
+                elif isinstance(v, (dict, list)):
+                    _walk(v, f"{path}.{k}")
+        elif isinstance(node, list):
+            for idx, item in enumerate(node):
+                if isinstance(item, (dict, list)):
+                    _walk(item, f"{path}[{idx}]")
+
+    if isinstance(schema_json, dict):
+        _walk(schema_json, "schema_json")
 
 
 def _page_to_dict(p: DynamicPage) -> dict:
@@ -139,6 +181,8 @@ async def create_page(
     if existing:
         raise PageError("SLUG_EXISTS", "该 slug 已被使用")
 
+    validate_schema_urls(schema_json)
+
     p = DynamicPage(
         slug=slug,
         title=title,
@@ -176,6 +220,7 @@ async def update_page(
             setattr(p, k, v)
 
     if new_schema is not None:
+        validate_schema_urls(new_schema)
         p.schema_json = new_schema
         await _save_snapshot(
             db, page_id, new_schema, user.id if user else None,
@@ -191,6 +236,7 @@ async def publish_page(db: AsyncSession, page_id: uuid.UUID, user: User | None =
     p = await db.get(DynamicPage, page_id)
     if p is None:
         raise PageError("NOT_FOUND", "页面不存在", 404)
+    validate_schema_urls(p.schema_json)
     p.status = "published"
     p.published_at = datetime.now(timezone.utc)
     await _save_snapshot(db, page_id, p.schema_json, user.id if user else None, "发布页面")
@@ -252,6 +298,7 @@ async def rollback_page(
     if v is None or v.page_id != page_id:
         raise PageError("NOT_FOUND", "版本不存在", 404)
 
+    validate_schema_urls(v.schema_snapshot)
     p.schema_json = v.schema_snapshot
     await _save_snapshot(
         db, page_id, v.schema_snapshot, user.id if user else None,

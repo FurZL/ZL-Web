@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -162,6 +162,15 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @model_validator(mode="after")
+    def _validate_production_secrets(self) -> "Settings":
+        if self.is_production:
+            if self.secret_key == "replace-me" or not self.secret_key.strip():
+                raise ValueError("SECRET_KEY must be changed from default in production")
+            if self.otp_dev_mode:
+                raise ValueError("OTP_DEV_MODE must be False in production")
+        return self
 
 
 @lru_cache

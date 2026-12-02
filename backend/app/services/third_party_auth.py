@@ -59,10 +59,9 @@ async def _save_oauth_state(state: str, payload: dict) -> None:
 
 
 async def take_oauth_state(state: str) -> dict | None:
-    raw = await redis.get(_state_key(state))
+    raw = await redis.getdel(_state_key(state))
     if not raw:
         return None
-    await redis.delete(_state_key(state))
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
@@ -97,10 +96,9 @@ async def save_pending_oauth(
 
 
 async def take_pending_oauth(token: str) -> dict | None:
-    raw = await redis.get(_pending_key(token))
+    raw = await redis.getdel(_pending_key(token))
     if not raw:
         return None
-    await redis.delete(_pending_key(token))
     try:
         return json.loads(raw)
     except json.JSONDecodeError:

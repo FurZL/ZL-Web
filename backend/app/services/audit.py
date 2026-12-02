@@ -7,7 +7,7 @@ from fastapi import Depends, Request
 from sqlalchemy import event, inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_client_ip, get_current_user
 from app.core.database import get_db
 from app.models.audit import AuditLog
 from app.models.content import Announcement, DynamicPage
@@ -100,11 +100,12 @@ async def audit_admin_mutation(
         yield
         return
     session = db.sync_session
+    client_ip = get_client_ip(request)
     session.info["admin_audit"] = {
         "actor_id": user.id,
         "operation": request.scope["endpoint"].__name__,
         "request_id": str(getattr(request.state, "request_id", ""))[:64] or None,
-        "ip_masked": mask_ip(request.client.host) if request.client else None,
+        "ip_masked": mask_ip(client_ip) if client_ip else None,
     }
     event.listen(session, "before_flush", _collect)
     event.listen(session, "after_flush_postexec", _write)

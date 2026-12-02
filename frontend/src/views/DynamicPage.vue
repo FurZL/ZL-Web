@@ -73,6 +73,26 @@ function str(props: Record<string, unknown>, key: string, fallback = ''): string
   return typeof v === 'string' ? v : fallback
 }
 
+function safeUrl(props: Record<string, unknown>, key: string, fallback = ''): string {
+  const raw = props[key]
+  if (typeof raw !== 'string') return fallback
+  if (/[\x00-\x1f\x7f]/.test(raw)) return fallback
+  const s = raw.trim()
+  if (!s) return fallback
+  if (s.startsWith('/')) {
+    return !s.startsWith('//') && !s.startsWith('/\\') ? s : fallback
+  }
+  try {
+    const parsed = new URL(s)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return s
+    }
+  } catch {
+    return fallback
+  }
+  return fallback
+}
+
 function countdownTarget(props: Record<string, unknown>): Date | null {
   const t = props.target
   if (typeof t === 'string') {
@@ -145,8 +165,8 @@ function countdownText(target: Date): string {
               {{ str(block.props, 'subtitle') }}
             </p>
             <img
-              v-if="str(block.props, 'image')"
-              :src="str(block.props, 'image')"
+              v-if="safeUrl(block.props, 'image')"
+              :src="safeUrl(block.props, 'image')"
               :alt="str(block.props, 'title', '')"
               class="mt-8 mx-auto max-h-64 rounded-xl object-cover"
             />
@@ -164,8 +184,8 @@ function countdownText(target: Date): string {
         <section v-else-if="block.type === 'image'" class="mb-6">
           <div class="glass-card p-3">
             <img
-              v-if="str(block.props, 'src')"
-              :src="str(block.props, 'src')"
+              v-if="safeUrl(block.props, 'src')"
+              :src="safeUrl(block.props, 'src')"
               :alt="str(block.props, 'alt', '')"
               class="w-full rounded-xl object-cover"
             />
@@ -194,7 +214,7 @@ function countdownText(target: Date): string {
         <!-- 按钮 -->
         <section v-else-if="block.type === 'button'" class="text-center mb-6">
           <a
-            :href="str(block.props, 'url', '#')"
+            :href="safeUrl(block.props, 'url', '#')"
             class="btn-primary inline-flex items-center gap-2 !px-8 !py-3 text-base"
           >
             {{ str(block.props, 'label', '点击') }}

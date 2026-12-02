@@ -133,15 +133,20 @@ async def complete_upload(
         raise ImageError("INVALID_KEY", "无效的对象 Key")
 
     storage = get_storage_provider()
-    head = await storage.head_object(bucket or storage.bucket, object_key)
+    head = await storage.head_object(storage.bucket, object_key)
     if not head.exists:
         raise ImageError("OBJECT_NOT_FOUND", "对象不存在，请重新上传")
+    if head.size_bytes is None or head.size_bytes <= 0 or head.size_bytes > settings.upload_max_bytes:
+        raise ImageError(
+            "FILE_TOO_LARGE",
+            f"文件大小超限（最大 {settings.upload_max_bytes // 1024 // 1024}MB）",
+        )
 
     # 创建 StoredObject
     visibility = "public" if purpose == "gallery" else "private"
     stored = StoredObject(
         provider=settings.storage_provider,
-        bucket=bucket or storage.bucket,
+        bucket=storage.bucket,
         object_key=object_key,
         visibility=visibility,
         mime_type=None,  # 后续由处理任务补充精确 MIME/尺寸

@@ -249,14 +249,22 @@ async def logout_all(
     return ok({"message": "已退出所有设备"})
 
 
+class _PasswordForgotBody(PasswordForgotRequest):
+    verification_token: str | None = None
+
+
 @router.post("/password/forgot")
 async def forgot_password(
-    body: PasswordForgotRequest,
+    body: _PasswordForgotBody,
     db: AsyncSession = Depends(get_db),
     _: None = Depends(rate_limit("otp", 10, 60)),
 ):
+    if not await check_verification_token(body.verification_token or ""):
+        raise HTTPException(status_code=400, detail={"code": "CAPTCHA_REQUIRED", "message": "请先完成人机验证"})
     try:
         result = await send_otp(db, target=body.target, purpose="reset")
+    except OtpError as exc:
+        raise error_to_http(exc)
     except Exception:
         raise HTTPException(status_code=500, detail={"code": "SEND_FAILED", "message": "验证码发送失败"})
     return ok(result)
@@ -300,32 +308,17 @@ async def reset_password(
     db: AsyncSession = Depends(get_db),
     _: None = Depends(rate_limit("reset", 10, 60)),
 ):
-    try:
-        await verify_otp(db, target=body.target, purpose="reset", code=body.code)
-    except OtpError as exc:
-        raise error_to_http(exc)
-
-
     if body.new_password != body.new_password_confirm:
         raise HTTPException(
             status_code=422,
             detail={"code": "PASSWORD_MISMATCH", "message": "两次输入的密码不一致"},
         )
-    # 找到目标用户并更新密码
 
-    account = body.target.strip()
-    query = select(User).where(
-        (User.username == account) | (User.email == account) | (User.phone_e164 == account)
-    )
-    user = (await db.scalars(query.limit(1))).first()
-    if user is None:
-        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "用户不存在"})
-
-    user.hashed_password = hash_password(body.new_password)
-    await db.commit()
-
-    # 撤销全部会话（强制所有设备重新登录）
-    await auth_service.revoke_all_sessions(db, user.id)
+    try:
+        await verify_otp(db, target=body.target, purpose="reset", code=body.code)
+        await auth_service.reset_password(db, target=body.target, new_password=body.new_password)
+    except (OtpError, AuthError) as exc:
+        raise error_to_http(exc)
 
     return ok({"message": "密码已重置，请使用新密码登录"})
 

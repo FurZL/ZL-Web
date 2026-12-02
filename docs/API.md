@@ -104,7 +104,7 @@
 | POST | `/auth/refresh` | Refresh Cookie | 轮换 Refresh Token 并检测会话族重放；Cookie 缺失时可传 body.refresh_token，响应不包含 Refresh Token |
 | POST | `/auth/logout` | Refresh Cookie | 登出（撤销当前 Refresh Token Cookie） |
 | POST | `/auth/logout-all` | Bearer | 登出所有设备（撤销全部会话并清除 Refresh Cookie） |
-| POST | `/auth/password/forgot` | 无 | 找回密码（发送验证码） |
+| POST | `/auth/password/forgot` | 无 | 找回密码（需人机验证 `verification_token`，发送验证码） |
 | POST | `/auth/password/reset` | 无 | 重置密码（验证码 + 新密码；真实更新密码 + 撤销全部会话） |
 | POST | `/auth/password/change` | Bearer | 使用当前密码修改密码，并撤销全部刷新会话、清除当前 Refresh Cookie |
 | GET | `/auth/me` | Bearer | 获取当前用户信息（含 uid/bio/avatar_url） |
@@ -134,8 +134,8 @@
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/captcha/challenge` | 无 | 获取滑块验证挑战，返回 `{token, gap_x, gap_y, expires_in}`（120s 有效），坐标存 Redis |
-| POST | `/captcha/verify` | 无 | 校验滑块位置 `{token, x}`，±6px 容差，通过返回 `{verification_token}`（300s 有效，一次性消耗） |
+| GET | `/captcha/challenge` | 无 | 获取服务端渲染的滑块验证挑战，返回 `{token, bg_image, piece_image, y, width, height, piece_size, expires_in}`（120s 有效，含 30/60s 限流），`gap_x` 仅存 Redis 不下发 |
+| POST | `/captcha/verify` | 无 | 校验滑块位置 `{token, x}`（30/60s 限流），±6px 容差，通过返回 `{verification_token}`（300s 有效，一次性消耗） |
 
 `LoginRequest`、`OtpRequest` 均新增可选字段 `verification_token`；登录和获取验证码都须先通过人机验证，否则返回 400 `CAPTCHA_REQUIRED`。
 

@@ -348,6 +348,22 @@ async def revoke_all_sessions(db: AsyncSession, user_id: uuid.UUID) -> None:
     await db.commit()
 
 
+async def reset_password(
+    db: AsyncSession,
+    *,
+    target: str,
+    new_password: str,
+) -> None:
+    """按账号查找用户并重置密码，不暴露账号是否存在。"""
+    user = await _find_by_account(db, target)
+    if user is None:
+        raise AuthError("RESET_FAILED", "重置密码失败，请检查账号或验证码", 400)
+
+    user.hashed_password = hash_password(new_password)
+    await db.commit()
+    await revoke_all_sessions(db, user.id)
+
+
 # ---------- 审批 ----------
 
 async def approve_user(db: AsyncSession, user_id: uuid.UUID) -> User:

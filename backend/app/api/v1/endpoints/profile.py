@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ValidationError
@@ -89,6 +90,21 @@ async def delete_my_third_party_binding(
     return ok({"message": "已解绑"})
 
 
+def _is_valid_avatar_url(value: str) -> bool:
+    """校验头像地址：仅允许 https://、http://、站内相对路径 / 或 public/avatars/ 前缀。"""
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+        return False
+    if value.startswith("public/avatars/"):
+        return ".." not in value.split("/")
+    if value.startswith("/"):
+        return not value.startswith("//") and not value.startswith("/\\")
+    lowered = value.lower()
+    if lowered.startswith(("https://", "http://")):
+        parsed = urlsplit(value)
+        return parsed.scheme.lower() in ("http", "https") and bool(parsed.netloc)
+    return False
+
+
 class ProfileUpdateRequest(BaseModel):
     display_name: str | None = None
     bio: str | None = None
@@ -112,7 +128,16 @@ async def update_me(
     if body.bio is not None:
         user.bio = body.bio[:500] or None
     if body.avatar_url is not None:
-        user.avatar_url = body.avatar_url[:500] or None
+        avatar = body.avatar_url.strip()
+        if not avatar:
+            user.avatar_url = None
+        else:
+            if len(avatar) > 500 or not _is_valid_avatar_url(avatar):
+                raise HTTPException(
+                    status_code=400,
+                    detail={"code": "INVALID_AVATAR_URL", "message": "头像地址格式无效"},
+                )
+            user.avatar_url = avatar
 
     await db.commit()
     await db.refresh(user)

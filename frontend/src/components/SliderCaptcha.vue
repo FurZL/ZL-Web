@@ -11,19 +11,21 @@ const errMsg = ref("")
 const trackEl = ref<HTMLElement | null>(null)
 
 const token = ref("")
-const gapX = ref(0)
-const gapY = ref(0)
+const bgImage = ref("")
+const pieceImage = ref("")
+const posY = ref(0)
+const imgW = ref(320)
+const imgH = ref(180)
+const pieceSize = ref(42)
 const pos = ref(0)
 const max = ref(0)
 const dragging = ref(false)
 const pointId = ref(-1)
 const startX = ref(0)
 const startPos = ref(0)
-const imgSrc = ref("")
 
-const W = 320; const H = 180; const PW = 42
-const viewportWidth = ref(typeof window === "undefined" ? W : window.innerWidth)
-const imageWidth = computed(() => Math.min(W, Math.max(240, viewportWidth.value - 88)))
+const viewportWidth = ref(typeof window === "undefined" ? 320 : window.innerWidth)
+const imageWidth = computed(() => Math.min(imgW.value, Math.max(240, viewportWidth.value - 88)))
 
 function syncViewportWidth() {
   viewportWidth.value = window.innerWidth
@@ -35,35 +37,36 @@ function close() {
   emit("close")
 }
 
-const BGS = [
-  "https://bing.com/th?id=OHR.SanMiguelAllende_ZH-CN1840507091_640x360.jpg",
-  "https://cn.bing.com/th?id=OHR.AmazonianEcuador_ZH-CN9873999948_640x360.jpg",
-  "https://bing.com/th?id=OHR.DalyanTombs_ZH-CN1519154607_640x360.jpg",
-  "https://bing.com/th?id=OHR.TheGreatHeat2024_ZH-CN6033129823_640x360.jpg",
-  "https://bing.com/th?id=OHR.HauntedEdinburgh_ZH-CN1461834159_640x360.jpg",
-  "https://bing.com/th?id=OHR.BabySloth_ZH-CN8329403615_640x360.jpg",
-  "https://bing.com/th?id=OHR.SantaPark_ZH-CN7444715899_640x360.jpg",
-  "https://bing.com/th?id=OHR.MassapequaOwl_ZH-CN8747028921_640x360.jpg",
-  "https://bing.com/th?id=OHR.SardiniaFlavia_ZH-CN6784449568_640x360.jpg",
-  "https://bing.com/th?id=OHR.Antilles_ZH-CN8267285876_640x360.jpg",
-]
+interface ChallengeResponse {
+  token: string
+  bg_image: string
+  piece_image: string
+  y: number
+  width: number
+  height: number
+  piece_size: number
+}
 
 async function loadChallenge() {
   phase.value = "loading"
   errMsg.value = ""
   pos.value = 0
-  gapX.value = 0
-  gapY.value = 0
-  imgSrc.value = BGS[Math.floor(Math.random() * BGS.length)]
+  bgImage.value = ""
+  pieceImage.value = ""
+  posY.value = 0
   // 主动收起软键盘，避免 iOS 弹窗出现后仍保留输入控件焦点。
   if (document.activeElement instanceof HTMLElement) {
     document.activeElement.blur()
   }
   try {
-    const data = await request<{ token: string; gap_x: number; gap_y: number }>({ method: "GET", url: "/captcha/challenge" })
+    const data = await request<ChallengeResponse>({ method: "GET", url: "/captcha/challenge" })
     token.value = data.token
-    gapX.value = data.gap_x
-    gapY.value = data.gap_y || Math.round((H - PW) / 2)
+    bgImage.value = data.bg_image
+    pieceImage.value = data.piece_image
+    posY.value = data.y
+    imgW.value = data.width || 320
+    imgH.value = data.height || 180
+    pieceSize.value = data.piece_size || 42
     phase.value = "ready"
     await nextTick()
     syncViewportWidth()
@@ -78,15 +81,13 @@ async function loadChallenge() {
   }
 }
 
-const pieceStyle = () => ({
-  width: PW + "px",
-  height: PW + "px",
-  backgroundImage: imgSrc.value ? "url(" + imgSrc.value + ")" : "none",
-  backgroundPosition: "-" + gapX.value + "px -" + gapY.value + "px",
-  backgroundSize: W + "px " + H + "px",
-  transform: "translateX(" + pos.value + "px)",
+const pieceStyle = computed(() => ({
+  top: `${posY.value}px`,
+  width: `${pieceSize.value}px`,
+  height: `${pieceSize.value}px`,
+  transform: `translateX(${pos.value}px)`,
   transition: dragging.value ? "none" : "transform 0.15s ease",
-})
+}))
 
 function onPointerDown(e: PointerEvent) {
   if (phase.value !== "ready" && phase.value !== "sliding") return
@@ -120,8 +121,8 @@ async function onPointerUp(e: PointerEvent) {
     })
     phase.value = "success"
     setTimeout(() => emit("verified", r.verification_token), 400)
-  } catch {
-    errMsg.value = "验证失败，请重试"
+  } catch (e) {
+    errMsg.value = e instanceof Error ? e.message : "验证失败，请重试"
     phase.value = "error"
   }
 }
@@ -148,11 +149,11 @@ onBeforeUnmount(() => window.removeEventListener("resize", syncViewportWidth))
           <button class="min-h-10 min-w-10 text-xl leading-none text-faint hover:text-ink" aria-label="关闭验证" @click="close">&times;</button>
         </div>
 
-        <div v-if="phase === 'loading'" class="flex items-center justify-center" :style="{ height: H + 'px' }">
+        <div v-if="phase === 'loading'" class="flex items-center justify-center" :style="{ height: imgH + 'px' }">
           <span class="spinner mr-2" /> <span class="text-sm text-sub">加载中…</span>
         </div>
 
-        <div v-else-if="phase === 'error'" class="flex flex-col items-center justify-center gap-3" :style="{ height: H + 'px' }">
+        <div v-else-if="phase === 'error'" class="flex flex-col items-center justify-center gap-3" :style="{ height: imgH + 'px' }">
           <p class="text-sm text-blush">{{ errMsg || '加载失败' }}</p>
           <button class="btn-ghost text-xs !px-3 !py-1" @click="loadChallenge">重试</button>
         </div>
@@ -160,21 +161,19 @@ onBeforeUnmount(() => window.removeEventListener("resize", syncViewportWidth))
         <template v-else>
           <div
             class="relative mb-3 select-none overflow-hidden rounded-lg"
-            :style="{ width: imageWidth + 'px', height: (H * imageWidth) / W + 'px' }"
+            :style="{ width: imageWidth + 'px', height: (imgH * imageWidth) / imgW + 'px' }"
           >
             <div
               class="absolute left-0 top-0"
-              :style="{ width: W + 'px', height: H + 'px', transform: `scale(${imageWidth / W})`, transformOrigin: 'top left' }"
+              :style="{ width: imgW + 'px', height: imgH + 'px', transform: `scale(${imageWidth / imgW})`, transformOrigin: 'top left' }"
             >
-              <img v-if="imgSrc" :src="imgSrc" class="absolute inset-0 h-full w-full rounded-lg object-cover" alt="" />
-              <div class="absolute inset-0 rounded-lg bg-black/25" />
-              <div class="absolute z-10" :style="{ top: gapY + 'px' }">
-                <div :style="pieceStyle() as any" />
-              </div>
-              <div
-                v-if="gapX > 0"
-                class="absolute h-[42px] w-[42px] rounded border-2 border-dashed border-white/70 shadow-[0_0_0_6px_rgba(255,255,255,0.1)]"
-                :style="{ left: gapX + 'px', top: gapY + 'px' }"
+              <img v-if="bgImage" :src="bgImage" class="absolute inset-0 h-full w-full rounded-lg object-cover" alt="" />
+              <img
+                v-if="pieceImage"
+                :src="pieceImage"
+                class="pointer-events-none absolute left-0 z-10 select-none"
+                :style="pieceStyle"
+                alt=""
               />
             </div>
           </div>
