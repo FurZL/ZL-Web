@@ -149,11 +149,20 @@ onBeforeUnmount(() => window.removeEventListener("resize", syncViewportWidth))
           <button class="min-h-10 min-w-10 text-xl leading-none text-faint hover:text-ink" aria-label="关闭验证" @click="close">&times;</button>
         </div>
 
-        <div v-if="phase === 'loading'" class="flex items-center justify-center" :style="{ height: imgH + 'px' }">
-          <span class="spinner mr-2" /> <span class="text-sm text-sub">加载中…</span>
+        <div
+          v-if="phase === 'loading'"
+          class="flex items-center justify-center gap-2.5"
+          :style="{ height: (imgH * imageWidth) / imgW + 56 + 'px' }"
+        >
+          <span class="spinner !mx-0 shrink-0" />
+          <span class="text-sm text-sub">加载中…</span>
         </div>
 
-        <div v-else-if="phase === 'error'" class="flex flex-col items-center justify-center gap-3" :style="{ height: imgH + 'px' }">
+        <div
+          v-else-if="phase === 'error'"
+          class="flex flex-col items-center justify-center gap-3"
+          :style="{ height: (imgH * imageWidth) / imgW + 56 + 'px' }"
+        >
           <p class="text-sm text-blush">{{ errMsg || '加载失败' }}</p>
           <button class="btn-ghost text-xs !px-3 !py-1" @click="loadChallenge">重试</button>
         </div>
