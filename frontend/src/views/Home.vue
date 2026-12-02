@@ -62,7 +62,7 @@ async function downloadSelected() {
 <template>
   <div>
     <!-- Hero -->
-    <section class="hero-gradient-animated text-white">
+    <section class="hero-gradient-animated text-white -mt-[65px] pt-[65px]">
       <div class="max-w-6xl mx-auto px-4 py-20 md:py-28 text-center relative overflow-hidden">
         <!-- 装饰光斑 -->
         <div class="absolute top-10 left-10 w-40 h-40 rounded-full bg-white/10 blur-3xl"></div>
