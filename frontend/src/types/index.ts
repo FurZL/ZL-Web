@@ -67,6 +67,7 @@ export interface AdminUser {
   phone_e164?: string | null
   role: string
   status: string
+  avatar_url?: string | null
   applied_role: string | null
   application_reason: string | null
   application_portfolio: string | null

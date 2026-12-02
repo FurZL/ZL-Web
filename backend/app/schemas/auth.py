@@ -111,6 +111,7 @@ class UserOut(BaseModel):
     phone_e164: str | None = None
     role: str
     status: str
+    avatar_url: str | None = None
     applied_role: str | None
     application_reason: str | None
     application_portfolio: str | None

@@ -266,7 +266,7 @@ onMounted(() => load())
     <div v-else class="mt-5 space-y-2.5">
       <div v-for="u in shown" :key="u.id" class="glass-card p-4">
         <div class="flex flex-wrap items-start gap-4">
-          <UserAvatar :name="u.display_name || u.username" :size="48" />
+          <UserAvatar :name="u.display_name || u.username" :size="48" :src="u.avatar_url || null" />
           <div class="flex-1 min-w-[180px]">
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs font-mono font-semibold text-primary-700 bg-primary/10 rounded-md px-2 py-0.5">#{{ u.uid }}</span>
@@ -391,7 +391,7 @@ onMounted(() => load())
       <div class="glass-card w-full max-w-lg p-6 shadow-xl relative max-h-[88vh] overflow-y-auto">
         <div class="flex items-start justify-between gap-3 border-b border-primary-100 pb-3">
           <div class="flex items-center gap-3 min-w-0">
-            <UserAvatar :name="detailUser.display_name || detailUser.username" :size="44" />
+            <UserAvatar :name="detailUser.display_name || detailUser.username" :size="44" :src="detailUser.avatar_url || null" />
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-mono font-semibold text-primary-700 bg-primary/10 rounded-md px-2 py-0.5">#{{ detailUser.uid }}</span>
@@ -416,20 +416,20 @@ onMounted(() => load())
               <div class="mt-0.5 text-ink font-medium break-all">{{ detailUser.email || '未填写' }}</div>
             </div>
             <div>
-              <div class="text-xs text-faint">注册 IP</div>
-              <div class="mt-0.5 font-mono text-xs text-ink">{{ detailUser.register_ip || '未记录' }}</div>
-            </div>
-            <div>
               <div class="text-xs text-faint">注册时间</div>
               <div class="mt-0.5 text-xs text-ink">{{ fmtDateTime(detailUser.created_at) }}</div>
             </div>
             <div>
-              <div class="text-xs text-faint">最后登录 IP</div>
-              <div class="mt-0.5 font-mono text-xs text-ink">{{ detailUser.last_login_ip || '未记录' }}</div>
-            </div>
-            <div>
               <div class="text-xs text-faint">最后登录时间</div>
               <div class="mt-0.5 text-xs text-ink">{{ detailUser.last_login_at ? fmtDateTime(detailUser.last_login_at) : '暂无' }}</div>
+            </div>
+            <div class="sm:col-span-2">
+              <div class="text-xs text-faint">注册 IP</div>
+              <div class="mt-0.5 font-mono text-xs text-ink break-all">{{ detailUser.register_ip || '未记录' }}</div>
+            </div>
+            <div class="sm:col-span-2">
+              <div class="text-xs text-faint">最后登录 IP</div>
+              <div class="mt-0.5 font-mono text-xs text-ink break-all">{{ detailUser.last_login_ip || '未记录' }}</div>
             </div>
           </div>
 

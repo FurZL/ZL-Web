@@ -16,8 +16,16 @@ from app.models.third_party import UserThirdParty
 from app.models.user import User
 from app.schemas.auth import UserOut
 from app.services import auth as auth_service
+from app.services import avatar as avatar_service
 from app.services.auth import AuthError
 from app.services.audit import audit_admin_mutation
+
+
+def _serialize_user(user: User) -> dict:
+    """序列化管理端用户输出，并将头像对象 Key 转为公开访问 URL。"""
+    data = UserOut.model_validate(user).model_dump(mode="json")
+    data["avatar_url"] = avatar_service.get_avatar_public_url(user)
+    return data
 
 router = APIRouter(
     prefix="/admin/users",
@@ -81,7 +89,7 @@ async def list_users(
         )
     ).all()
     return ok({
-        "items": [UserOut.model_validate(u).model_dump(mode="json") for u in users],
+        "items": [_serialize_user(u) for u in users],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -100,7 +108,7 @@ async def pending_users(
     users = (
         await db.scalars(stmt.order_by(User.created_at.asc()))
     ).all()
-    return ok({"items": [UserOut.model_validate(u).model_dump(mode="json") for u in users]})
+    return ok({"items": [_serialize_user(u) for u in users]})
 
 
 @router.get("/{user_id}")
@@ -115,7 +123,7 @@ async def get_user(user_id: str, db: AsyncSession = Depends(get_db)):
             .order_by(UserThirdParty.created_at.asc())
         )
     ).all()
-    payload = UserOut.model_validate(user).model_dump(mode="json")
+    payload = _serialize_user(user)
     payload["third_party_bindings"] = [
         {
             "id": str(b.id),
@@ -137,7 +145,7 @@ async def approve_user(user_id: str, db: AsyncSession = Depends(get_db)):
         user = await auth_service.approve_user(db, parse_uuid(user_id))
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message})
-    return ok(UserOut.model_validate(user).model_dump(mode="json"))
+    return ok(_serialize_user(user))
 
 
 @router.post("/{user_id}/reject")
@@ -146,7 +154,7 @@ async def reject_user(user_id: str, db: AsyncSession = Depends(get_db)):
         user = await auth_service.reject_user(db, parse_uuid(user_id))
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message})
-    return ok(UserOut.model_validate(user).model_dump(mode="json"))
+    return ok(_serialize_user(user))
 
 
 class RolePatchRequest(BaseModel):
@@ -197,7 +205,7 @@ async def set_role(
     target.role = body.role
     await db.commit()
     await db.refresh(target)
-    return ok(UserOut.model_validate(target).model_dump(mode="json"))
+    return ok(_serialize_user(target))
 
 
 @router.patch("/{user_id}/status")
@@ -240,4 +248,4 @@ async def set_status(
         await db.commit()
 
     await db.refresh(target)
-    return ok(UserOut.model_validate(target).model_dump(mode="json"))
+    return ok(_serialize_user(target))
