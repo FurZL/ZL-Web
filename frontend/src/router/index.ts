@@ -10,6 +10,7 @@ const router = createRouter({
     { path: '/about', name: 'about', component: () => import('@/views/About.vue') },
     { path: '/gallery', name: 'gallery', component: () => import('@/views/Gallery.vue') },
     { path: '/schedule', name: 'schedule', component: () => import('@/views/Schedule.vue'), meta: { requiresAuth: true } },
+    { path: '/educlient', name: 'educlient', component: () => import('@/views/EduClient.vue'), meta: { requiresAuth: true } },
     { path: '/profile', name: 'profile', component: () => import('@/views/Profile.vue'), meta: { requiresAuth: true } },
     // 两段路径，永不与 /profile/:username 冲突
     { path: '/profile/me/edit', name: 'profile-edit', component: () => import('@/views/ProfileEditor.vue'), meta: { requiresAuth: true } },

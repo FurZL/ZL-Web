@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "啫喱小站课表助手",
-  "version": "0.1.0",
-  "description": "在你登录教务系统后，预览并将个人课表导入啫喱小站。",
+  "name": "啫喱小站教务助手",
+  "version": "0.5.0",
+  "minimum_chrome_version": "106",
+  "description": "在本机登录浙理教务，同步成绩、培养计划、选课页面和个人课表。",
   "action": {
     "default_title": "读取并导入课表",
     "default_popup": "popup.html"
@@ -15,10 +16,53 @@
     "http://127.0.0.1/*"
   ],
   "background": {
-    "service_worker": "service-worker.js",
+    "service_worker": "background.js",
     "type": "module"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://jwglxt-443.webvpn.zstu.edu.cn/jwglxt/xsxxxggl/xsgrxxwh_cxXsgrxx.html*",
+        "https://jwglxt-443.webvpn.zstu.edu.cn/jwglxt/jxzxjhgl/jxzxjhxxwh_cxJxzxjhxxwhIndex.html*",
+        "https://jwglxt.zstu.edu.cn/jwglxt/xsxxxggl/xsgrxxwh_cxXsgrxx.html*",
+        "https://jwglxt.zstu.edu.cn/jwglxt/jxzxjhgl/jxzxjhxxwh_cxJxzxjhxxwhIndex.html*"
+      ],
+      "js": ["grades-school.js", "curriculum-pdf.js", "curriculum-teaching.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://jwglxt-443.webvpn.zstu.edu.cn/jwglxt/xsxy/xsxyqk_cxXsxyqkIndex.html*",
+        "https://jwglxt.zstu.edu.cn/jwglxt/xsxy/xsxyqk_cxXsxyqkIndex.html*"
+      ],
+      "js": ["grades-school.js", "curriculum-school.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://jwglxt-443.webvpn.zstu.edu.cn/jwglxt/xsxk/zzxkyzb_cxZzxkYzbIndex.html*",
+        "https://jwglxt.zstu.edu.cn/jwglxt/xsxk/zzxkyzb_cxZzxkYzbIndex.html*"
+      ],
+      "js": ["grades-school.js", "enrollment-school.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://sso.zstu.edu.cn/login*",
+        "https://sso-443.webvpn.zstu.edu.cn/login*",
+        "https://sso.zstu.edu.cn/cas/login*",
+        "https://sso-443.webvpn.zstu.edu.cn/cas/login*",
+        "https://jwglxt.zstu.edu.cn/jwglxt/xtgl/login*",
+        "https://jwglxt-443.webvpn.zstu.edu.cn/jwglxt/xtgl/login*",
+        "https://jwglxt-443.webvpn.zstu.edu.cn/jwglxt/xtgl/index_initMenu.html*",
+        "https://jwglxt-443.webvpn.zstu.edu.cn/jwglxt/cjcx/cjcx_cxDgXscj.html*",
+        "https://jwglxt.zstu.edu.cn/jwglxt/xtgl/index_initMenu.html*",
+        "https://jwglxt.zstu.edu.cn/jwglxt/cjcx/cjcx_cxDgXscj.html*",
+        "https://webvpn.zstu.edu.cn/*"
+      ],
+      "js": ["grades-school.js"],
+      "run_at": "document_idle"
+    },
     {
       "matches": ["https://jwglxt-443.webvpn.zstu.edu.cn/jwglxt/kbcx/*"],
       "js": ["portal-parser.js", "portal-bridge.js"],
@@ -36,7 +80,7 @@
         "http://localhost/*",
         "http://127.0.0.1/*"
       ],
-      "js": ["site-bridge.js"],
+      "js": ["site-bridge.js", "grades-site.js", "enrollment-site.js", "curriculum-site.js"],
       "run_at": "document_start"
     }
   ]

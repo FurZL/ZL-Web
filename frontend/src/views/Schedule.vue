@@ -11,7 +11,7 @@ import ScheduleInvitationDialog from '@/components/schedule/ScheduleInvitationDi
 import ScheduleSlotEditor from '@/components/schedule/ScheduleSlotEditor.vue'
 import ScheduleImportDialog from '@/components/schedule/ScheduleImportDialog.vue'
 import ScheduleGroupPanel from '@/components/schedule/ScheduleGroupPanel.vue'
-import { DAYS, appendSchedulePeriod, calendarEntryGridPosition, normalizeScheduleTiming, scheduleWeeks } from '@/components/schedule/calendar'
+import { DAYS, appendSchedulePeriod, calendarEntryGridPosition, mergeScheduleSlots, normalizeScheduleTiming, scheduleWeeks } from '@/components/schedule/calendar'
 import ScheduleTimingEditor from '@/components/schedule/ScheduleTimingEditor.vue'
 import {
   compareSchedules,
@@ -48,7 +48,11 @@ const browserScheduleImportSaving = ref(false)
 const browserScheduleImportError = ref('')
 
 function normalizeSchedule(schedule: ScheduleRecord): ScheduleRecord {
-  return { ...schedule, timing: normalizeScheduleTiming(schedule.timing) }
+  return {
+    ...schedule,
+    slots: mergeScheduleSlots(schedule.slots ?? []),
+    timing: normalizeScheduleTiming(schedule.timing),
+  }
 }
 
 function scheduleLessonCount(schedule: ScheduleRecord) {
@@ -683,7 +687,7 @@ async function searchPartner() {
   partner.value = null
   try {
     const found = await getSharedSchedule(q)
-    if (partnerName.value.trim() === q) partner.value = found
+    if (partnerName.value.trim() === q) partner.value = normalizeSchedule(found)
   } catch (e) {
     partnerError.value = e instanceof Error ? e.message : '未找到该用户公开的课表'
   } finally {
@@ -714,13 +718,13 @@ async function runCompare(week: number | null = null) {
     // 每次重新读取已保存课表，尊重圈友撤销公开及最新日程。
     const [mine, shared] = await Promise.all([getMySchedules(), getSharedSchedule(partner.value.owner!.username)])
     if (sequence !== compareSequence) return
-    const items = mine.items.map(normalizeSchedule)
-    const current = items.find(s => s.id === activeSchedule.value?.id)
+    const schedules = mine.items.map(normalizeSchedule)
+    const current = schedules.find(s => s.id === activeSchedule.value?.id)
     if (!current) throw new Error('当前课表已删除，请重新选择')
     activeSchedule.value = current
-    mySchedules.value = items
+    mySchedules.value = schedules
     partner.value = normalizeSchedule(shared)
-    const compared = await compareSchedules(current.slots, shared.slots, week)
+    const compared = await compareSchedules(current.slots, partner.value.slots, week)
     if (sequence !== compareSequence) return
     result.value = compared
     step.value = 3
@@ -800,7 +804,7 @@ async function compareGroupMember(payload: GroupComparePayload) {
       revision: 0,
       original_name: payload.member.schedule_name ?? `${payload.member.display_name}的课表`,
       format: 'group',
-      slots: payload.member.slots,
+      slots: mergeScheduleSlots(payload.member.slots),
       timing: normalizeScheduleTiming(payload.member.timing),
       is_public: false,
       is_archived: false,

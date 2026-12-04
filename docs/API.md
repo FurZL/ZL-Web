@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 当前代码的 OpenAPI 注册 **133 个 API 路径（156 个方法端点）**。本数量包含图片处理任务、仪表盘、举报处理、群组多人邀约、课表运营配置与审计等接口。
+> 默认配置的 OpenAPI 注册 **135 个 API 路径（159 个方法端点）**，包含成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -357,7 +357,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 - 每条 slots 字段：`name`（非空 ≤255）、`location`（可空 ≤255）、`campus`（可空 ≤128）、`weekday`（0–6）、`lesson_start/lesson_end`（1–24，结束不早于开始）、`weeks`（1–53 的整数列表，保存时至少一周、去重排序）、`kind`（`course` 或 `event`，默认 course）。单条请求最多 500 个条目，编辑请求拒绝未知字段。
 - 新增字段保存在现有 `Schedule.parsed_json`，无需为课表编辑单独迁移。课表架的 `is_archived` / `sort_order` 是独立列，迁移见 2026-11-23 两条。旧记录缺失 revision 时按 0、缺失 kind 时按 course、缺失 timing 时返回默认 08:00 起始/45 分钟课程/10 分钟间隔。新建课程和个人日程均参与占用计算。日程属于当前课表，不自动跨学期共享。
 - `timing` 包含 `term_start`（学期第一周周一，可空）、`first_start`、`lesson_minutes`、`break_minutes`、`segments` 与 1–24 组 `periods`，默认生成 12 节。`segments` 为 `{ "noon": "12:00", "afternoon": "14:00", "evening": "18:00" }`，分别表示“上午→中午、中午→下午、下午→晚上”的边界，必须严格递增；旧课表缺少时返回默认值。设置窗格可以添加或删除最后一节，逐节修改午休等特殊间隔，并调整时段边界；课表网格的行数、节次时间、上午/中午/下午/晚上分段和约饭匹配均读取同一配置。已有课程使用的最大节次不能被删除。
-- 新建或导入课表时，如果课程节次高于默认作息可容纳的当天时间范围，接口返回 `TIMING_REQUIRED`（422），提示先调整开始时间、课时或节间隔；ICS 节次解析上限为 24，不会在第 12 节截断。
+- 新建或导入课表时，如果课程节次高于默认作息可容纳的当天时间范围，接口返回 `TIMING_REQUIRED`（422），提示先调整开始时间、课时或节间隔；ICS 节次解析上限为 24，不会在第 12 节截断。ICS 导入会把带时区的时间换算到北京时间，支持整日事件及 WEEKLY COUNT/UNTIL/INTERVAL；同一课程被教务导出为多条单次 VEVENT 时合并周次（地点变体取已知地点），并以全局最早事件作为第 1 周基准；无有效事件返回 `ICS_NO_EVENT` / `ICS_NO_COURSE`，不会保存空课表。前端加载旧课表时会合并完全相同的重复课程卡。
 - 本人列表、详情和保存响应包含日程详情。其他用户读取公开课表的 ID 端点、按用户名/owner 查询均将 event 名称替换为“已有安排”、location 置空、campus 置 null，仅保留 kind、星期、节次、周次。公开权限可随时撤销，原始文件仍私有。
 - `POST /schedule/compare` 接受原有 `slots_a/slots_b`，新增可选 `week`（1–53 或 null）。指定周时只计算该周的课程与日程；省略/null 时 `both_free` 是扣除任意周占用后的**整学期保守空闲**，并非周次交集。历史条目 weeks 为空时保守视为每周占用。
 - 响应仍为 `same_classroom`、`both_free`、`overlaps`，新增 `week` 回显。同教室与冲突须星期、节次、周次重叠；只有两个 course 且非空地点一致、已知校区不矛盾时归入同教室。event 即使地点相同也归入冲突，不作为同教室课程。
@@ -577,6 +577,30 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 
 ---
 
+## 浙理教务助手
+
+以下为小站登录用户的接口。成绩与 PDF 预览响应均使用 `Cache-Control: private, no-store`。
+
+| 方法 | 路径 | 请求与返回 |
+|---|---|---|
+| GET | `/educlient/grade-snapshot` | 读取当前用户的 `owner_id, revision, synced_at, grades`。从未成功同步时，版本为 0、时间为 `null`、成绩为 `[]`。 |
+| PUT | `/educlient/grade-snapshot` | 写入完整快照 `{owner_id, base_revision, school_binding, grades}`，成功后返回同一结构的最新版本。 |
+| POST | `/educlient/curriculum-preview` | 接收 multipart `file`，上限 10 MB、35 页。返回 `{title, courses, targets, notes, warnings}`。适用于含文字层且含课程号、课程名称、学分的表格。 |
+
+### 成绩快照
+
+- `grades` 最多 5000 行。每行是 `{year, semester, course_code, course_name, credits, score, grade_point}`，七个字段均为字符串。真实的空成绩列表可保存。
+- `school_binding` 为扩展根据当前小站账号与校方学号派生的 64 字符摘要。学校凭据和学号原文留在浏览器。读取返回本人快照，响应省略该摘要。
+- 原子替换前复核当前用户、绑定和修订号。账号切换返回 403 `GRADE_OWNER_CHANGED`。已保存的学校绑定变化或版本过期返回 409 `GRADE_SCHOOL_CHANGED` / `GRADE_REVISION_CHANGED`。请求校验失败返回 422。
+- 迁移 `88e5c3214afd` 新增每个用户唯一的 `edu_grade_snapshots` 记录。带扩展的授权浏览器负责更新，其他设备通过 GET 读取。
+
+### 培养计划预览与选课
+
+- `courses` 每项包含 `code, name, credits, scope, nature, module, term, page`。`targets` 记录各栏目的选修学分目标。`notes` 含 `scope, page, text`。
+- PDF 解析后释放上传内容。扫描、无可识别课程和损坏文档等返回 422，例如 `PLAN_NO_COURSES`、`PLAN_UNREADABLE`。学校没有可读取的 PDF 时，扩展可直接交回规范化的学业明细，小站按当前浏览器与账号保存计划。
+- 选课在当前浏览器的学校页面完成。查询教学班、提交和结果读取通过扩展交互，小站没有选课写入接口。
+
+
 ## 前端 API 封装对照
 
 | 前端文件 | 对应后端模块 |
@@ -587,6 +611,8 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | `src/api/oauth.ts` | QQ / VDS 登录与绑定、回调换会话、本人第三方绑定查询/解绑 |
 | `src/api/profile.ts` | 个人主页布局、发布/丢弃、主题、素材、公开页与展示授权 API 封装；另含头像上传/删除 |
 | `src/api/schedule.ts` | 课表、日程与约饭 API（见下文） |
+| `src/api/educlient.ts` | 本人成绩快照读写 |
+| `src/api/curriculum.ts` | 培养计划 PDF 解析预览 |
 | `src/api/site.ts` | 站点/公告 API（11 个接口） |
 | `src/api/events.ts` | 活动 API（10 个接口） |
 | `src/api/pages.ts` | 动态页面 API（9 个接口） |
@@ -770,6 +796,18 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 
 ---
 
+## 浙理教务与课表前端函数
+
+| 函数 | 说明 |
+|---|---|
+| `loadGradeSnapshot()` / `saveGradeSnapshot(owner_id, base_revision, school_binding, grades)` | 调用本人快照的 GET / PUT |
+| `previewCurriculum(file)` | 用 multipart 调用 `POST /educlient/curriculum-preview` |
+| `checkCurriculum(plan, grades)` | 核对校方修读状态或已保存成绩，返回课程进度及未匹配成绩 |
+| `summarizeCurriculum(plan, rows)` | 汇总各栏目必修、选修目标和已获学分 |
+| `recommendCourses(rows, groups, term)` | 按计划学期排序未完成的必修与选修备选 |
+| `termLabel(term, startYear?)` | 展示建议修读学期。传入学年时显示学年及上下学期 |
+| `mergeScheduleSlots(slots)` | 合并现有课表课程的重复周次，保留其他独立条目 |
+
 ## 后端核心服务函数
 
 ### `services/auth.py` — 认证服务
@@ -872,13 +910,21 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | 函数/类 | 说明 |
 |---|---|
 | `CourseSlot`（dataclass） | 统一课程数据结构（name/location/weekday/lesson_start/lesson_end/weeks/campus） |
-| `parse_weeks(text) -> list[int]` | 解析周次（`1-16周` 连续 / `1,3,5周` 指定） |
+| `parse_weeks(text, *, week_column=False) -> list[int]` | 按区间分别解析周次与单双周。独立周次列可用裸数字或区间 |
 | `parse_zjut_cell(cell, weekday) -> list[CourseSlot]` | 解析 ZJUT 课表单元格 |
 | `compare(slots_a, slots_b, week=None) -> dict` | 后端按周对比课程+日程 → `{same_classroom, both_free, overlaps, week}` |
 | `parse_schedule(data, filename) -> dict` | 按文件名识别格式解析（ICS/TXT）；PDF 请使用 `schedule_pdf.py` 的预览导入，HTML/CSV 请使用 `schedule_text_import.py`，均不经上传接口保存 |
-| `parse_ics(data) -> list[CourseSlot]` | ICS 课表解析（VEVENT → CourseSlot） |
+| `parse_ics(data) -> list[CourseSlot]` | ICS 课表解析（VEVENT → CourseSlot）；支持浮动时间、TZID/UTC 换算北京时间、整日事件及 WEEKLY COUNT/UNTIL/INTERVAL；同一课程多条单次事件按课程/时间合并周次（地点变体取已知地点），并以日历全局最早事件作为第 1 周基准；无有效事件抛 `ICS_NO_EVENT` / `ICS_NO_COURSE` |
 | `parse_txt(data) -> list[CourseSlot]` | ZJUT TXT 课表解析 |
 | `ScheduleParseError` | 解析异常（code + message） |
+
+### `services/curriculum_pdf.py` — 培养计划 PDF
+
+| 函数或类型 | 说明 |
+|---|---|
+| `parse_curriculum_pdf(data) -> Plan` | 从文字层提取课程、栏目选修学分目标、跨页模块说明和解析提示 |
+| `Plan.to_dict()` | 转换为培养计划预览响应字段 |
+| `CurriculumPdfError` | 解析错误，包括文件大小、页数、文档格式及无法识别课程 |
 
 ### `services/schedule_pdf.py` — PDF 课表解析（2026-11-24）
 

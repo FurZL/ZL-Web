@@ -92,6 +92,12 @@ async function performRefresh(): Promise<string | null> {
   }
 }
 
+export class ApiDetailError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message)
+  }
+}
+
 // 响应拦截：统一解包 + 401 自动刷新重试一次
 api.interceptors.response.use(
   (response) => response,
@@ -137,7 +143,7 @@ export async function request<T>(config: AxiosRequestConfig): Promise<T> {
       const detail = data?.detail
       // 后端 HTTPException 返回 { detail: { code, message } }
       if (detail && typeof detail === 'object' && 'message' in detail) {
-        throw new Error((detail as { message: string }).message)
+        throw new ApiDetailError(String(detail.code ?? ''), String(detail.message))
       }
       if (typeof detail === 'string') {
         throw new Error(detail)

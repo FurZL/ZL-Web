@@ -15,7 +15,7 @@ from pathlib import Path
 
 from lxml import html as lxml_html
 
-from app.services.schedule import CourseSlot, ScheduleParseError
+from app.services.schedule import CourseSlot, ScheduleParseError, parse_weeks
 
 MAX_TEXT_BYTES = 2 * 1024 * 1024
 MAX_LESSON = 24
@@ -75,11 +75,6 @@ _LOCATION_RE = re.compile(r"(?:上课)?(?:地点|教室|场地)\s*[:：]\s*([^\n
 _CAMPUS_RE = re.compile(r"校区\s*[:：]\s*([^\n;；,，]+)", re.I)
 _LESSON_RE = re.compile(r"第?\s*(\d{1,2})\s*(?:[-—–~至]\s*(\d{1,2}))?\s*节?")
 _DAY_RE = re.compile(r"(?:周|星期|礼拜)[一二三四五六日天]")
-_SINGLE_WEEK_RE = re.compile(r"第?\s*(\d{1,2})\s*周")
-_RANGE_WEEK_RE = re.compile(r"第?\s*(\d{1,2})\s*[-—–~至]\s*(\d{1,2})\s*周")
-_LIST_WEEK_RE = re.compile(
-    r"\d{1,2}(?:\s*[-—–~至]\s*\d{1,2})?(?:\s*[,，]\s*\d{1,2}(?:\s*[-—–~至]\s*\d{1,2})?)*\s*周"
-)
 
 
 @dataclass
@@ -118,40 +113,6 @@ def _weekday(value: str) -> int | None:
     return None
 
 
-def _parse_weeks_text(text: str) -> list[int]:
-    normalized = _clean(text)
-    weeks: set[int] = set()
-    for match in _RANGE_WEEK_RE.finditer(normalized):
-        start, end = int(match.group(1)), int(match.group(2))
-        if 1 <= start <= end <= 53:
-            weeks.update(range(start, end + 1))
-    for match in _LIST_WEEK_RE.finditer(normalized):
-        value = match.group(0).replace("周", "").replace(" ", "").replace("，", ",")
-        for part in value.split(","):
-            if not part:
-                continue
-            if "-" in part or "—" in part or "–" in part or "~" in part or "至" in part:
-                bits = re.split(r"[-—–~至]", part)
-                if len(bits) == 2 and bits[0].isdigit() and bits[1].isdigit():
-                    start, end = int(bits[0]), int(bits[1])
-                    if 1 <= start <= end <= 53:
-                        weeks.update(range(start, end + 1))
-            elif part.isdigit():
-                week = int(part)
-                if 1 <= week <= 53:
-                    weeks.add(week)
-    for match in _SINGLE_WEEK_RE.finditer(normalized):
-        week = int(match.group(1))
-        if 1 <= week <= 53:
-            weeks.add(week)
-    if "单周" in normalized:
-        weeks = {week for week in weeks if week % 2 == 1}
-    if "双周" in normalized:
-        weeks = {week for week in weeks if week % 2 == 0}
-    if not weeks:
-        # 没有写周次的课程按“每周”处理，与旧 ICS/TXT 的空周次语义一致。
-        return []
-    return sorted(weeks)
 
 
 def _lesson_range(text: str) -> tuple[int, int] | None:
@@ -223,7 +184,7 @@ def _slot_from_cell(
     text = _clean(text).replace("\r", "")
     if not text:
         return None
-    weeks = _parse_weeks_text(text)
+    weeks = parse_weeks(text)
     name = _course_name(text)
     if not name:
         warnings.append("有一个单元格只包含周次/地点，缺少课程名，已跳过")
@@ -458,7 +419,11 @@ def _parse_csv(data: bytes) -> TextImportResult:
             end = max(start, end_lesson[1])
         end = max(start, min(MAX_LESSON, int(end)))
 
-        weeks = _parse_weeks_text(row.get(fields.get("weeks", ""), "")) if "weeks" in fields else []
+        week_text = _clean(row.get(fields["weeks"], "")) if "weeks" in fields else ""
+        weeks = parse_weeks(week_text, week_column=True)
+        if week_text and not weeks and week_text not in {"每周", "全周", "周次未记录"}:
+            warnings.append(f"第 {line_number} 行周次无法识别，已跳过")
+            continue
         location = _clean(row.get(fields.get("location", ""), "")) if "location" in fields else ""
         campus = _clean(row.get(fields.get("campus", ""), "")) if "campus" in fields else ""
         slots.append(

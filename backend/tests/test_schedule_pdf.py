@@ -57,6 +57,12 @@ def test_cell_with_two_courses_and_wrapped_metadata():
     assert not warnings
 
 
+def test_pdf_import_keeps_odd_and_even_ranges_separate():
+    cell = _cell("实验★", "1-2节", "1-8周(单),10-14周(双)", "实验楼", "")
+    slots = _parse_cell_blocks(cell, 0, {}, [])
+    assert slots[0].weeks == [1, 3, 5, 7, 10, 12, 14]
+
+
 def test_name_only_then_detail_on_next_page():
     pending: dict[int, list[str]] = {}
     warnings: list[str] = []

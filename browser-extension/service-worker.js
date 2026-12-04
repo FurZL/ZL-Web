@@ -192,6 +192,7 @@ async function handleMessage(message, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type?.startsWith('GRADE_') || message?.type?.startsWith('ENROLL_') || message?.type?.startsWith('PLAN_')) return;
   void handleMessage(message, sender).then(sendResponse).catch(() => sendResponse({ ok: false, error: 'INTERNAL_ERROR' }));
   return true;
 });

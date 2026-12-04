@@ -89,6 +89,8 @@
 | `index.ts` | API 模块统一导出（re-export client / token / schedule / site / events / pages / adminImages / profile / oauth） |
 | `pages.ts` | 动态页面 API（公开读取 + 管理 CRUD/发布/下线/版本列表/回滚） |
 | `adminImages.ts` | 图片管理 API（统计/列表/审核/公开/标签/删除） |
+| `educlient.ts` | 读取与保存本人教务成绩快照，声明快照和七列成绩类型 |
+| `curriculum.ts` | 将培养计划 PDF 以 multipart 交给预览接口 |
 
 #### src/types/ — 类型定义
 
@@ -158,16 +160,36 @@
 | `ScheduleSlotEditor.vue` | 课程/日程编辑弹窗；星期、节次、单周/多周、地点、隐私提示、保存与删除确认 |
 | `ScheduleImportDialog.vue` | 课表导入二次预览（浏览器扩展 / PDF / HTML / CSV）：显示课程、警告与默认作息，编辑课表名/学期起始日后私有保存 |
 | `ScheduleTimingEditor.vue` | 课表作息二级窗格；1–24 节动态增删、第一节开始时间、统一课时/间隔、学期第一周、时段边界（中午/下午/晚上开始）、逐节时间预览与特殊间隔调整；追加一节与网格共用 `nextSchedulePeriod` 规则 |
-| `calendar.ts` | 默认/兼容课表作息、时段边界默认与规范化、下一节默认时间与追加规则、上午/中午/下午/晚上分段判断、周次范围、单双周用到的周列表、周次文本解析/格式化、节次常量；`calendarEntryGridPosition` 把一次性日期日程换算成周次/星期/节次 |
+| `calendar.ts` | 默认/兼容课表作息、时段边界默认与规范化、下一节默认时间与追加规则、上午/中午/下午/晚上分段判断、周次范围、单双周用到的周列表、周次文本解析/格式化、节次常量；`mergeScheduleSlots` 合并同一课程/时间/地点的重复条目并合并周次；`calendarEntryGridPosition` 把一次性日期日程换算成周次/星期/节次 |
 | `Step2Partner.vue` | Step 2：搜索圈友用户名、查看对方课表预览 |
 | `Step3Result.vue` | Step 3：对比结果周课表网格；顶部用一行小标签显示共同空闲/同教室/冲突；课程按双方占用合并成共享块，推荐空闲/同教室/冲突全部在网格内呈现，表头可选中整列并浮起绿框；悬停空闲格出邀约二级浮窗，拖动连续空闲格选择多节、松手固定浮窗后发送（单击 1 节）；周次选择用紧凑模式，网格上方放约定周次与邀请状态 |
 | `ScheduleInvitationDialog.vue` | 课表网格邀请卡片的接受/婉拒弹窗：展示具体时间、选择参与课表、错误提示 |
 | `ScheduleInvitePopover.vue` | 对比页空闲格的二级邀约浮窗：显示邀约名称、参与人、拖动选择后的时间段、邀请按钮，支持悬停预览与点击固定 |
-#### browser-extension/ — Edge / Chrome 教务课表导入
+#### 浙理教务助手
+
+| 项目内路径 | 用途 |
+|---|---|
+| `frontend/src/views/EduClient.vue` | `/educlient` 页面，连接成绩、培养计划、选课和课表入口 |
+| `frontend/src/components/EduGrades.vue` | 本机同步授权、成绩学期筛选、汇总和 CSV 导出 |
+| `frontend/src/components/EduCurriculum.vue` | 扩展同步或 PDF 导入、学分进度、修读状态、建议以及按账号缓存 |
+| `frontend/src/components/EduEnrollment.vue` | 选课连接、课程分类/查询、教学班和本人确认交互 |
+| `frontend/src/lib/curriculum.ts` | 校方修读状态和成绩快照匹配、学分统计、建议排序 |
+| `frontend/src/stores/gradeSync.ts` | 成绩同步授权桥接、快照读写和跨标签页更新 |
+| `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.5.0 扩展安装包 |
+
+#### browser-extension/ — Edge / Chrome 教务助手
 
 | 项目内路径 | 用途 |
 |---|---|
 | `browser-extension/manifest.json` | Manifest V3 扩展配置及教务、本站站点权限 |
+| `browser-extension/background.js` | 加载课表导入和教务同步后台逻辑 |
+| `browser-extension/grades-worker.js` | 教务专用标签页、认证衔接以及成绩、选课和培养计划请求隔离 |
+| `browser-extension/grades-site.js` / `browser-extension/grades-school.js` | 小站成绩桥接、识别真实学校验证步骤及查询本人成绩 |
+| `browser-extension/enrollment-site.js` / `browser-extension/enrollment-school.js` | 转发经用户触发的选课操作，读取学校课程、教学班和提交结果 |
+| `browser-extension/curriculum-site.js` | 培养计划小站桥接、将文件解析结果反馈给扩展 |
+| `browser-extension/curriculum-teaching.js` / `browser-extension/curriculum-pdf.js` | 读取本人年级和专业、查找执行计划、限量读取同源 PDF |
+| `browser-extension/curriculum-school.js` | 从学校个人学业情况页读取课程状态与学分要求 |
+| `browser-extension/package.py` | 生成前端静态下载的扩展 ZIP |
 | `browser-extension/portal-hook.js` | 仅在用户显式授权后捕获一次教务课表 JSON 响应；不改写请求、不读取凭据 |
 | `browser-extension/portal-bridge.js` | 检查本次读取授权、解析响应并转发规范化课程 |
 | `browser-extension/portal-parser.js` | 教务返回字段到 `ScheduleSlot` 的映射和单双周解析 |
@@ -176,6 +198,9 @@
 | `browser-extension/popup.html` / `popup.js` / `popup.css` | 扩展弹窗、读取结果预览、站点选择与发送 |
 | `browser-extension/tests/portal-parser.test.cjs` | 教务响应映射、单双周和无效数据拒绝测试 |
 | `browser-extension/tests/capture-consent.test.cjs` | 验证未授权不读取、扩展后台拒绝未授权捕获及授权只能使用一次 |
+| `browser-extension/tests/local-grades.e2e.cjs` | 模拟学校页面，验证成绩同步、认证跳转、失败保留和账号隔离 |
+| `browser-extension/tests/local-enrollment.e2e.cjs` | 模拟学校页面，验证分类、搜索、单班确认、结果回显和过期目标 |
+| `browser-extension/tests/local-curriculum.e2e.cjs` | 模拟执行计划有附件及无附件，验证个人计划同步和浏览器缓存 |
 | `browser-extension/README.md` | Edge / Chrome 本地安装、授权范围、使用步骤和格式兼容说明 |
 
 #### src/components/admin/ — 管理后台子组件
@@ -330,6 +355,8 @@
 | `admin_events.py` | 活动管理端点（创建/编辑/发布/取消/删除/报名列表/管理员签到） |
 | `captcha.py` | 人机验证端点（滑块挑战/校验，Redis 存储，token 一次性消耗） |
 | `admin_images.py` | 图片管理端点（列表/统计/审核/公开/标签/删除） |
+| `grade_snapshot.py` | 读取、写入本人私有成绩快照，校验账号、绑定和修订版本 |
+| `curriculum.py` | 接收已登录用户提交的培养计划 PDF，返回解析预览 |
 
 ### app/core/ — 核心基础设施
 
@@ -360,6 +387,7 @@
 | `third_party.py` | UserThirdParty（用户与 QQ / VDS 等第三方账号的绑定关系、OpenID/UnionID/sub、第三方令牌与原始资料、时间戳） |
 | `image.py` | StoredObject（对象存储元数据）、Image（公开图片）、ProfileImage（私有相册图片，新增默认 false 的 is_displayable 展示授权） |
 | `image_job.py` | 图片处理任务、重试状态与租约 |
+| `edu_grades.py` | 每个小站账号唯一的私有成绩快照、学校绑定摘要和修订版本 |
 | `profile_layout.py` | ProfileLayout 模型（JSONB 草稿、已发布块、主题、公开开关及时间戳，按用户唯一） |
 | `schedule.py` | Schedule（课表：stored_object_id、original_name、format、parsed_json、is_public、is_archived、sort_order、expires_at） |
 | `schedule_group.py` | ScheduleGroup（群组：名称、8 位邀请码、群主、open/approval）与 ScheduleGroupMember（角色、pending/active、成员共享课表 id） |
@@ -402,6 +430,7 @@
 | `schedule_pdf.py` | 教务 PDF 课表解析：pdfplumber 表格/列映射、同格多课、合并节次、跨页课程名拼接、页眉页脚与 PII 过滤；返回 slots、warnings、建议名称 |
 | `schedule_text_import.py` | HTML/CSV 课表解析：识别「星期 × 节次」HTML 表格（含 rowspan/colspan、单双周、教室/校区），或按中英文表头别名解析 CSV；只内存解析，不保存原文 |
 | `schedule_service.py` | 课表业务服务；手工创建、本人编辑与版本冲突保护、课表架重命名/存档/拖动排序、上传/查询/可见性/删除，公开读取时脱敏个人日程并排除存档课表 |
+| `curriculum_pdf.py` | 解析培养计划文字层、跨页课程表、选修学分汇总及模块说明 |
 | `schedule_group.py` | 课表群组服务：创建/邀请码加入/审批/退群/移除/解散、成员共享课表、逐人共同空闲/共同忙碌/单方忙碌/同教室统计，群内事件脱敏 |
 | `schedule_group_meeting.py` | 多成员真实日期/作息共同空闲计算与固定时间群组邀约 |
 | `schedule_config.py` | 课表功能开关默认值、严格输入校验及后端功能门控 |
@@ -478,7 +507,8 @@
 | `versions/d34a81e7b9c2_image_processing_jobs.py` | 图片任务表与旧的未完成图片任务恢复 |
 | `versions/f28c7d34a901_legacy_session_default.py` | 旧版实例写入会话时提供数据库端会话族默认值 |
 | `versions/a8c4e2f19b03_add_user_uid.py` | 为用户表新增按创建时间递增的唯一短编号 `uid`（序列 `users_uid_seq`，从 1 开始） |
-| `versions/b9d5f3a21c04_add_user_ip_fields.py` | 当前 head：为用户表新增 `register_ip`（注册 IP）与 `last_login_ip`（最后登录 IP） |
+| `versions/b9d5f3a21c04_add_user_ip_fields.py` | 为用户表新增 `register_ip`（注册 IP）与 `last_login_ip`（最后登录 IP） |
+| `versions/88e5c3214afd_private_grade_snapshots.py` | 当前 head，新增按用户唯一的 `edu_grade_snapshots` |
 
 ### scripts/ — 运维/测试脚本
 
@@ -510,7 +540,9 @@
 | `test_admin_schedule.py` | 本地 PostgreSQL 事务回滚集成测试：配置权限、功能门控、公开配置、聚合概况与审计 |
 | `test_admin_audit.py` | 审计权限、管理操作覆盖、分页筛选、敏感字段保护与写入失败回滚集成测试 |
 | `test_admin_dashboard_reports.py` | 仪表盘、举报处理、账号权限和审计 PostgreSQL 集成测试 |
-| `test_schedule_parser.py` | 课表解析测试：ZJUT TXT 格式/周次范围/节次解析/异常格式，以及 HTML 表格 rowspan、CSV 表头别名与节次映射 |
+| `test_schedule_parser.py` | 课表解析测试：ICS 时区/整日事件/COUNT/UNTIL/INTERVAL/重复单次事件合并/全局周基准/地点变体/无有效事件，以及 ZJUT TXT、HTML 表格 rowspan、CSV 表头别名与节次映射 |
+| `test_curriculum_pdf.py` | 培养计划 PDF 列匹配、跨页、模块说明和鉴权预览接口契约 |
+| `test_grade_snapshot.py` | 本地 PostgreSQL 成绩快照测试，验证读写隔离、版本冲突和原子替换 |
 | `test_image_processing.py` | 图片处理测试（WebP 生成/尺寸裁剪/防解压炸弹/非法文件拒绝） |
 | `test_image_jobs.py` | 图片任务事务、租约恢复、重试、权限和审计测试 |
 | `test_runtime_readiness.py` | PostgreSQL/Redis 就绪与失败响应测试 |
@@ -558,7 +590,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 已实现的 133 个 API 路径 / 156 个方法端点；含图片任务、群组协作、HTML/CSV 课表预览与审计接口参考 |
+| `API.md` | 默认 OpenAPI 的 135 个路径 / 159 个方法端点及函数索引，包括成绩快照、培养计划 PDF 预览和课表导入 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
 | `DEPLOYMENT.md` | 部署说明（EdgeOne Pages + 宝塔 2C2G + 本机 PostgreSQL/Redis、关键步骤索引） |
 | `BT-DEPLOYMENT.md` | 宝塔生产部署、排障与备份操作说明 |

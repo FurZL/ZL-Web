@@ -174,6 +174,56 @@ export function calendarEntryGridPosition(entry: CalendarEntry, timing: Schedule
   return { week, weekday, start, end }
 }
 
+export function mergeScheduleSlots(slots: ScheduleSlot[]): ScheduleSlot[] {
+  type Merged = {
+    slot: ScheduleSlot
+    weeks: Set<number>
+    hasUnknownWeeks: boolean
+    locations: Map<string, number>
+    campuses: Map<string, number>
+  }
+  const merged = new Map<string, Merged>()
+  const unknownLocations = new Set(['', '未知', '未知地点', '未知教室'])
+  const addCount = (map: Map<string, number>, value: string | null | undefined) => {
+    const text = (value ?? '').trim()
+    if (!text) return
+    map.set(text, (map.get(text) ?? 0) + 1)
+  }
+  const preferred = (map: Map<string, number>, unknown: Set<string>) => {
+    const known = [...map.entries()].filter(([value]) => !unknown.has(value))
+    if (known.length) return known.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]
+    return [...map.keys()][0] ?? ''
+  }
+  for (const slot of slots) {
+    const key = [slot.kind ?? 'course', slot.name, slot.weekday, slot.lesson_start, slot.lesson_end].join('\u0000')
+    const existing = merged.get(key)
+    if (!existing) {
+      const locations = new Map<string, number>()
+      const campuses = new Map<string, number>()
+      addCount(locations, slot.location)
+      addCount(campuses, slot.campus)
+      merged.set(key, {
+        slot: { ...slot, weeks: [...slot.weeks] },
+        weeks: new Set(slot.weeks),
+        hasUnknownWeeks: slot.weeks.length === 0,
+        locations,
+        campuses,
+      })
+      continue
+    }
+    addCount(existing.locations, slot.location)
+    addCount(existing.campuses, slot.campus)
+    for (const week of slot.weeks) existing.weeks.add(week)
+    if (!slot.weeks.length) existing.hasUnknownWeeks = true
+  }
+  return [...merged.values()].map(({ slot, weeks, hasUnknownWeeks, locations, campuses }) => ({
+    ...slot,
+    location: preferred(locations, unknownLocations),
+    campus: preferred(campuses, new Set()) || null,
+    weeks: hasUnknownWeeks ? [] : [...weeks].sort((a, b) => a - b),
+  }))
+}
+
 export function scheduleWeeks(slots: ScheduleSlot[]) {
   const recorded = slots.flatMap(slot => slot.weeks)
   const last = recorded.length ? Math.max(...recorded) : 16

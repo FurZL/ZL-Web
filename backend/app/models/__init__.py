@@ -6,6 +6,7 @@
 from app.models.audit import AuditLog  # noqa: F401
 from app.models.base import TimestampMixin  # noqa: F401
 from app.models.content import Announcement, DynamicPage, DynamicPageVersion  # noqa: F401
+from app.models.edu_grades import EduGradeSnapshot  # noqa: F401
 from app.models.event import Event, EventRegistration  # noqa: F401
 from app.models.image import Image, ProfileImage, StoredObject  # noqa: F401
 from app.models.image_job import ImageProcessingJob  # noqa: F401

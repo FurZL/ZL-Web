@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
+
+_BEIJING = ZoneInfo("Asia/Shanghai")
 
 
 @dataclass
@@ -31,30 +35,32 @@ class CourseSlot:
 # ZJUT 课表示例单元格：
 # 课程名★ (3-5节)1-11周/校区:下沙校区/场地:2-N130/教师:xxx/...
 _LESSON_RE = re.compile(r"\((\d+)-(\d+)节\)")
-_WEEKS_RE = re.compile(r"(\d+)-(\d+)周")
-_SINGLE_WEEKS_RE = re.compile(r"(\d+(?:,\d+)*)周")
+_WEEK_PUNCTUATION = str.maketrans("，、（）；～~—–至到", ",,();------")
+_WEEK_RANGE = r"[0-9]+(?:[ \t]*-[ \t]*[0-9]+)?"
+_WEEK_GROUP = re.compile(
+    rf"(?P<numbers>{_WEEK_RANGE}(?:[ \t]*,[ \t]*{_WEEK_RANGE})*)[ \t]*"
+    r"(?P<unit>周(?:[ \t]*(?:\((?P<paren>[单双])周?\)|(?P<after>[单双])周))?"
+    r"|(?P<before>[单双])周|\((?P<before_paren>[单双])\)周)?"
+)
 _CAMPUS_RE = re.compile(r"校区[:：]([^/]+)")
 _LOCATION_RE = re.compile(r"场地[:：]([^/]+)")
 
 
-def parse_weeks(text: str) -> list[int]:
-    """解析周次：`1-16周` 连续；`1,3,5周` 指定周（限制 1..53 周防内存溢出）。"""
-    if "-" in text:
-        m = _WEEKS_RE.search(text)
-        if m:
-            start, end = int(m.group(1)), int(m.group(2))
-            if 1 <= start <= end <= 53:
-                return list(range(start, end + 1))
-            if start <= end and end > 0:
-                clamped_start = max(1, start)
-                clamped_end = min(53, end)
-                if clamped_start <= clamped_end:
-                    return list(range(clamped_start, clamped_end + 1))
-            return []
-    m = _SINGLE_WEEKS_RE.search(text)
-    if m:
-        return [int(w) for w in m.group(1).split(",") if 1 <= int(w) <= 53]
-    return []
+def parse_weeks(text: str, *, week_column: bool = False) -> list[int]:
+    """按每个带“周”的区间分别应用单双周。独立周次列还可只写数字区间。"""
+    normalized = text.strip().translate(_WEEK_PUNCTUATION)
+    weeks: set[int] = set()
+    for group in _WEEK_GROUP.finditer(normalized):
+        if not group["unit"] and not (week_column and group.span() == (0, len(normalized))):
+            continue
+        parity = group["paren"] or group["after"] or group["before"] or group["before_paren"]
+        for interval in group["numbers"].split(","):
+            # 任意大的结束周最多取到 53，避免转换超长整数。
+            bounds = [int((part.strip().lstrip("0") or "0")[:3]) for part in interval.split("-")]
+            for week in range(max(1, bounds[0]), min(53, bounds[-1]) + 1):
+                if not parity or week % 2 == (1 if parity == "单" else 0):
+                    weeks.add(week)
+    return sorted(weeks)
 
 
 def parse_zjut_cell(cell: str, weekday: int) -> list[CourseSlot]:
@@ -222,52 +228,150 @@ def parse_schedule(data: bytes, filename: str) -> dict:
     )
 
 
-def parse_ics(data: bytes) -> list[CourseSlot]:
-    """解析 ICS 课表：每个 VEVENT 映射为一个 CourseSlot。
+def _ics_datetime(value) -> datetime:
+    """把 ICS 的 date/datetime 统一成北京时间的朴素 datetime。
 
-    约定：重复规则每周一次（FREQ=WEEKLY）映射为周次 + weekday；
-    不支持复杂 recur 的 event 按单次出现解析。
+    带时区的 DTSTART/DTEND（例如来自 UTC 导出的 ICS）先换算到
+    Asia/Shanghai，再进行星期和节次映射；浮动时间按本地墙上时间处理。
+    """
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone(_BEIJING).replace(tzinfo=None)
+        return value
+    if isinstance(value, date):
+        return datetime.combine(value, datetime.min.time())
+    raise ValueError("ICS 时间不是有效的 date/datetime")
+
+
+def _ics_date(value) -> date | None:
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone(_BEIJING)
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return None
+
+
+def parse_ics(data: bytes) -> list[CourseSlot]:
+    """解析 ICS 课表并合并同一课程的多条单次事件。
+
+    支持浮动时间、带 TZID/UTC 的时间、整日事件，以及常见的
+    WEEKLY/COUNT/UNTIL/INTERVAL 重复规则。若导出文件把每周拆成独立
+    VEVENT（没有 RRULE），会按同一课程/星期/节次/地点合并，并把发生日期
+    换算成相对第 1 周的周次，避免同一张课程卡在课表里重复出现。
     """
     from icalendar import Calendar
+
+    if not data or not data.strip():
+        raise ScheduleParseError("ICS_EMPTY", "ICS 文件为空")
 
     try:
         cal = Calendar.from_ical(data)
     except Exception as exc:
         raise ScheduleParseError("ICS_PARSE_FAILED", "ICS 文件格式无效，无法解析") from exc
 
+    components = list(cal.walk("VEVENT"))
+    if not components:
+        raise ScheduleParseError("ICS_NO_EVENT", "ICS 中没有找到 VEVENT 课程事件")
+
+    groups: dict[tuple[str, int, int, int], dict] = {}
+    all_starts: list[datetime] = []
+    skipped = 0
+    for component in components:
+        try:
+            dtstart = component.get("DTSTART")
+            if dtstart is None or not hasattr(dtstart, "dt"):
+                skipped += 1
+                continue
+            start = _ics_datetime(dtstart.dt)
+
+            dtend = component.get("DTEND")
+            if dtend is None or not hasattr(dtend, "dt"):
+                end = start
+            else:
+                end = _ics_datetime(dtend.dt)
+            if end < start:
+                skipped += 1
+                continue
+
+            has_rrule = component.get("RRULE") is not None
+            weeks = _extract_weeks(component, start) if has_rrule else []
+            summary = str(component.get("SUMMARY", "") or "").strip() or "未命名课程"
+            location = str(component.get("LOCATION", "") or "").strip()
+            key = (
+                summary,
+                start.weekday(),
+                _time_to_lesson(start),
+                _time_to_lesson(end, is_end=True),
+            )
+            group = groups.setdefault(
+                key,
+                {
+                    "name": summary,
+                    "locations": {},
+                    "weekday": start.weekday(),
+                    "lesson_start": _time_to_lesson(start),
+                    "lesson_end": _time_to_lesson(end, is_end=True),
+                    "weeks": set(),
+                    "dates": [],
+                },
+            )
+            group["locations"][location] = group["locations"].get(location, 0) + 1
+            group["weeks"].update(weeks)
+            all_starts.append(start)
+            if not has_rrule:
+                group["dates"].append(start)
+        except (ValueError, TypeError, AttributeError, KeyError) as exc:
+            skipped += 1
+            logger.debug("跳过无效 ICS VEVENT: %s", exc, exc_info=True)
+
+    if not groups:
+        raise ScheduleParseError(
+            "ICS_NO_COURSE",
+            "未从 ICS 中解析出有效课程，请检查事件是否包含 DTSTART、正确的结束时间和周次",
+        )
+
     slots: list[CourseSlot] = []
-    for component in cal.walk("VEVENT"):
-        summary = str(component.get("SUMMARY", ""))
-        location = str(component.get("LOCATION", ""))
-        dtstart = component.get("DTSTART")
-        dtend = component.get("DTEND")
-        rrule = component.get("RRULE")
-
-        if dtstart is None:
+    base_date = min(value.date() for value in all_starts) if all_starts else None
+    for group in groups.values():
+        weeks = set(group["weeks"])
+        dates = group["dates"]
+        if not weeks and dates and base_date is not None:
+            weeks = {(value.date() - base_date).days // 7 + 1 for value in dates}
+        weeks = sorted(week for week in weeks if 1 <= week <= 53)
+        if not weeks:
+            skipped += 1
             continue
-        start = dtstart.dt
-        end = dtend.dt if dtend is not None else start
-
-        # weekday: 0=周一
-        weekday = start.weekday()
-
-        # 节次：按时间近似映射到 1-24 节（假设 8:00 起，每节 45min + 10min 休息）
-        lesson_start = _time_to_lesson(start)
-        lesson_end = _time_to_lesson(end, is_end=True)
-
-        # 周次：从 RRULE 或单次日期推导（简化：单次事件用当周，重复事件用 UNTIL/COUNT）
-        weeks = _extract_weeks(component, start)
-
+        known_locations = [
+            (location, count)
+            for location, count in group["locations"].items()
+            if location and location not in {"未知", "未知地点", "未知教室"}
+        ]
+        if known_locations:
+            location = max(known_locations, key=lambda item: item[1])[0]
+        else:
+            location = next((value for value in group["locations"] if value), "")
         slots.append(
             CourseSlot(
-                name=summary or "未命名课程",
+                name=group["name"],
                 location=location,
-                weekday=weekday,
-                lesson_start=lesson_start,
-                lesson_end=lesson_end,
+                weekday=group["weekday"],
+                lesson_start=group["lesson_start"],
+                lesson_end=group["lesson_end"],
                 weeks=weeks,
             )
         )
+
+    if not slots:
+        raise ScheduleParseError("ICS_NO_COURSE", "未从 ICS 中解析出有效课程")
+    slots.sort(
+        key=lambda slot: (
+            slot.weekday, slot.lesson_start, slot.lesson_end, slot.name, slot.location
+        ),
+    )
+    if skipped:
+        logger.info("ICS 解析完成：有效 %s 条，跳过 %s 条 VEVENT", len(slots), skipped)
     return slots
 
 
@@ -284,27 +388,52 @@ def _time_to_lesson(dt, is_end: bool = False) -> int:
     return max(1, min(_MAX_LESSON, lesson))
 
 
-def _extract_weeks(component, start) -> list[int]:
-    """提取周次列表（简化实现）。"""
+def _extract_weeks(component, start: datetime) -> list[int]:
+    """提取周次列表；支持 COUNT、UNTIL、WEEKLY INTERVAL 的常见组合。"""
     rrule = component.get("RRULE")
-    if rrule is not None:
-        rule = {k.upper(): v for k, v in dict(rrule).items()}
-        freq = rule.get("FREQ", [])[0] if rule.get("FREQ") else "WEEKLY"
-        # COUNT：重复次数 → 连续周
-        count = rule.get("COUNT")
-        if count:
-            return list(range(1, int(count[0]) + 1))
-        until = rule.get("UNTIL")
-        if until and freq == "WEEKLY":
-            # 按 UNTIL 估算周数
-            try:
-                n = int((until[0] - start.date()).days / 7) + 1
-                return list(range(1, n + 1))
-            except Exception:
-                logger.debug("RRULE UNTIL 周数估算失败，回退默认单周", exc_info=True)
-        # 默认单周
+    if rrule is None:
+        # 无 RRULE：单次事件，按项目现有约定视为第 1 周。
         return [1]
-    # 无 RRULE：单次事件，用日期所在周（简化：第 1 周）
+
+    rule = {key.upper(): value for key, value in dict(rrule).items()}
+    freq_values = rule.get("FREQ") or ["WEEKLY"]
+    try:
+        freq = str(freq_values[0]).upper()
+    except (IndexError, TypeError):
+        freq = "WEEKLY"
+    if freq not in {"WEEKLY", "DAILY"}:
+        return [1]
+
+    try:
+        interval = max(1, int((rule.get("INTERVAL") or [1])[0]))
+    except (TypeError, ValueError):
+        interval = 1
+
+    count_values = rule.get("COUNT")
+    if count_values:
+        try:
+            occurrences = min(53, max(0, int(count_values[0])))
+        except (TypeError, ValueError):
+            occurrences = 0
+        if occurrences:
+            return sorted(
+                {
+                    1 + index * interval
+                    for index in range(occurrences)
+                    if 1 + index * interval <= 53
+                }
+            )
+
+    until_values = rule.get("UNTIL")
+    if until_values:
+        until_date = _ics_date(until_values[0])
+        if until_date is not None:
+            weeks = (until_date - start.date()).days // 7
+            if weeks >= 0:
+                occurrences = weeks // interval + 1
+                if occurrences > 0:
+                    return [1 + index * interval for index in range(min(53, occurrences))]
+
     return [1]
 
 
@@ -325,10 +454,13 @@ def parse_txt(data: bytes) -> list[CourseSlot]:
 
     slots: list[CourseSlot] = []
     weekday_map = {
-        "周一": 0, "星期二": 1, "周三": 2, "星期四": 3, "周五": 4, "周六": 5, "周日": 6,
-        "星期一": 0, "周二": 1, "星期二": 1, "周三": 2, "星期三": 2,
-        "周四": 3, "星期四": 3, "周五": 4, "星期五": 4, "周六": 5, "星期六": 5,
-        "星期日": 6, "星期天": 6, "周天": 6,
+        "周一": 0, "星期一": 0, "礼拜一": 0,
+        "周二": 1, "星期二": 1, "礼拜二": 1,
+        "周三": 2, "星期三": 2, "礼拜三": 2,
+        "周四": 3, "星期四": 3, "礼拜四": 3,
+        "周五": 4, "星期五": 4, "礼拜五": 4,
+        "周六": 5, "星期六": 5, "礼拜六": 5,
+        "周日": 6, "周天": 6, "星期日": 6, "星期天": 6, "礼拜日": 6,
     }
 
     for line in text.splitlines():
