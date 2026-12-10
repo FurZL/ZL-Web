@@ -6,7 +6,7 @@ import { useSiteConfig } from '@/composables/useSiteConfig'
 import type { RegistrationConfig } from '@/types'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 
-const LEGAL_VERSION = '2026-12-02'
+const LEGAL_VERSION = '2026-12-10'
 
 const router = useRouter()
 const { registrationConfig } = useSiteConfig()
