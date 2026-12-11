@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>课表工具 · 啫喱小站</title>
+<meta name="description" content="上传课表，找一位课搭子，看看什么时候都有空。">
+<script>document.documentElement.classList.add('js');</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="assets/logo-m-96.png">
+<style>
+/* ================= 课表工具 ================= */
+.page-hero{position:relative;overflow:hidden;
+  background:
+    radial-gradient(90% 80% at 100% 0%,rgba(242,201,131,.22),transparent 58%),
+    radial-gradient(80% 70% at 0% 100%,rgba(111,199,177,.18),transparent 60%),
+    linear-gradient(168deg,#FBFCFB,#F2F7F5 55%,#EAF2EF);}
+.page-hero::before{content:'';position:absolute;inset:0;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150' viewBox='0 0 100 100'%3E%3Cg fill='%2387B7AA' fill-opacity='.08'%3E%3Cellipse cx='50' cy='63' rx='21' ry='17'/%3E%3Cellipse cx='25' cy='38' rx='8.5' ry='11.5'/%3E%3Cellipse cx='75' cy='38' rx='8.5' ry='11.5'/%3E%3Cellipse cx='38' cy='21' rx='7.5' ry='10.5'/%3E%3Cellipse cx='62' cy='21' rx='7.5' ry='10.5'/%3E%3C/g%3E%3C/svg%3E");}
+.page-hero .wrap{position:relative;padding:38px 20px 26px;}
+.hero-grid{display:flex;flex-direction:column;gap:18px;}
+.hero-sticker{opacity:0;animation:popIn .6s .05s var(--ease-pop) forwards;}
+.page-hero h1{font-family:var(--font-display);font-size:clamp(32px,6vw,54px);line-height:1.24;-webkit-text-stroke:.4px currentColor;margin-top:14px;
+  opacity:0;animation:riseIn .8s .12s var(--ease-out) forwards;}
+.page-hero h1 .mark{position:relative;display:inline-block;z-index:0;}
+.page-hero h1 .mark::before{content:'';position:absolute;left:-5px;right:-5px;bottom:4px;height:34%;background:var(--honey);opacity:.8;border-radius:7px;transform:rotate(1deg);z-index:-1;}
+.page-hero p{margin-top:12px;color:var(--sub);font-size:14px;line-height:1.85;max-width:46ch;opacity:0;animation:riseIn .7s .24s var(--ease-out) forwards;}
+.mode-card{display:none;background:rgba(255,255,255,.66);border:1.5px solid rgba(196,214,208,.9);border-radius:16px;padding:14px 18px;min-width:180px;box-shadow:2px 3px 0 rgba(38,53,49,.06);}
+.mode-card span{font-size:10.5px;color:var(--faint);}
+.mode-card b{display:block;font-family:var(--font-display);font-size:17px;margin-top:3px;}
+.mode-card .mode-week{display:inline-block;margin-top:8px;font-size:10px;color:var(--sky);background:var(--mint-soft);border-radius:999px;padding:1px 8px;}
+
+/* 步骤 */
+.steps{display:flex;align-items:center;gap:0;max-width:660px;margin:24px auto 0;padding:0 20px 20px;}
+.step{display:flex;align-items:center;gap:8px;background:none;border:0;cursor:pointer;padding:4px 2px;}
+.step .n{width:32px;height:32px;flex:none;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line-strong);background:#fff;font-size:12px;font-weight:700;color:var(--faint);transition:background .3s,border-color .3s,transform .3s var(--ease-pop);}
+.step .lbl{display:none;font-size:12.5px;font-weight:700;color:var(--faint);transition:color .3s;}
+.step.active .n{background:var(--orange);border-color:var(--ink);color:var(--ink);box-shadow:2px 2px 0 var(--ink);transform:scale(1.08) rotate(-4deg);}
+.step.active .lbl{color:var(--ink);}
+.step.done .n{background:var(--mint);border-color:var(--ink);color:var(--ink);}
+.steps .bar{flex:1;min-width:18px;height:2px;background:var(--line);margin:0 8px;position:relative;overflow:hidden;border-radius:2px;}
+.steps .bar i{position:absolute;inset:0;background:var(--orange);transform:scaleX(var(--p,0));transform-origin:left;transition:transform .5s var(--ease-out);}
+
+/* 面板 */
+.panel{display:none;max-width:1180px;margin:0 auto;padding:22px 20px 0;}
+.panel.active{display:block;animation:panelIn .45s var(--ease-out);}
+@keyframes panelIn{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
+
+/* 步 1 布局 */
+.sched-layout{display:grid;gap:16px;}
+.sched-main{background:#fff;border:2px solid var(--ink);border-radius:22px;box-shadow:7px 8px 0 var(--shadow);padding:18px 16px;min-width:0;}
+.sched-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.sched-head h2{font-family:var(--font-display);font-size:20px;line-height:1.3;}
+.sched-head p{font-size:11.5px;color:var(--faint);margin-top:3px;}
+.count-badge{background:var(--mint-soft);border:1.5px dashed rgba(47,125,99,.3);border-radius:12px;padding:6px 12px;text-align:center;}
+.count-badge b{display:block;font-family:var(--font-display);font-size:19px;color:var(--sky);line-height:1.2;}
+.count-badge span{font-size:9.5px;color:var(--faint);}
+.shelf{display:flex;gap:6px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none;}
+.shelf::-webkit-scrollbar{display:none;}
+.shelf-item{flex:none;display:flex;align-items:center;gap:6px;border:1.5px solid var(--line-strong);background:#fff;border-radius:999px;padding:6px 11px;font-size:11px;color:var(--sub);cursor:pointer;transition:transform .2s var(--ease-out),border-color .2s,background .2s;}
+.shelf-item:hover{transform:translateY(-2px);border-color:var(--ink);}
+.shelf-item.active{background:var(--honey-soft);border-color:var(--ink);color:var(--ink);font-weight:700;box-shadow:2px 2px 0 var(--shadow);}
+.shelf-item .dot{width:6px;height:6px;border-radius:50%;background:var(--mint);border:1px solid var(--ink);}
+.shelf-item.archived .dot{background:var(--line-strong);}
+.shelf-item.add{border-style:dashed;color:var(--faint);}
+.week-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;}
+.week-row .label{font-size:10.5px;color:var(--faint);}
+.weeks{display:flex;gap:5px;}
+.week{width:34px;height:30px;border-radius:9px;border:1.5px solid transparent;background:#F7FAF8;font-size:11.5px;font-weight:700;color:var(--faint);cursor:pointer;transition:all .2s;}
+.week:hover{background:var(--honey-soft);color:var(--ink);}
+.week.active{background:var(--orange);border-color:var(--ink);color:var(--ink);box-shadow:2px 2px 0 var(--ink);transform:rotate(-3deg);}
+.week-row .spacer{flex:1;}
+.week-row .tip{font-size:10px;color:var(--faint);}
+
+/* 时间表 */
+.tt-scroll{overflow-x:auto;margin-top:12px;padding-bottom:6px;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent;}
+.tt-scroll::-webkit-scrollbar{height:6px;}
+.tt-scroll::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:999px;}
+.tt-scroll::-webkit-scrollbar-track{background:transparent;}
+.swipe-tip{display:none;align-items:center;gap:5px;font-size:10px;color:var(--faint);margin-top:7px;}
+.swipe-tip svg{width:12px;height:12px;}
+.tt{min-width:640px;}
+.tt-head{display:grid;grid-template-columns:50px repeat(7,1fr);margin-bottom:5px;}
+.tt-head span{text-align:center;font-size:10.5px;font-weight:700;color:var(--faint);padding:5px 0;border-radius:8px;}
+.tt-head span.today{color:var(--ink);background:var(--honey-soft);}
+.tt-grid{display:grid;grid-template-columns:50px repeat(7,1fr);border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;}
+.tt-times{background:#F8FAF9;position:sticky;left:0;z-index:4;}
+.tt-time{height:46px;border-bottom:1px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;}
+.tt-time b{font-size:10px;color:var(--sub);}
+.tt-time span{font-size:8.5px;color:var(--faint);}
+.tt-col{position:relative;border-left:1.5px solid var(--line);background-image:repeating-linear-gradient(180deg,transparent 0 45px,var(--line) 45px 46px);}
+.course{position:absolute;left:3px;right:3px;top:calc(var(--row) * 46px + 3px);height:calc(var(--span) * 46px - 6px);
+  border:1.5px solid var(--ink);border-radius:8px;padding:4px 5px;background:var(--mint-soft);
+  display:flex;flex-direction:column;justify-content:center;gap:1px;overflow:hidden;cursor:pointer;
+  box-shadow:2px 2px 0 rgba(38,53,49,.10);transition:transform .18s var(--ease-out),box-shadow .18s;
+  font-size:9.5px;line-height:1.25;color:var(--ink);}
+.course:hover{transform:translateY(-2px) rotate(-1deg);box-shadow:3px 4px 0 rgba(38,53,49,.16);z-index:3;}
+.course b{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.course span{font-size:9px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.course.honey{background:var(--honey);}
+.course.dash{background:#fff;border-style:dashed;border-color:var(--mint);}
+.course.orange{background:#F7E6D2;border-color:var(--orange-deep);}
+.course.same{background:var(--honey);border-color:var(--ink);}
+.course.free{background:var(--mint-soft);border-color:var(--mint);}
+.cmp-grid .tt-col{background-color:#F3FAF7;}
+.course .room{font-size:8px;color:#5E3F16;background:rgba(255,255,255,.55);border-radius:4px;padding:0 3px;align-self:flex-start;}
+.panel.active .course{animation:tileIn .45s var(--ease-pop) both;animation-delay:calc(var(--i,0)*38ms);}
+@keyframes tileIn{from{opacity:0;transform:scale(.82) translateY(8px);}to{opacity:1;transform:none;}}
+.tt-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;font-size:10px;color:var(--faint);}
+.tt-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;border:1px solid rgba(38,53,49,.2);margin-right:4px;vertical-align:0;}
+.sched-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1.5px dashed var(--line);}
+.sched-foot p{font-size:10.5px;color:var(--faint);max-width:46ch;line-height:1.6;}
+
+/* 侧栏 */
+.side{display:grid;gap:14px;align-content:start;}
+.side-card{background:#fff;border:2px solid var(--line-strong);border-radius:18px;box-shadow:4px 5px 0 var(--shadow);padding:16px;}
+.side-card h3{font-family:var(--font-display);font-size:15px;display:flex;align-items:center;gap:7px;}
+.side-card h3 .mini-dot{width:9px;height:9px;border-radius:50%;background:var(--orange);border:1.5px solid var(--ink);}
+.drop{display:flex;flex-direction:column;align-items:center;text-align:center;border:2px dashed var(--line-strong);border-radius:14px;padding:20px 12px;margin-top:12px;cursor:pointer;transition:border-color .2s,background .2s,transform .2s;}
+.drop:hover{border-color:var(--ink);background:var(--honey-soft);transform:translateY(-2px);}
+.drop .file-ico{width:40px;height:40px;border-radius:12px;background:var(--mint-soft);display:grid;place-items:center;color:var(--sky);}
+.drop b{font-size:12.5px;margin-top:9px;}
+.drop span{font-size:10px;color:var(--faint);margin-top:3px;line-height:1.5;}
+.filetypes{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:8px;}
+.filetypes span{font-size:9px;font-weight:700;background:#F7FAF8;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--faint);}
+.tips{margin-top:12px;display:grid;gap:5px;font-size:10.5px;color:var(--sub);line-height:1.55;}
+.tips span::before{content:'· ';color:var(--orange-deep);font-weight:700;}
+.shelf-list{margin-top:10px;display:grid;gap:7px;}
+.shelf-row{display:flex;align-items:center;gap:8px;padding:8px 9px;border:1.5px solid var(--line);border-radius:10px;background:#FCFDFC;font-size:11px;}
+.shelf-row.active{border-color:var(--ink);background:var(--honey-soft);}
+.shelf-row .grip{color:var(--line-strong);font-size:11px;letter-spacing:-1px;cursor:grab;}
+.shelf-row .name{flex:1;min-width:0;}
+.shelf-row .name b{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.shelf-row .name span{display:block;font-size:9px;color:var(--faint);}
+.switch{width:30px;height:17px;border-radius:999px;background:var(--line-strong);border:1.5px solid var(--ink);position:relative;cursor:pointer;flex:none;transition:background .25s;}
+.switch::after{content:'';position:absolute;top:1px;left:1px;width:11px;height:11px;border-radius:50%;background:#fff;border:1px solid var(--ink);transition:transform .28s var(--ease-pop);}
+.switch.on{background:var(--mint);}
+.switch.on::after{transform:translateX(13px);}
+
+/* 邀约 */
+.invites{display:grid;gap:12px;margin-top:16px;}
+.invite{display:flex;align-items:center;gap:11px;background:#fff;border:2px solid var(--line-strong);border-radius:16px;padding:12px 14px;box-shadow:3px 4px 0 var(--shadow);transition:transform .2s var(--ease-out);}
+.invite:hover{transform:translateY(-2px);}
+.invite .avatar{width:34px;height:34px;font-size:12px;}
+.invite .txt{flex:1;min-width:0;}
+.invite .txt b{display:block;font-size:12.5px;}
+.invite .txt span{display:block;font-size:10px;color:var(--faint);margin-top:2px;}
+.invite .acts{display:flex;gap:5px;}
+.invite .btn{font-size:10.5px;padding:5px 10px;box-shadow:2px 2px 0 var(--ink);}
+.invite.done{background:var(--mint-soft);border-color:var(--mint);}
+.invite.done .acts{display:none;}
+.invite .confirmed{display:none;font-size:10.5px;font-weight:700;color:var(--sky);}
+.invite.done .confirmed{display:inline-flex;align-items:center;gap:4px;}
+
+/* 步 2 */
+.partner-wrap{max-width:860px;margin:0 auto;display:grid;gap:16px;}
+.partner-card{background:#fff;border:2px solid var(--ink);border-radius:22px;box-shadow:7px 8px 0 var(--shadow);padding:22px 20px;}
+.partner-card h2{font-family:var(--font-display);font-size:22px;}
+.partner-card > p{font-size:12.5px;color:var(--sub);margin-top:6px;line-height:1.8;}
+.search-row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;}
+.search-row .input{flex:1;min-width:170px;display:flex;align-items:center;gap:7px;background:#FBFCFB;border:2px solid var(--line-strong);border-radius:999px;padding:9px 15px;transition:border-color .2s,box-shadow .2s;}
+.search-row .input:focus-within{border-color:var(--ink);box-shadow:2px 3px 0 var(--shadow);}
+.search-row input{border:0;outline:0;background:transparent;width:100%;font-family:var(--font-body);font-size:13px;color:var(--ink);}
+.partner-result{display:none;margin-top:16px;}
+.partner-result.show{display:block;animation:resultIn .5s var(--ease-out);}
+@keyframes resultIn{from{opacity:0;transform:translateY(12px) scale(.98);}to{opacity:1;transform:none;}}
+.partner-person{display:flex;align-items:center;gap:12px;padding:14px;border:2px solid var(--ink);border-radius:16px;background:var(--honey-soft);}
+.partner-person .avatar{width:46px;height:46px;font-size:16px;}
+.partner-person .who{flex:1;min-width:0;}
+.partner-person .who b{font-family:var(--font-display);font-size:16px;}
+.partner-person .who span{display:block;font-size:10.5px;color:var(--sub);margin-top:2px;}
+.partner-person .who .mini-stats{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;}
+.partner-person .who .mini-stats span{display:inline;font-size:10px;color:var(--faint);margin:0;}
+.partner-person .who .mini-stats b{color:var(--sky);font-size:11px;}
+.share-card{display:flex;align-items:center;gap:12px;background:var(--mint-soft);border:2px dashed rgba(47,125,99,.35);border-radius:16px;padding:14px 16px;}
+.share-card .ico-big{width:38px;height:38px;border-radius:12px;background:#fff;border:1.5px solid var(--line-strong);display:grid;place-items:center;color:var(--sky);flex:none;}
+.share-card .txt{flex:1;}
+.share-card b{font-size:12.5px;display:block;}
+.share-card span{font-size:10.5px;color:var(--sub);display:block;margin-top:2px;}
+.group-card{display:flex;align-items:center;gap:12px;background:#fff;border:1.5px solid var(--line-strong);border-radius:16px;padding:14px 16px;}
+.group-card .faces{display:flex;}
+.group-card .faces .avatar{margin-left:-7px;border:2px solid #fff;box-shadow:0 0 0 1px var(--ink);}
+.group-card .faces .avatar:first-child{margin-left:0;}
+.group-card .txt{flex:1;}
+.group-card b{font-size:12.5px;}
+.group-card span{display:block;font-size:10px;color:var(--faint);margin-top:2px;}
+
+/* 步 3 */
+.compare-wrap{display:grid;gap:16px;}
+.compare-main{background:#fff;border:2px solid var(--ink);border-radius:22px;box-shadow:7px 8px 0 var(--shadow);padding:18px 16px;min-width:0;}
+.compare-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.compare-head h2{font-family:var(--font-display);font-size:20px;flex:1;min-width:150px;}
+.people{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sub);}
+.people .avatar{width:26px;height:26px;font-size:10px;border:2px solid #fff;box-shadow:0 0 0 1px var(--ink);}
+.people .vs{font-family:var(--font-hand);font-size:12px;color:var(--faint);}
+.cmp-grid{margin-top:14px;}
+.cmp-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;font-size:10px;color:var(--faint);}
+.cmp-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid rgba(38,53,49,.2);margin-right:4px;vertical-align:-1px;}
+.slots{display:grid;gap:12px;align-content:start;}
+.slot-card{background:#fff;border:2px solid var(--line-strong);border-radius:16px;padding:14px;box-shadow:3px 4px 0 var(--shadow);}
+.slot-card h3{font-family:var(--font-display);font-size:14px;display:flex;align-items:center;gap:6px;}
+.slot-card h3 .dot{width:8px;height:8px;border-radius:50%;background:var(--mint);border:1.5px solid var(--ink);}
+.slot-card > p{font-size:11px;color:var(--faint);margin-top:4px;}
+.free-list{display:grid;gap:8px;margin-top:11px;}
+.free{display:flex;align-items:center;gap:8px;border:1.5px dashed var(--line-strong);border-radius:11px;padding:8px 10px;background:#FBFCFB;transition:border-color .2s,background .2s;}
+.free:hover{border-color:var(--mint);background:var(--mint-soft);}
+.free .when{flex:1;min-width:0;}
+.free .when b{display:block;font-size:11px;}
+.free .when span{display:block;font-size:9.5px;color:var(--faint);}
+.free .btn{font-size:10px;padding:4px 9px;box-shadow:2px 2px 0 var(--ink);}
+.same-note{background:var(--honey-soft);border:1.5px dashed var(--line-strong);border-radius:12px;padding:10px 12px;font-size:11px;line-height:1.6;color:#6B4A1E;margin-top:11px;}
+.same-note b{color:var(--ink);}
+.sent-card{display:none;background:var(--mint-soft);border:2px solid var(--mint);border-radius:16px;padding:14px;font-size:11.5px;line-height:1.6;color:#2F5A4C;}
+.sent-card.show{display:block;animation:resultIn .4s var(--ease-out);}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:26px;z-index:1100;transform:translate(-50%,20px);opacity:0;visibility:hidden;
+  background:var(--ink);color:#FDFDFC;border-radius:999px;padding:9px 18px;font-size:12px;box-shadow:4px 5px 0 rgba(38,53,49,.24);transition:all .3s var(--ease-out);}
+.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible;}
+
+@media (max-width:699px){
+  .week-row .tip{display:none;}
+  .swipe-tip{display:flex;}
+}
+@media (min-width:700px){
+  .hero-grid{flex-direction:row;align-items:flex-start;justify-content:space-between;}
+  .mode-card{display:block;}
+  .step .lbl{display:inline;}
+  .invites{grid-template-columns:1fr 1fr;}
+}
+@media (min-width:980px){
+  .page-hero .wrap{padding:56px 24px 34px;}
+  .panel{padding:26px 24px 0;}
+  .sched-layout{grid-template-columns:minmax(0,1fr) 318px;align-items:start;}
+  .compare-wrap{grid-template-columns:minmax(0,1fr) 320px;align-items:start;}
+  .sched-main{padding:22px;}
+  .sched-head h2{font-size:23px;}
+  .tt{min-width:0;}
+  .tt-time{height:50px;}
+  .course{top:calc(var(--row) * 50px + 3px);height:calc(var(--span) * 50px - 6px);}
+  .tt-col{background-image:repeating-linear-gradient(180deg,transparent 0 49px,var(--line) 49px 50px);}
+}
+@media (prefers-reduced-motion:reduce){
+  .panel.active .course{animation:none;}
+}
+@keyframes riseIn{from{opacity:0;transform:translateY(18px) rotate(-1deg);}to{opacity:1;transform:none;}}
+@keyframes popIn{0%{opacity:0;transform:scale(.5) rotate(-14deg);}65%{opacity:1;transform:scale(1.06) rotate(2deg);}100%{opacity:1;transform:none;}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="paw" viewBox="0 0 100 100"><g fill="currentColor"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)"/></g></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="page-wipe" data-wipe aria-hidden="true">
+  <svg class="wipe-paw" viewBox="0 0 100 100"><g fill="#C9853D"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)"/></g></svg>
+</div>
+<div class="paw-cursor" data-cursor aria-hidden="true">
+  <svg viewBox="0 0 100 100"><g class="core"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)"/></g></svg>
+</div>
+<div class="scroll-paw" data-scroll-paw aria-hidden="true">
+  <span class="rail"></span>
+  <svg class="walker" viewBox="0 0 100 100"><g fill="#6FC7B1"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5"/></g></svg>
+</div>
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-logo"><img src="assets/logo-m-96.png" alt="啫喱小站 logo"></span>
+      <span class="brand-text"><span class="brand-name">啫喱小站</span><span class="brand-sub">浙江理工福瑞圈</span></span>
+    </a>
+    <nav class="nav-desktop" aria-label="主导航">
+      <a class="nav-link" href="index.html">首页</a>
+      <a class="nav-link" href="index.html#about">社团介绍</a>
+      <a class="nav-link" href="gallery.html">图片展示</a>
+      <a class="nav-link" href="events.html">活动</a>
+      <a class="nav-link active" href="schedule.html">课表</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn-login" href="#">登录</a>
+      <a class="btn btn-primary btn-sm" href="#" data-magnetic><svg class="ico" aria-hidden="true"><use href="#paw"/></svg>注册</a>
+      <button class="menu-btn" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="mobileMenu"><span></span><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+
+<nav class="mobile-menu" id="mobileMenu" aria-label="手机导航">
+  <a href="index.html">首页</a>
+  <a href="index.html#about">社团介绍</a>
+  <a href="gallery.html">图片展示</a>
+  <a href="events.html">活动与公告</a>
+  <a href="schedule.html" class="active">课表工具</a>
+  <div class="mm-foot"><a class="btn btn-ghost" href="#">登录</a><a class="btn btn-primary" href="#">注册</a></div>
+</nav>
+
+<main>
+  <section class="page-hero">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <span class="sticker hero-sticker mint"><span class="dot"></span>课表工具</span>
+          <h1>找个课搭子，<br><span class="mark">一起上课。</span></h1>
+          <p>把课表变成一张可以一起看的时间地图，找到共同空闲，也许还能发现同一间教室的偶遇。</p>
+        </div>
+        <div class="mode-card">
+          <span>当前模式</span>
+          <b id="modeName">我的课表</b>
+          <span class="mode-week" id="modeWeek">2026 秋 · 第 12 周</span>
+        </div>
+      </div>
+    </div>
+    <div class="steps" aria-label="课表对比步骤">
+      <button class="step active" type="button" data-step-btn="1"><span class="n">1</span><span class="lbl">上传课表</span></button>
+      <span class="bar"><i></i></span>
+      <button class="step" type="button" data-step-btn="2"><span class="n">2</span><span class="lbl">选择对象</span></button>
+      <span class="bar"><i></i></span>
+      <button class="step" type="button" data-step-btn="3"><span class="n">3</span><span class="lbl">查看结果</span></button>
+    </div>
+  </section>
+
+  <!-- 第一步 -->
+  <section class="panel active" data-panel="1">
+    <div class="sched-layout">
+      <div class="sched-main">
+        <div class="sched-head">
+          <div>
+            <h2>我的课表</h2>
+            <p>从课表架挑一张使用，再找一位课搭子。</p>
+          </div>
+          <div class="count-badge"><b>9</b><span>条课程 / 日程</span></div>
+        </div>
+
+        <div class="shelf">
+          <button class="shelf-item active" type="button"><span class="dot"></span>2026 秋 · 主课表</button>
+          <button class="shelf-item archived" type="button"><span class="dot"></span>2025 春 · 存档</button>
+          <button class="shelf-item add" type="button">＋ 新建课表</button>
+        </div>
+
+        <div class="week-row">
+          <span class="label">查看周次</span>
+          <div class="weeks">
+            <button class="week" type="button">10</button>
+            <button class="week" type="button">11</button>
+            <button class="week active" type="button">12</button>
+            <button class="week" type="button">13</button>
+          </div>
+          <span class="spacer"></span>
+          <span class="tip">点空白格新增，拖动卡片换时间段</span>
+        </div>
+
+        <div class="tt-scroll">
+          <div class="tt">
+            <div class="tt-head">
+              <span></span><span>周一</span><span>周二</span><span class="today">周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span>
+            </div>
+            <div class="tt-grid">
+              <div class="tt-times">
+                <div class="tt-time"><b>1-2</b><span>08:00</span></div>
+                <div class="tt-time"><b></b><span>08:50</span></div>
+                <div class="tt-time"><b>3-4</b><span>10:10</span></div>
+                <div class="tt-time"><b></b><span>11:00</span></div>
+                <div class="tt-time"><b>5-6</b><span>13:30</span></div>
+                <div class="tt-time"><b></b><span>14:20</span></div>
+                <div class="tt-time"><b>7-8</b><span>15:40</span></div>
+                <div class="tt-time"><b></b><span>16:30</span></div>
+              </div>
+
+              <div class="tt-col">
+                <div class="course" style="--row:0;--span:2;--i:0"><b>高等数学</b><span>3-205</span><span class="room">必修</span></div>
+                <div class="course" style="--row:2;--span:2;--i:1"><b>大学英语</b><span>2-108</span></div>
+              </div>
+              <div class="tt-col">
+                <div class="course" style="--row:2;--span:2;--i:2"><b>数据结构</b><span>1-402</span></div>
+                <div class="course dash" style="--row:5;--span:2;--i:3"><b>摄影基础</b><span>艺术楼 · 外拍</span></div>
+              </div>
+              <div class="tt-col">
+                <div class="course" style="--row:4;--span:2;--i:4"><b>体育（羽毛球）</b><span>体育馆</span></div>
+                <div class="course dash" style="--row:6;--span:2;--i:5"><b>夜跑小队</b><span>操场 · 个人日程</span></div>
+              </div>
+              <div class="tt-col">
+                <div class="course" style="--row:0;--span:2;--i:6"><b>毛概</b><span>4-201</span></div>
+              </div>
+              <div class="tt-col">
+                <div class="course" style="--row:2;--span:2;--i:7"><b>设计基础</b><span>艺术楼 302</span></div>
+                <div class="course dash" style="--row:6;--span:2;--i:8"><b>社团例会</b><span>学生活动中心</span></div>
+              </div>
+              <div class="tt-col"></div>
+              <div class="tt-col"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="swipe-tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>左右滑动，看完整一周</div>
+
+        <div class="tt-legend">
+          <span><i style="background:var(--mint-soft)"></i>课程</span>
+          <span><i style="background:#fff;border-style:dashed;border-color:var(--mint)"></i>个人日程</span>
+          <span><i style="background:var(--honey)"></i>需要留意</span>
+          <span>作息可在「作息设置」里改，只影响这一张课表</span>
+        </div>
+
+        <div class="sched-foot">
+          <p>公开后，圈友能看到课程详情和日程占用时间；个人日程的名称、地点仅自己可见，原始文件保持私有。</p>
+          <button class="btn btn-primary btn-sm" type="button" data-go-step="2">找课搭子 <svg class="ico" aria-hidden="true"><use href="#arrow"/></svg></button>
+        </div>
+
+        <div class="invites">
+          <div class="invite" data-invite>
+            <span class="avatar b">墨</span>
+            <span class="txt"><b>墨羽 想约你夜跑</b><span>周三 19:00 · 操场 · 待回应</span></span>
+            <span class="acts">
+              <button class="btn btn-honey" type="button" data-accept>同意</button>
+              <button class="btn btn-ghost" type="button" data-decline>婉拒</button>
+            </span>
+            <span class="confirmed">✓ 已确认</span>
+          </div>
+          <div class="invite" data-invite>
+            <span class="avatar c">团</span>
+            <span class="txt"><b>团子 发来观影会邀请</b><span>周五 19:00 · 3 号楼 205 · 待回应</span></span>
+            <span class="acts">
+              <button class="btn btn-honey" type="button" data-accept>同意</button>
+              <button class="btn btn-ghost" type="button" data-decline>婉拒</button>
+            </span>
+            <span class="confirmed">✓ 已确认</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="side">
+        <div class="side-card">
+          <h3><span class="mini-dot"></span>添加新课表</h3>
+          <div class="drop" role="button" tabindex="0">
+            <span class="file-ico">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+            </span>
+            <b>拖入文件，或点击选择</b>
+            <span>支持 .ics / .txt / .pdf / .html / .csv<br>PDF 只解析预览，不保存原文件</span>
+            <div class="filetypes"><span>.ICS</span><span>.PDF</span><span>.CSV</span><span>.TXT</span></div>
+          </div>
+          <div class="tips">
+            <span>教室信息越完整，对比越准确</span>
+            <span>课表可随时切换「仅自己 / 公开中」</span>
+            <span>也可用浏览器扩展读取教务课表</span>
+          </div>
+        </div>
+
+        <div class="side-card">
+          <h3><span class="mini-dot" style="background:var(--mint)"></span>我的课表架</h3>
+          <div class="shelf-list">
+            <div class="shelf-row active">
+              <span class="grip">⋮⋮</span>
+              <span class="name"><b>2026 秋 · 主课表</b><span>9 条 · 2026-09-08</span></span>
+              <button class="switch on" type="button" aria-label="公开状态"></button>
+            </div>
+            <div class="shelf-row">
+              <span class="grip">⋮⋮</span>
+              <span class="name"><b>2025 春 · 存档</b><span>已存档 · 12 条</span></span>
+              <button class="switch" type="button" aria-label="公开状态"></button>
+            </div>
+          </div>
+          <p style="font-size:10px;color:var(--faint);margin-top:9px;line-height:1.55">公开中：圈友可以查看课程和空闲时间；个人日程名称仍然保密。</p>
+        </div>
+
+        <div class="side-card">
+          <h3><span class="mini-dot" style="background:var(--honey)"></span>本周小提示</h3>
+          <p style="font-size:11px;color:var(--sub);line-height:1.7;margin-top:7px">周三下午两节连堂后面是空的，正好去操场转一圈。别忘了把「夜跑小队」设成公开，朋友才知道你今天有空。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 第二步 -->
+  <section class="panel" data-panel="2">
+    <div class="partner-wrap">
+      <div class="partner-card">
+        <h2>想和谁对一对？</h2>
+        <p>输入圈友的昵称。对方把课表设为「公开中」时，你才能看到课程与空闲时间。</p>
+        <div class="search-row">
+          <label class="input">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="color:var(--faint)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+            <input id="partnerInput" value="墨羽" placeholder="输入昵称，例如：墨羽" aria-label="输入要对比的圈友昵称">
+          </label>
+          <button class="btn btn-primary" type="button" id="searchBtn">查找课表</button>
+        </div>
+
+        <div class="partner-result" id="partnerResult">
+          <div class="partner-person">
+            <span class="avatar b">墨</span>
+            <span class="who">
+              <b>墨羽</b>
+              <span>公开课表 · 2026 秋 · 信息学院</span>
+              <span class="mini-stats"><span><b>24</b> 节课</span><span><b>12</b> 段空闲</span><span><b>3</b> 间同教室</span></span>
+            </span>
+            <button class="btn btn-honey btn-sm" type="button" data-go-step="3">开始对比</button>
+          </div>
+          <p style="font-size:10.5px;color:var(--faint);margin-top:8px">对比时会重新读取双方最新课表，对方撤回公开后就看不到了。</p>
+        </div>
+      </div>
+
+      <div class="share-card">
+        <span class="ico-big">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>
+        </span>
+        <span class="txt"><b>不想搜昵称？把链接发给对方</b><span>对方打开后直接进入对比，不需要先找到人。</span></span>
+        <button class="btn btn-ghost btn-sm" type="button" id="copyBtn">复制链接</button>
+      </div>
+
+      <div class="group-card">
+        <span class="faces"><span class="avatar">团</span><span class="avatar b">墨</span><span class="avatar c">夜</span><span class="avatar">影</span></span>
+        <span class="txt"><b>周五观影小组 · 4 人</b><span>已找到 2 段所有人都空的时间</span></span>
+        <button class="btn btn-ghost btn-sm" type="button">看看</button>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">
+        <button class="btn btn-ghost" type="button" data-go-step="1">← 回到我的课表</button>
+        <button class="btn btn-primary" type="button" data-go-step="3">直接看结果 <svg class="ico" aria-hidden="true"><use href="#arrow"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 第三步 -->
+  <section class="panel" data-panel="3">
+    <div class="compare-wrap">
+      <div class="compare-main">
+        <div class="compare-head">
+          <h2>你们的空闲时间</h2>
+          <div class="people">
+            <span class="avatar" aria-label="我">我</span>
+            <span class="vs">×</span>
+            <span class="avatar b">墨</span><span>墨羽</span>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="button" data-go-step="2">换个对象</button>
+        </div>
+
+        <div class="tt cmp-grid">
+          <div class="tt-head">
+            <span></span><span>周一</span><span>周二</span><span class="today">周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span>
+          </div>
+          <div class="tt-grid">
+            <div class="tt-times">
+              <div class="tt-time"><b>1-2</b><span>08:00</span></div>
+              <div class="tt-time"><b></b><span>08:50</span></div>
+              <div class="tt-time"><b>3-4</b><span>10:10</span></div>
+              <div class="tt-time"><b></b><span>11:00</span></div>
+              <div class="tt-time"><b>5-6</b><span>13:30</span></div>
+              <div class="tt-time"><b></b><span>14:20</span></div>
+              <div class="tt-time"><b>7-8</b><span>15:40</span></div>
+              <div class="tt-time"><b></b><span>16:30</span></div>
+            </div>
+
+            <div class="tt-col">
+              <div class="course orange" style="--row:0;--span:4;--i:0"><b>有课</b><span>高等数学 / 英语</span></div>
+            </div>
+            <div class="tt-col">
+              <div class="course orange" style="--row:2;--span:2;--i:1"><b>有课</b><span>数据结构</span></div>
+              <div class="course orange" style="--row:5;--span:2;--i:2"><b>有课</b><span>摄影基础</span></div>
+            </div>
+            <div class="tt-col">
+              <div class="course orange" style="--row:4;--span:2;--i:3"><b>有课</b><span>体育</span></div>
+              <div class="course free" style="--row:6;--span:2;--i:4"><b>都空 ✓</b><span>推荐：夜跑</span></div>
+            </div>
+            <div class="tt-col">
+              <div class="course same" style="--row:0;--span:2;--i:5"><b>同教室</b><span>4-201 · 毛概</span></div>
+            </div>
+            <div class="tt-col">
+              <div class="course orange" style="--row:2;--span:2;--i:6"><b>有课</b><span>设计基础</span></div>
+              <div class="course free" style="--row:6;--span:2;--i:7"><b>都空 ✓</b><span>推荐：散步</span></div>
+            </div>
+            <div class="tt-col">
+              <div class="course free" style="--row:0;--span:4;--i:8"><b>都空</b><span>整块下午</span></div>
+            </div>
+            <div class="tt-col">
+              <div class="course free" style="--row:0;--span:8;--i:9"><b>都空</b><span>周末随缘</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cmp-legend">
+          <span><i style="background:var(--mint-soft)"></i>双方都空</span>
+          <span><i style="background:#F7E6D2"></i>有一方有课</span>
+          <span><i style="background:var(--honey)"></i>同一间教室</span>
+          <span>按第 12 周计算 · 已重新读取双方课表</span>
+        </div>
+      </div>
+
+      <aside class="slots">
+        <div class="slot-card">
+          <h3><span class="dot"></span>可以约的时间</h3>
+          <p>按空闲长度排序，点一下就能发邀约。</p>
+          <div class="free-list">
+            <div class="free">
+              <span class="when"><b>周三 17:40 – 19:30</b><span>操场 · 2 小时都空</span></span>
+              <button class="btn btn-honey" type="button" data-invite-btn>约夜跑</button>
+            </div>
+            <div class="free">
+              <span class="when"><b>周五 15:40 – 18:00</b><span>艺术楼附近 · 都空</span></span>
+              <button class="btn btn-ghost" type="button" data-invite-btn>发邀约</button>
+            </div>
+            <div class="free">
+              <span class="when"><b>周六 10:00 – 16:00</b><span>整块周末 · 都空</span></span>
+              <button class="btn btn-ghost" type="button" data-invite-btn>发邀约</button>
+            </div>
+          </div>
+          <div class="same-note"><b>意外发现：</b>周四 1-2 节你们都在 <b>4-201</b> 上毛概，也许可以坐近一点。</div>
+          <div class="sent-card" id="sentCard">邀约已发出。对方同意后会同时出现在双方的日程里，像课表里多了一张小纸条。</div>
+        </div>
+
+        <div class="slot-card">
+          <h3><span class="dot" style="background:var(--honey)"></span>对方课表状态</h3>
+          <p>墨羽 · 2026 秋 · 公开中</p>
+          <div class="people" style="margin-top:10px">
+            <span class="avatar b">墨</span>
+            <span style="font-size:11px;color:var(--sub)">24 节课 · 12 段空闲 · 更新于今天</span>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="button" style="margin-top:12px;width:100%">查看对方公开课表</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="footer-wrap">
+  <div class="footer-fur" aria-hidden="true"></div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <span class="footer-logo"><img src="assets/logo-m-96.png" alt=""></span>
+          <div><div class="footer-name">啫喱小站</div><div class="footer-sub">浙江理工大学 · 福瑞同好社团</div></div>
+        </div>
+        <nav class="footer-links" aria-label="页脚导航"><a href="#">用户协议</a><a href="#">隐私政策</a><a href="#">版权声明</a><a href="#">联系我们</a></nav>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 啫喱小站 · 保留所有权利</span>
+        <span class="footer-stamp"><svg width="14" height="14" aria-hidden="true"><use href="#paw"/></svg>下次见，记得带爪印</span>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<button class="to-top" type="button" data-to-top aria-label="回到顶部">
+  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+</button>
+
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  'use strict';
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var steps = Array.prototype.slice.call(document.querySelectorAll('.step'));
+  var bars = Array.prototype.slice.call(document.querySelectorAll('.steps .bar i'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('[data-panel]'));
+  var modeName = document.getElementById('modeName');
+  var modeWeek = document.getElementById('modeWeek');
+  var toast = document.getElementById('toast');
+  var toastTimer = null;
+  var names = { '1': '我的课表', '2': '寻找搭子', '3': '对比结果' };
+
+  function go(step) {
+    steps.forEach(function (s) {
+      var n = parseInt(s.getAttribute('data-step-btn'), 10);
+      s.classList.toggle('active', n === step);
+      s.classList.toggle('done', n < step);
+    });
+    bars.forEach(function (b, i) { b.style.setProperty('--p', step > i + 1 ? 1 : 0); });
+    panels.forEach(function (p) {
+      p.classList.toggle('active', parseInt(p.getAttribute('data-panel'), 10) === step);
+    });
+    modeName.textContent = names[String(step)] || '我的课表';
+    modeWeek.textContent = step === 3 ? '第 12 周 · 与墨羽对比' : '2026 秋 · 第 12 周';
+    if (!reduce) window.scrollTo({ top: Math.max(0, document.querySelector('.steps').getBoundingClientRect().top + window.scrollY - 90), behavior: 'smooth' });
+  }
+
+  steps.forEach(function (s) {
+    s.addEventListener('click', function () { go(parseInt(s.getAttribute('data-step-btn'), 10)); });
+  });
+  document.querySelectorAll('[data-go-step]').forEach(function (b) {
+    b.addEventListener('click', function () { go(parseInt(b.getAttribute('data-go-step'), 10)); });
+  });
+
+  /* 周切换 */
+  document.querySelectorAll('.week').forEach(function (w) {
+    w.addEventListener('click', function () {
+      document.querySelectorAll('.week').forEach(function (x) { x.classList.remove('active'); });
+      w.classList.add('active');
+      modeWeek.textContent = '2026 秋 · 第 ' + w.textContent + ' 周';
+      showToast('已切到第 ' + w.textContent + ' 周');
+    });
+  });
+
+  /* 课表架 / 公开开关 */
+  document.querySelectorAll('.shelf-item').forEach(function (s) {
+    s.addEventListener('click', function () {
+      if (s.classList.contains('add')) { showToast('新课表：拖入文件或新建空白课表'); return; }
+      document.querySelectorAll('.shelf-item').forEach(function (x) { x.classList.remove('active'); });
+      s.classList.add('active');
+    });
+  });
+  document.querySelectorAll('.switch').forEach(function (sw) {
+    sw.addEventListener('click', function () {
+      sw.classList.toggle('on');
+      showToast(sw.classList.contains('on') ? '已设为公开，圈友可以看你的空闲时间' : '已设为仅自己可见');
+    });
+  });
+
+  /* 邀约 */
+  document.querySelectorAll('[data-accept]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var card = b.closest('[data-invite]');
+      card.classList.add('done');
+      showToast('已同意，日程里多了一条小纸条');
+    });
+  });
+  document.querySelectorAll('[data-decline]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var card = b.closest('[data-invite]');
+      card.style.opacity = '.45';
+      card.querySelector('.acts').style.display = 'none';
+      card.querySelector('.txt span').textContent = '已婉拒';
+      showToast('已婉拒，下次再约');
+    });
+  });
+
+  /* 第二步 */
+  var searchBtn = document.getElementById('searchBtn');
+  var partnerResult = document.getElementById('partnerResult');
+  if (searchBtn) {
+    searchBtn.addEventListener('click', function () {
+      partnerResult.classList.add('show');
+      showToast('找到 1 位公开课表的圈友');
+    });
+  }
+  var copyBtn = document.getElementById('copyBtn');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      var done = function () { copyBtn.textContent = '已复制'; showToast('对比链接已复制，发给对方就行'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(location.href).then(done, done);
+      } else { done(); }
+      window.setTimeout(function () { copyBtn.textContent = '复制链接'; }, 2200);
+    });
+  }
+
+  /* 第三步 */
+  document.querySelectorAll('[data-invite-btn]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var sent = document.getElementById('sentCard');
+      sent.classList.add('show');
+      b.textContent = '已发送';
+      b.disabled = true;
+      b.style.opacity = '.65';
+      showToast('邀约已发送，等对方回应');
+    });
+  });
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () { toast.classList.remove('show'); }, 2400);
+  }
+})();
+</script>
+</body>
+</html>
