@@ -72,6 +72,17 @@
 - 不建议把对象存储桶设为可任意写入的公开桶。上传应由后端签发短时效预签名 URL，或由后端代理上传。
 - `img` 域名可以切换为自定义 CDN/代理域名，但数据库保存对象 Key，不应把某个 CDN 域名永久写入每条图片记录。
 
+### 0.4 设计稿目录与分支约定
+
+`design/` 存放甲方确认前的高保真静态设计稿，只用于评审与视觉对照，**不参与 frontend 构建，也不会被打包进 EdgeOne Pages 产物**。当前版本为 `design/motion-v1/`，包含首页、图片展示、课表工具、活动公告四个页面，以及共享的 `assets/site.css`、`assets/site.js` 和 `assets/logo-m-96.png`。
+
+约定：
+- 设计稿是纯 HTML/CSS/JS，可离线双击打开，不引用 CDN、外部字体或第三方脚本。
+- 设计令牌（纸白、薄荷、暖橙、蜂蜜黄、墨色，胶囊按钮，纸纹）以 `design/motion-v1/assets/site.css` 顶部的 `:root` 为唯一来源；迁移到 Vue 时复制到 `frontend/src/style.css` 或扩展 `tailwind.config`，不要在两处各自维护一套色值。
+- 设计分支命名为 `design/<版本>`，例如本分支 `design/motion-v1`；合并前必须经甲方确认视觉。
+- 设计稿中的报名、候补、上传、复制链接等交互只演示状态变化，接入真实接口时以现有 API 为准，不得把页面里的示例数据当成真实数据。
+- 本轮设计未新增任何后端参数、接口或数据库字段，因此 `docs/API.md` 无需同步。后续若设计评审导致接口变更（新增查询参数、响应字段或端点），必须先更新 `docs/API.md` 与 Pydantic Schema，再改前端调用。
+
 ---
 
 ## 一、核心架构
@@ -162,6 +173,15 @@ furry-zjut/
 │   ├── migrations/                  # Alembic
 │   ├── tests/
 │   └── pyproject.toml
+│
+├── design/                        # 高保真设计稿（不参与构建）
+│   └── motion-v1/                 # 动效版：四个页面 + 共享样式/脚本
+│       ├── index.html
+│       ├── gallery.html
+│       ├── schedule.html
+│       ├── events.html
+│       ├── assets/
+│       └── 动效与落地说明.md
 │
 ├── deploy/
 │   ├── nginx/                    # 宝塔 API 站点配置模板
