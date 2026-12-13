@@ -18,7 +18,7 @@
     localLoaded = true
     var link = document.createElement('link')
     link.rel = 'stylesheet'
-    link.href = '/fonts/fonts.css'
+    link.href = '/fonts/fonts.css?v=20261213'
     document.head.appendChild(link)
     console.info('[fonts] Google Fonts 不可用，回退到本地鸿蒙字体')
   }

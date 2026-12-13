@@ -42,14 +42,14 @@ export default {
         display: [
           'YouYuan',
           '幼圆',
-          'HarmonyOS Sans SC',
           'Noto Sans SC',
+          'HarmonyOS Sans SC',
           'Microsoft YaHei',
           'sans-serif',
         ],
         sans: [
-          'HarmonyOS Sans SC',
           'Noto Sans SC',
+          'HarmonyOS Sans SC',
           'PingFang SC',
           'Microsoft YaHei',
           'system-ui',
