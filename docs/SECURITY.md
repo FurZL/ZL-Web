@@ -26,14 +26,15 @@
 - 前端只保存 `localStorage.auth_session=1` 作为“可能已登录”的标记；退出登录、刷新失败或服务端撤销会话后清除。
 - Cookie 刷新和登出按 `FRONTEND_ORIGINS` 严格校验 Origin，缺失时检查 Referer；登录请求带 Origin 时也校验。无 Cookie 的显式 refresh body 客户端不依赖此校验。CORS 必须限定来源并允许凭据，禁止 `* + credentials`。
 - 每次刷新轮换令牌；重放已撤销令牌会撤销同一会话族，PostgreSQL 事务锁串行化同族刷新。浏览器支持 Web Locks 时跨标签页串行刷新；不支持时并发可能触发重放保护，需要重新登录。已签发 Access Token 在过期前仍有效。
-- 旧版灰度兼容默认关闭；启用时只接受满足时间边界的无 `purpose` 旧 Access Token，截止点加原 TTL 后自动失效。旧版实例刷新不会传递会话族，过渡期不能保证跨版本重放检测；过渡后应移除兼容配置。详见 `DEPLOYMENT.md`。
-- QQ OAuth 使用 Redis 保存 10 分钟有效、一次性消费的 `state` 和未绑定临时凭证；回调地址固定为 `https://www.furzl.cn/oauth/qq`，`return_to` 只接受站内绝对路径。
-- `QQ_APP_ID` / `QQ_APP_KEY` 只从环境变量或 Secret 注入，不写入 `site_settings`、不返回前端；后台 Provider 测试只返回是否配置与回调地址。
-- 登录、绑定、解绑和 OAuth 开始/完成均要校验账号状态；未审批/禁用账号不能通过 QQ 绕过审批。
+- 旧版灰度兼容默认关闭；启用时只接受满足时间边界的无 `purpose` 旧 Access Token，截止点加原 TTL 后自动失效。旧版实例刷新不会传递会话族，过渡期不能保证跨版本重放检测；过渡后应移除兼容配置。
+- 第三方登录（QQ OAuth 与 VDS Account PKCE `S256`）使用 Redis 保存 10 分钟有效、一次性消费的 `state` 和未绑定临时凭证；回调地址分别为 `https://www.furzl.cn/oauth/qq` 与 `https://www.furzl.cn/oauth/vds`，`return_to` 只接受站内绝对路径。未绑定凭据登录绑定时，同一 `oauth_token` 连续输错密码 5 次即作废。
+- `QQ_APP_ID` / `QQ_APP_KEY` 与 `VDS_APP_ID` / `VDS_APP_SECRET` 只从环境变量或 Secret 注入，不写入 `site_settings`、不返回前端；后台 Provider 测试只返回是否配置与回调地址。
+- 登录、刷新令牌（校验 `status == "active" and is_active`）、绑定、解绑和 OAuth 开始/完成均校验账号状态；未审批/禁用账号不能绕过审批。
 
-## 待完成的安全工作（2026-11-26）
+## 待完成的安全工作（2026-12-13）
 
-- ~~滑块挑战响应包含用于校验的 `gap_x`~~（已修复：现已改为服务端 Pillow 渲染拼图，`gap_x` 仅存 Redis 不下发，并补充 `/captcha/challenge` 30/60s 限流）。
+- ~~滑块挑战响应包含用于校验的 `gap_x`~~（已修复：服务端 Pillow 渲染拼图，`gap_x` 仅存 Redis 不下发，并补充 `/captcha/challenge` 限流）。
+- ~~活动报名幂等键未限定活动与用户、停用账号刷新绕过、OAuth 绑定无失败锁定~~（已于 2026-12-03 修复并补齐回归测试）。
 - 管理员 MFA 尚未实现；认证失败与安全事件尚缺完整审计。
 - 管理员对用户、设置、图片与举报、公告、活动和动态页面的修改，以及课表运营配置，已写入 PostgreSQL 审计表；管理员可按对象、动作、操作者和时间筛选。登录失败和用户个人课表/群组变更尚未覆盖。
 - 审计与业务数据库修改同事务，敏感字段只记录字段名而不记录内容；记录不是不可篡改账本，数据库管理员仍可修改或删除，需靠独立权限及备份/外部归档增强保护。

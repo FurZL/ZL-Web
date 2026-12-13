@@ -9,8 +9,8 @@
 
 | 文件 | 用途 |
 |---|---|
-| `README.md` | 项目总览：部署边界、目录结构、快速开始、开发进度表与变更记录 |
-| `AGENTS.md` | 项目架构与实施规范（完整技术约定、数据模型、API 清单、部署方案） |
+| `README.md` | 项目总览：核心功能、技术栈与部署边界、本地开发与生产部署指南 |
+| `AGENTS.md` | AI 网页设计与工程规范（视觉令牌、组件/框规范、页面清单与文档地图） |
 | `DESIGN-BRIEF.md` | 页面设计说明书（各页面布局、用户角色、导航规则、色彩语义、移动端要求） |
 | `.env.example` | 环境变量模板（DATABASE_URL、REDIS_URL、COS_*、SMTP_*、OTP_*、认证 Cookie、QQ OAuth、COS_DEV_PREFIX、SECRET_KEY、PROFILE_LAYOUT_MAX_BLOCKS 等占位值，不含真实密钥） |
 | `.gitignore` | 项目根 Git 忽略规则（.env、__pycache__、node_modules、venv 等） |
@@ -35,8 +35,6 @@
 | `.env.development` | 开发环境变量（VITE_API_BASE_URL → http://localhost:8000/api/v1） |
 | `.env.production` | 生产环境变量（VITE_API_BASE_URL） |
 | `.gitignore` | 前端 Git 忽略规则（dist、node_modules 等） |
-| `vite-server.log` | Vite 开发服务器运行日志（临时文件，可安全删除） |
-| `vite-server.err` | Vite 开发服务器错误日志（临时文件，可安全删除） |
 | `scripts/generate-sitemap.mjs` | 构建后生成 `dist/sitemap.xml` 与 `dist/robots.txt`；只收录首页、社团介绍、图片展示、活动和四个法律页面，排除登录、管理后台、个人主页等私密路由 |
 
 ### frontend/public/ — 静态资源（原样输出到 dist/）
@@ -591,11 +589,10 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 默认 OpenAPI 的 135 个路径 / 159 个方法端点及函数索引，包括成绩快照、培养计划 PDF 预览和课表导入 |
+| `API.md` | 默认 OpenAPI 的 136 个路径 / 160 个方法端点及函数索引，包括社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
-| `DEPLOYMENT.md` | 部署说明（EdgeOne Pages + 宝塔 2C2G + 本机 PostgreSQL/Redis、关键步骤索引） |
-| `BT-DEPLOYMENT.md` | 宝塔生产部署、排障与备份操作说明 |
 | `SECURITY.md` | 安全基线（上线前 15 项检查清单、日志脱敏规则、HttpOnly Cookie 会话、OAuth/代理域注意事项） |
+| `UPDATE.md` | 开发进度与历史版本更新记录 |
 
 ### docs/ 文档变更记录（2026-11-19，历史）
 
@@ -604,8 +601,6 @@
 | `README.md` | 新增第三方登录/法律页面/图片代理说明、端口与 URL 对照、2026-11-19 变更总览；修正迁移 head 与 API 数量 |
 | `API.md` | 新增 QQ OAuth、第三方绑定、后台 OAuth 测试接口；更新 Cookie 会话、协议同意、代理域 URL、前端函数与服务索引 |
 | `WHATFILE.md` | 登记 9 个新增文件、6 个新增环境变量、2 个迁移、6 个 Tab 设置页及 QQ/法律页文件 |
-| `DEPLOYMENT.md` | 补充 QQ 回调、Cookie 跨域/HTTPS、EdgeOne 前端环境与 OAuth 上线检查 |
-| `BT-DEPLOYMENT.md` | 补充生产环境 QQ 变量、回调地址、HttpOnly Cookie 与代理域说明 |
 | `SECURITY.md` | 补充 7 天 Cookie、CSRF/CORS、QQ state、回调域名白名单、私有图片代理访问策略 |
 
 后续变更（含课表架命名/存档/排序与课表拖动）以 README「变更记录」和 `docs/API.md` 为准；本表仅保留 2026-11-19 的历史记录。
