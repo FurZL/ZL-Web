@@ -141,17 +141,19 @@ function decline() {
 
 <style scoped>
 .invitation-dialog-overlay {
-  background: rgb(31 27 51 / 42%);
-  backdrop-filter: blur(4px);
+  background: rgba(38, 53, 49, 0.34);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
 }
 
 .invitation-dialog-overlay > form {
   width: min(30rem, calc(100vw - 1.5rem));
   max-height: calc(100dvh - 1.5rem);
   overflow-y: auto;
-  border-radius: 1rem;
-  background: white;
-  color: theme('colors.ink');
-  box-shadow: theme('boxShadow.glass');
+  border-radius: 22px;
+  border: 2px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 6px 7px 0 var(--shadow);
 }
 </style>

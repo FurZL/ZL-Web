@@ -200,7 +200,7 @@ function cancel() {
   <Teleport to="body">
     <div v-if="show" class="dialog-overlay flex items-center justify-center p-4" @click.self="cancel">
       <div class="glass-card p-5 w-full max-w-lg">
-        <h2 class="text-lg font-bold text-ink">裁剪头像</h2>
+        <h2 class="font-display text-lg font-bold text-ink">裁剪头像</h2>
         <p class="text-xs text-sub mt-1">拖动方框选择区域，拖动右下角调整大小</p>
 
         <!-- 图片 + 裁剪框 -->
@@ -250,7 +250,7 @@ function cancel() {
               </div>
               <!-- 右下角调整手柄 -->
               <div
-                class="absolute w-5 h-5 bg-white rounded-sm cursor-nwse-resize border border-gray-400"
+                class="absolute w-5 h-5 bg-honey rounded-sm cursor-nwse-resize border-2 border-ink"
                 style="right: -4px; bottom: -4px;"
                 @pointerdown="onResizeDown"
                 @pointermove="onResizeMove"
@@ -264,11 +264,11 @@ function cancel() {
         <div v-if="imgLoaded" class="mt-4 flex items-center gap-4">
           <div>
             <p class="text-xs text-sub mb-1">预览 (128×128)</p>
-            <canvas ref="previewCanvas" class="w-16 h-16 rounded-full border border-white/60 shadow-soft" />
+            <canvas ref="previewCanvas" class="w-16 h-16 rounded-full border-2 border-ink shadow-[2px_3px_0_#D6E1DD]" />
           </div>
           <div>
             <p class="text-xs text-sub mb-1">小尺寸预览</p>
-            <canvas ref="smallPreviewCanvas" class="w-8 h-8 rounded-full border border-white/60 shadow-soft" />
+            <canvas ref="smallPreviewCanvas" class="w-8 h-8 rounded-full border-2 border-ink shadow-[2px_2px_0_#D6E1DD]" />
           </div>
         </div>
 

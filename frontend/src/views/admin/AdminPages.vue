@@ -223,7 +223,7 @@ function fmtDate(iso: string | null) {
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2">
             <h3 class="font-semibold text-ink truncate">{{ p.title }}</h3>
-            <span class="text-xs font-medium rounded-full px-2.5 py-0.5" :class="statusMap[p.status]?.cls ?? 'bg-gray-100 text-gray-600'">
+            <span class="text-xs font-medium rounded-full px-2.5 py-0.5" :class="statusMap[p.status]?.cls ?? 'bg-cream text-sub'">
               {{ statusMap[p.status]?.text ?? p.status }}
             </span>
             <code class="text-xs text-faint bg-cream border border-dashed border-[#C4D6D0] rounded px-2 py-0.5">/p/{{ p.slug }}</code>

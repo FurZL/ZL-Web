@@ -217,7 +217,7 @@ const sortedEvents = computed(() =>
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2">
             <h3 class="font-semibold text-ink truncate">{{ e.title }}</h3>
-            <span class="text-xs font-medium rounded-full px-2.5 py-0.5" :class="eventStatus[e.status]?.cls ?? 'bg-gray-100 text-gray-600'">
+            <span class="text-xs font-medium rounded-full px-2.5 py-0.5" :class="eventStatus[e.status]?.cls ?? 'bg-cream text-sub'">
               {{ eventStatus[e.status]?.text ?? e.status }}
             </span>
           </div>

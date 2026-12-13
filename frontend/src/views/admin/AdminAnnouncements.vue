@@ -178,7 +178,7 @@ const sortedAnnouncements = computed(() =>
             </span>
             <span
               class="text-xs font-medium rounded-full px-2.5 py-0.5"
-              :class="statusLabel[a.status]?.cls ?? 'bg-gray-100 text-gray-600'"
+              :class="statusLabel[a.status]?.cls ?? 'bg-cream text-sub'"
             >
               {{ statusLabel[a.status]?.text ?? a.status }}
             </span>
@@ -189,15 +189,15 @@ const sortedAnnouncements = computed(() =>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <button
-            class="text-xs px-3 py-1.5 rounded-lg border transition"
-            :class="a.is_pinned ? 'border-primary-300 text-primary-700 bg-primary-50' : 'border-gray-200 text-faint hover:border-primary-200'"
+            class="text-xs px-3 py-1.5 rounded-full border-[1.5px] font-semibold transition"
+            :class="a.is_pinned ? 'border-ink text-ink bg-honey-soft' : 'border-ink/20 text-sub bg-white hover:border-ink'"
             @click="togglePin(a)"
           >
             {{ a.is_pinned ? '取消置顶' : '置顶' }}
           </button>
           <button
-            class="text-xs px-3 py-1.5 rounded-lg border transition"
-            :class="a.status === 'published' ? 'border-emerald-300 text-emerald-700 bg-emerald-50' : 'border-gray-200 text-faint hover:border-emerald-200'"
+            class="text-xs px-3 py-1.5 rounded-full border-[1.5px] font-semibold transition"
+            :class="a.status === 'published' ? 'border-emerald-400 text-emerald-700 bg-emerald-50' : 'border-ink/20 text-sub bg-white hover:border-emerald-400'"
             @click="togglePublish(a)"
           >
             {{ a.status === 'published' ? '撤回' : '发布' }}

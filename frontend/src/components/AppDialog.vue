@@ -10,7 +10,7 @@ const { toast, confirmState, confirmYes, confirmNo } = useDialog()
     <transition name="toast">
       <div
         v-if="toast.visible"
-        class="fixed top-20 left-1/2 -translate-x-1/2 z-[300] px-6 py-3 rounded-xl2 bg-ink text-white text-sm shadow-glass"
+        class="fixed top-20 left-1/2 -translate-x-1/2 z-[300] px-5 py-2.5 rounded-full border-2 border-ink bg-honey text-ink text-sm font-bold shadow-[3px_4px_0_#263531]"
       >
         {{ toast.message }}
       </div>
@@ -21,11 +21,11 @@ const { toast, confirmState, confirmYes, confirmNo } = useDialog()
   <Teleport to="body">
     <div
       v-if="confirmState.visible"
-      class="fixed inset-0 z-[300] bg-black/40 flex items-center justify-center p-4"
+      class="dialog-overlay !z-[300]"
       @click.self="confirmNo"
     >
       <div class="glass-card p-6 w-full max-w-sm">
-        <p class="text-ink text-sm leading-relaxed">{{ confirmState.message }}</p>
+        <p class="text-ink text-sm font-medium leading-relaxed">{{ confirmState.message }}</p>
         <div class="mt-6 flex gap-3">
           <button class="btn-ghost flex-1 !py-2 text-sm" @click="confirmNo">取消</button>
           <button class="btn-primary flex-1 !py-2 text-sm" @click="confirmYes">确定</button>

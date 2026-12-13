@@ -287,7 +287,7 @@ const statusMap = MODERATION_STATUS
             <div class="mt-1 flex items-center gap-2">
               <span
                 class="text-xs font-medium rounded-full px-2 py-0.5"
-                :class="statusMap[selected?.moderation_status ?? '']?.cls ?? 'bg-gray-100 text-gray-600'"
+                :class="statusMap[selected?.moderation_status ?? '']?.cls ?? 'bg-cream text-sub'"
               >
                 {{ statusMap[selected?.moderation_status ?? '']?.text ?? '' }}
               </span>

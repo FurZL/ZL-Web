@@ -35,7 +35,7 @@ function fmtDate(iso: string | null) {
         </div>
 
         <div v-else class="mt-4 space-y-2">
-          <div v-for="v in versions" :key="v.id" class="flex items-center gap-3 rounded-xl bg-white/60 px-4 py-3">
+          <div v-for="v in versions" :key="v.id" class="flex items-center gap-3 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] px-4 py-3">
             <div class="flex-1">
               <p class="text-sm font-medium text-ink">v{{ v.version }}</p>
               <p class="text-xs text-faint mt-0.5">{{ v.change_summary || '—' }} · {{ fmtDate(v.created_at) }}</p>

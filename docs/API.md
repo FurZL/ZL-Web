@@ -236,8 +236,8 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 ```json
 {
   "theme": {
-    "primary": "#6B5CE7",
-    "accent": "#F0A6C8",
+    "primary": "#2F7D63",
+    "accent": "#E5A45C",
     "background_type": "gradient",
     "background_key": null,
     "background_blur": 0,

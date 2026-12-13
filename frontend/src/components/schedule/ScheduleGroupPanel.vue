@@ -309,7 +309,7 @@ onMounted(async () => {
     <!-- 未选择群组：创建 / 加入 / 我的群组 -->
     <template v-if="!detail">
       <div v-if="joinEnabled" class="mt-5 grid gap-4 lg:grid-cols-2">
-        <form class="rounded-2xl border border-primary-100 bg-white/50 p-4" @submit.prevent="createGroup">
+        <form class="rounded-[18px] border-2 border-dashed border-[#C4D6D0] bg-cream/65 p-4" @submit.prevent="createGroup">
           <h3 class="text-sm font-bold text-ink">创建群组</h3>
           <label class="label mt-3">群组名称
             <input v-model="createName" class="input mt-1" maxlength="50" required :disabled="busy" />
@@ -325,7 +325,7 @@ onMounted(async () => {
           </button>
         </form>
 
-        <form class="rounded-2xl border border-primary-100 bg-white/50 p-4" @submit.prevent="joinGroup">
+        <form class="rounded-[18px] border-2 border-dashed border-[#C4D6D0] bg-cream/65 p-4" @submit.prevent="joinGroup">
           <h3 class="text-sm font-bold text-ink">用邀请码加入</h3>
           <label class="label mt-3">邀请码
             <input v-model="joinCode" class="input mt-1 font-mono uppercase tracking-wider" maxlength="12" placeholder="例如 A7K9P2QX" required :disabled="busy" />
@@ -338,8 +338,8 @@ onMounted(async () => {
 
       <div class="mt-5">
         <h3 class="text-sm font-bold text-ink">我的群组</h3>
-        <div v-if="loadingGroups" class="mt-3 h-16 animate-pulse rounded-xl bg-primary-50"></div>
-        <div v-else-if="!groups.length" class="mt-3 rounded-xl border border-dashed border-primary-200 px-4 py-5 text-sm text-sub">
+        <div v-if="loadingGroups" class="mt-3 h-16 animate-pulse rounded-xl bg-cream"></div>
+        <div v-else-if="!groups.length" class="mt-3 rounded-xl border border-dashed border-[#C4D6D0] bg-cream/50 px-4 py-5 text-sm text-sub">
           {{ joinEnabled ? '还没有加入群组。创建一个，把邀请码发给同学即可。' : '还没有加入群组。' }}
         </div>
         <div v-else class="mt-3 grid gap-2">
@@ -347,7 +347,7 @@ onMounted(async () => {
             v-for="group in groups"
             :key="group.id"
             type="button"
-            class="flex items-center justify-between gap-3 rounded-xl border border-white/70 bg-white/60 px-4 py-3 text-left transition hover:border-primary-200 hover:bg-white"
+            class="flex items-center justify-between gap-3 rounded-[16px] border-2 border-[#C4D6D0] bg-white px-4 py-3 text-left shadow-[2px_3px_0_#D6E1DD] transition hover:border-ink hover:bg-honey-soft/55"
             @click="selectGroup(group.id)"
           >
             <span class="min-w-0">
@@ -375,9 +375,9 @@ onMounted(async () => {
             <template v-if="detail.my.role === 'owner'"> · 你是群主</template>
           </p>
         </div>
-        <div v-if="detail.code && detail.my.status === 'active'" class="flex items-center gap-2 rounded-xl bg-primary-50 px-3 py-2">
-          <span class="text-[11px] font-semibold text-primary-700">邀请码</span>
-          <code class="font-mono text-sm font-bold tracking-wider text-primary-800">{{ detail.code }}</code>
+        <div v-if="detail.code && detail.my.status === 'active'" class="flex items-center gap-2 rounded-full border-2 border-ink bg-mint-soft px-3.5 py-1.5 shadow-[2px_2px_0_#D6E1DD]">
+          <span class="text-[11px] font-bold text-primary-700">邀请码</span>
+          <code class="font-mono text-sm font-bold tracking-wider text-ink">{{ detail.code }}</code>
           <button type="button" class="btn-xs" @click="copyCode">复制</button>
         </div>
       </div>
@@ -420,15 +420,15 @@ onMounted(async () => {
           <article
             v-for="member in detail.members"
             :key="member.user_id"
-            class="rounded-xl border border-white/70 bg-white/55 p-3.5"
-            :class="{ 'border-primary-200 bg-primary-50/40': member.is_me }"
+            class="rounded-[16px] border-2 border-[#C4D6D0] bg-white p-3.5 shadow-[2px_3px_0_#D6E1DD]"
+            :class="{ '!border-ink !bg-mint-soft/45': member.is_me }"
           >
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0">
                 <p class="truncate text-sm font-semibold text-ink">
                   {{ displayName(member) }}
-                  <span v-if="member.role === 'owner'" class="ml-1 rounded-full bg-primary-100 px-1.5 py-0.5 text-[10px] text-primary-700">群主</span>
-                  <span v-if="!member.schedule_id" class="ml-1 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] text-faint">未共享课表</span>
+                  <span v-if="member.role === 'owner'" class="ml-1 rounded-full border border-ink/20 bg-honey-soft px-2 py-0.5 text-[10px] font-bold text-ink">群主</span>
+                  <span v-if="!member.schedule_id" class="ml-1 rounded-full border border-[#C4D6D0] bg-cream px-2 py-0.5 text-[10px] text-faint">未共享课表</span>
                 </p>
                 <p class="mt-1 text-[11px] text-faint">
                   @{{ member.username }} · {{ member.course_count }} 个时段
@@ -473,7 +473,7 @@ onMounted(async () => {
           </article>
         </div>
 
-        <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-primary-100/70 pt-4">
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-ink/15 pt-4">
           <div v-if="detail.my.can_manage" class="flex items-center gap-2 text-xs text-sub">
             <span>进群方式</span>
             <select class="input !w-auto !py-1.5 text-xs" :value="detail.join_mode" :disabled="busy" @change="changeJoinMode">

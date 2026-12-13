@@ -93,8 +93,8 @@ function isFull(e: EventRecord) {
 
 function statusLabel(e: EventRecord) {
   if (e.status === 'cancelled') return { text: '已取消', cls: 'bg-red-100 text-red-600' }
-  if (e.status === 'draft') return { text: '草稿', cls: 'bg-gray-100 text-gray-500' }
-  if (e.ends_at && new Date(e.ends_at).getTime() < Date.now()) return { text: '已结束', cls: 'bg-gray-100 text-gray-500' }
+  if (e.status === 'draft') return { text: '草稿', cls: 'bg-cream text-sub border border-[#C4D6D0]' }
+  if (e.ends_at && new Date(e.ends_at).getTime() < Date.now()) return { text: '已结束', cls: 'bg-cream text-sub border border-[#C4D6D0]' }
   if (!isRegistrationOpen(e)) return { text: '报名已截止', cls: 'bg-amber-100 text-amber-700' }
   return { text: '报名中', cls: 'bg-emerald-100 text-emerald-700' }
 }

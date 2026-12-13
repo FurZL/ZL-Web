@@ -142,7 +142,7 @@ onBeforeRouteLeave(async () => {
     <div class="glass-card px-4 py-3 flex flex-wrap items-center gap-2">
       <button class="btn-ghost !px-3 !py-1.5 !text-xs" @click="router.push('/profile')">← 返回</button>
       <div class="flex-1 min-w-0">
-        <h1 class="text-base font-bold text-ink">编辑我的主页</h1>
+        <h1 class="font-display text-base font-bold text-ink">编辑我的主页</h1>
         <p class="text-[11px] text-faint">
           <template v-if="store.dirty">有未保存的修改</template>
           <template v-else-if="store.hasUnpublished">草稿已保存，尚未发布</template>
@@ -191,7 +191,7 @@ onBeforeRouteLeave(async () => {
         />
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-faint">
-          <span>拖拽模块可调整顺序，也可用模块右上角 ↑↓。宽度在右侧切换。</span>
+          <span>拖拽模块可调整顺序，也可用模块右上角 ↑↓；点选模块可切换宽度与属性。</span>
           <button class="hover:text-blush disabled:opacity-40" :disabled="!store.publishedBlocks" @click="onDiscard">丢弃草稿</button>
         </div>
       </div>
@@ -214,11 +214,11 @@ onBeforeRouteLeave(async () => {
 
     <!-- 预览弹层 -->
     <Teleport to="body">
-      <div v-if="previewing" class="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm overflow-y-auto" @click.self="previewing = false">
+      <div v-if="previewing" class="dialog-overlay !block overflow-y-auto" @click.self="previewing = false">
         <div class="max-w-4xl mx-auto my-8 px-4">
-          <div class="flex items-center justify-between text-white mb-3">
-            <span class="text-sm">访客看到的样子（草稿态，尚未发布）</span>
-            <button class="text-white/80 hover:text-white" @click="previewing = false">✕</button>
+          <div class="flex items-center justify-between mb-3 rounded-full border-2 border-ink bg-white/95 px-4 py-2 shadow-[3px_4px_0_#D6E1DD]">
+            <span class="font-display text-sm font-bold text-ink">访客看到的样子（草稿态，尚未发布）</span>
+            <button class="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink bg-honey-soft text-sm font-bold text-ink hover:bg-honey transition" aria-label="关闭预览" @click="previewing = false">✕</button>
           </div>
           <ProfileRenderer
             :theme="store.theme"

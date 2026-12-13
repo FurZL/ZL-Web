@@ -393,6 +393,9 @@ const miniCells = [
 </template>
 
 <style scoped>
+.v2-home {
+  overflow-x: clip;
+}
 .v2-hero {
   position: relative;
   overflow: hidden;

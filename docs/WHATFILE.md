@@ -47,13 +47,13 @@
 | `apple-touch-icon.png` | iOS 主屏图标（180×180） |
 | `icon-192.png` | PWA / manifest 图标（192×192） |
 | `icon-512.png` | PWA / manifest 图标（512×512） |
-| `site.webmanifest` | Web App Manifest（图标、主题色 `#6B5CE7`、standalone 显示） |
+| `site.webmanifest` | Web App Manifest（图标、主题色 `#2F7D63`、纸白底 `#FAFBFA`、standalone 显示） |
 | `logo-m.png` | M 形 logo 大图（512×512，顶栏/页脚等 UI 共用源图） |
 | `logo-m-96.png` | M 形 logo 小图（96×96），顶栏与页脚品牌位实际引用 |
 | `fonts/loader.js` | 字体加载器：Google Fonts (Noto Sans SC) 优先，失败/超时回退本地鸿蒙字体 |
 | `fonts/fonts.css` | 本地字体 `@font-face` 声明（HarmonyOS Sans SC，子集化 woff2） |
-| `fonts/HarmonyOS_Sans_SC_Regular.woff2` | 鸿蒙简体中文 Regular（子集化 154KB，覆盖项目全部用到的字符） |
-| `fonts/HarmonyOS_Sans_SC_Bold.woff2` | 鸿蒙简体中文 Bold（子集化 152KB） |
+| `fonts/HarmonyOS_Sans_SC_Regular.woff2` | 鸿蒙简体中文 Regular（子集化 295KB / 1,258 字形，覆盖项目前后端文案字符） |
+| `fonts/HarmonyOS_Sans_SC_Bold.woff2` | 鸿蒙简体中文 Bold（子集化 292KB / 1,258 字形） |
 | `oauth/qq-symbol.png` | QQ 互联官方透明扁平企鹅图标（250×300 RGBA，用于登录页与个人空间绑定按钮） |
 
 ### dev/ — 开发演示

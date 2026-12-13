@@ -106,5 +106,9 @@ function quickWeeks(parity?: number) {
 
 <style scoped>
 .slot-editor { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; }
-.slot-editor::backdrop { background: rgb(31 27 51 / 45%); backdrop-filter: blur(4px); }
+.slot-editor::backdrop {
+  background: rgba(38, 53, 49, 0.34);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
 </style>

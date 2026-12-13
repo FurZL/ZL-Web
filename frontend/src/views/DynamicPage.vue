@@ -160,13 +160,13 @@ function countdownText(target: Date): string {
         <!-- Hero 横幅 -->
         <section
           v-if="block.type === 'hero'"
-          class="rounded-2xl overflow-hidden mb-8"
+          class="rounded-[24px] border-2 border-ink shadow-[6px_7px_0_#D6E1DD] overflow-hidden mb-8"
           :style="{
             background: str(block.props, 'background', 'linear-gradient(135deg, #2F7D63, #6FC7B1)'),
           }"
         >
           <div class="px-8 py-16 text-center text-white">
-            <h1 class="text-3xl md:text-5xl font-bold tracking-tight">
+            <h1 class="font-display text-3xl md:text-5xl font-bold tracking-tight">
               {{ str(block.props, 'title', page.title ?? '活动页面') }}
             </h1>
             <p v-if="str(block.props, 'subtitle')" class="mt-4 text-lg text-white/85 max-w-xl mx-auto">
@@ -230,11 +230,11 @@ function countdownText(target: Date): string {
         </section>
 
         <!-- 公告 -->
-        <section v-else-if="block.type === 'notice'" class="glass-card p-6 mb-6 border-l-4 border-amber-400">
+        <section v-else-if="block.type === 'notice'" class="note-card pinned p-6 mb-6">
           <div class="flex items-start gap-3">
             <span class="text-xl">📢</span>
             <div>
-              <p class="font-semibold text-ink">{{ str(block.props, 'title', '公告') }}</p>
+              <p class="font-display font-bold text-ink">{{ str(block.props, 'title', '公告') }}</p>
               <p class="mt-1 text-sm text-sub leading-relaxed">{{ str(block.props, 'content') }}</p>
             </div>
           </div>
@@ -242,7 +242,7 @@ function countdownText(target: Date): string {
 
         <!-- 活动信息卡片 -->
         <section v-else-if="block.type === 'event_info'" class="glass-card p-6 mb-6">
-          <h3 class="font-semibold text-ink mb-3">活动信息</h3>
+          <h3 class="font-display font-bold text-ink mb-3">活动信息</h3>
           <div class="space-y-2 text-sm">
             <p v-if="str(block.props, 'date')" class="flex items-center gap-2 text-sub">
               <span class="text-faint">🕐</span>{{ str(block.props, 'date') }}
@@ -258,7 +258,7 @@ function countdownText(target: Date): string {
 
         <!-- 卡片 -->
         <section v-else-if="block.type === 'card'" class="glass-card p-6 mb-6">
-          <h3 v-if="str(block.props, 'title')" class="font-semibold text-ink">
+          <h3 v-if="str(block.props, 'title')" class="font-display font-bold text-ink">
             {{ str(block.props, 'title') }}
           </h3>
           <p v-if="str(block.props, 'content')" class="mt-2 text-sm text-sub leading-relaxed">
@@ -267,7 +267,7 @@ function countdownText(target: Date): string {
         </section>
 
         <!-- 分隔线 -->
-        <hr v-else-if="block.type === 'divider'" class="my-8 border-primary-100" />
+        <hr v-else-if="block.type === 'divider'" class="my-8 border-dashed border-ink/20" />
       </template>
     </template>
   </div>

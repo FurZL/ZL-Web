@@ -35,7 +35,7 @@ function fmtDate(iso: string | null) {
       />
       <span
         class="absolute top-2 left-2 text-[10px] font-medium rounded-full px-2 py-0.5"
-        :class="statusMap[image.moderation_status]?.cls ?? 'bg-gray-100 text-gray-600'"
+        :class="statusMap[image.moderation_status]?.cls ?? 'bg-cream text-sub'"
       >
         {{ statusMap[image.moderation_status]?.text ?? image.moderation_status }}
       </span>

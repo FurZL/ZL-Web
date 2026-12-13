@@ -23,8 +23,8 @@ from app.services.avatar import get_avatar_public_url
 from app.services.profile_media import media_url
 
 DEFAULT_THEME: dict[str, Any] = {
-    "primary": "#6B5CE7",
-    "accent": "#F0A6C8",
+    "primary": "#2F7D63",
+    "accent": "#E5A45C",
     "background_type": "gradient",
     "background_key": None,
     "background_blur": 0,

@@ -12,10 +12,10 @@ const emit = defineEmits<{ close: []; download: [] }>()
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 backdrop-blur-sm" @click.self="emit('close')">
+    <div v-if="open" class="dialog-overlay" @click.self="emit('close')">
       <div class="glass-card max-w-4xl w-full overflow-hidden max-h-[90vh] flex flex-col md:flex-row">
         <!-- 左侧大图 -->
-        <div class="md:w-3/5 bg-white/30 flex items-center justify-center min-h-[240px]">
+        <div class="md:w-3/5 bg-cream flex items-center justify-center min-h-[240px] border-b-2 md:border-b-0 md:border-r-2 border-ink/15">
           <div v-if="loading" class="text-sub">加载中…</div>
           <img v-else-if="imageUrl" :src="imageUrl" :alt="title" class="w-full h-full max-h-[80vh] object-contain" />
           <div v-else class="text-faint text-sm">暂无图片</div>
@@ -24,8 +24,12 @@ const emit = defineEmits<{ close: []; download: [] }>()
         <!-- 右侧信息 -->
         <div class="md:w-2/5 p-6 flex flex-col">
           <div class="flex items-start justify-between gap-2">
-            <h2 class="text-xl font-bold text-ink break-all">{{ title }}</h2>
-            <button class="text-faint hover:text-ink shrink-0" @click="emit('close')">✕</button>
+            <h2 class="font-display text-xl font-bold text-ink break-all">{{ title }}</h2>
+            <button
+              class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-white text-sm font-bold text-ink shadow-[2px_2px_0_#D6E1DD] hover:bg-honey-soft transition"
+              aria-label="关闭大图"
+              @click="emit('close')"
+            >✕</button>
           </div>
 
           <!-- 元信息插槽（摄影师/标签/日期等） -->

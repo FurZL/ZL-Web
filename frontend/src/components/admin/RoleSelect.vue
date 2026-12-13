@@ -101,7 +101,7 @@ onBeforeUnmount(() => {
       ref="trigger"
       type="button"
       role="combobox"
-      class="flex h-7 min-w-24 items-center justify-between gap-2 rounded-full border border-primary/15 bg-white/75 px-3 text-left text-xs text-ink outline-none transition hover:border-primary/35 focus-visible:border-primary-400 focus-visible:ring-2 focus-visible:ring-primary-100 disabled:opacity-50"
+      class="flex h-7 min-w-24 items-center justify-between gap-2 rounded-full border-[1.5px] border-ink/25 bg-white px-3 text-left text-xs font-semibold text-ink outline-none transition hover:border-ink hover:bg-honey-soft focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-mint/30 disabled:opacity-50"
       :aria-label="`为 ${userName} 选择角色`"
       aria-haspopup="listbox"
       :aria-expanded="open"
@@ -116,21 +116,21 @@ onBeforeUnmount(() => {
       <span class="h-1.5 w-1.5 -translate-y-0.5 rotate-45 border-b border-r border-sub transition-transform" :class="{ 'rotate-[225deg] translate-y-0.5': open }" aria-hidden="true"></span>
     </button>
     <Teleport to="body">
-    <div v-if="open" :id="listId" ref="panel" role="listbox" :aria-labelledby="`${listId}-label`" class="fixed z-[210] overflow-y-auto rounded-xl2 border border-white/60 p-1.5 shadow-glass" :style="menuStyle" style="background: rgba(255, 255, 255, 0.78); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px)">
+    <div v-if="open" :id="listId" ref="panel" role="listbox" :aria-labelledby="`${listId}-label`" class="fixed z-[210] overflow-y-auto rounded-[16px] border-2 border-ink p-1.5 shadow-[4px_5px_0_rgba(214,225,221,0.92)]" :style="menuStyle" style="background: rgba(250, 251, 250, 0.84); backdrop-filter: blur(24px) saturate(1.3); -webkit-backdrop-filter: blur(24px) saturate(1.3)">
       <div
         v-for="(option, index) in options"
         :id="`${listId}-${index}`"
         :key="option.value"
         role="option"
         :aria-selected="option.value === modelValue"
-        class="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-xl2 px-3 text-xs transition"
-        :class="index === activeIndex ? 'bg-primary-50 text-primary-800' : 'text-ink hover:bg-primary-50'"
+        class="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-full px-3 text-xs font-semibold transition"
+        :class="index === activeIndex ? 'bg-honey-soft text-ink' : 'text-sub hover:bg-honey-soft hover:text-ink'"
         @pointermove="activeIndex = index"
         @pointerdown.prevent
         @click="choose(index)"
       >
         <span>{{ option.label }}</span>
-        <span v-if="option.value === modelValue" class="text-primary-700" aria-hidden="true">✓</span>
+        <span v-if="option.value === modelValue" class="text-primary-700 font-bold" aria-hidden="true">✓</span>
       </div>
     </div>
     </Teleport>

@@ -1288,20 +1288,20 @@ const addRowVisible = computed(() => {
   align-self: flex-end;
   margin-bottom: 0.25rem;
   border-radius: 999px;
-  padding: 0.12rem 0.3rem;
-  background: #eef2ff;
-  color: #4f46e5;
+  padding: 0.12rem 0.35rem;
+  background: #E2F3EE;
+  color: #2F7D63;
   font-size: 0.56rem;
   font-weight: 700;
   line-height: 1;
 }
 
-.schedule-time--noon .schedule-time__segment { background: #fff7ed; color: #c2410c; }
-.schedule-time--afternoon .schedule-time__segment { background: #ecfdf5; color: #047857; }
-.schedule-time--evening .schedule-time__segment { background: #f3e8ff; color: #7e22ce; }
+.schedule-time--noon .schedule-time__segment { background: #FBF0DD; color: #C9853D; }
+.schedule-time--afternoon .schedule-time__segment { background: #EBF5EF; color: #266651; }
+.schedule-time--evening .schedule-time__segment { background: #FBE7D8; color: #9A5B25; }
 
 .schedule-time strong {
-  color: #6e698c;
+  color: var(--sub);
   font-size: 0.72rem;
   line-height: 1;
 }

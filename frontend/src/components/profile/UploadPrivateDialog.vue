@@ -90,15 +90,19 @@ async function doUpload() {
 
 <template>
   <Teleport to="body">
-    <div v-if="show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 backdrop-blur-sm" @click.self="emit('close')">
+    <div v-if="show" class="dialog-overlay" @click.self="emit('close')">
       <div class="glass-card max-w-lg w-full p-8">
         <div class="flex items-center justify-between">
-          <h2 class="text-xl font-bold text-ink">上传私有图片</h2>
-          <button class="text-faint hover:text-ink" @click="emit('close')">✕</button>
+          <h2 class="font-display text-xl font-bold text-ink">上传私有图片</h2>
+          <button
+            class="inline-flex h-8 w-8 items-center justify-center rounded-xl border-2 border-ink bg-white text-sm font-bold text-ink shadow-[2px_2px_0_#D6E1DD] hover:bg-honey-soft transition"
+            aria-label="关闭"
+            @click="emit('close')"
+          >✕</button>
         </div>
 
-        <label class="mt-6 border-2 border-dashed rounded-xl2 p-8 text-center hover:border-primary-400 transition cursor-pointer block"
-          :class="file ? 'border-emerald-300' : 'border-primary-200'">
+        <label class="mt-6 border-2 border-dashed rounded-[18px] bg-cream/65 p-8 text-center hover:border-ink hover:bg-honey-soft/50 transition cursor-pointer block"
+          :class="file ? 'border-emerald-400' : 'border-[#C4D6D0]'">
           <input type="file" accept="image/*" class="hidden" @change="onFileChange" />
           <template v-if="file">
             <img :src="filePreview" alt="预览" class="max-h-40 mx-auto rounded-lg object-contain" />

@@ -80,7 +80,7 @@ function surface(block: ProfileBlock): Record<string, string> {
 </script>
 
 <template>
-  <div class="relative overflow-hidden rounded-xl2 min-h-[520px]" :style="rootStyle" @click.self="emit('select', null)">
+  <div class="relative overflow-hidden rounded-[22px] border-2 border-ink shadow-[5px_6px_0_#D6E1DD] min-h-[520px]" :style="rootStyle" @click.self="emit('select', null)">
     <template v-if="theme.background_type === 'image' && backgroundUrl">
       <img :src="backgroundUrl" alt="" aria-hidden="true" class="absolute inset-0 w-full h-full pointer-events-none" :style="imageLayerStyle(theme)" />
       <div class="absolute inset-0 pointer-events-none bg-white/55"></div>
@@ -88,9 +88,9 @@ function surface(block: ProfileBlock): Record<string, string> {
 
     <div class="relative p-4">
       <div v-if="!blocks.length" class="py-24 text-center">
-        <div class="text-4xl">🧩</div>
-        <p class="mt-4 text-sm text-sub">从左侧模块库添加第一块内容</p>
-        <p class="mt-1 text-xs text-faint">添加后可以改宽度、调顺序、填内容</p>
+        <div class="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-ink bg-honey-soft text-xl font-bold text-ink shadow-[3px_4px_0_#D6E1DD]">＋</div>
+        <p class="mt-4 font-display text-base font-bold text-ink">从模块库添加第一块内容</p>
+        <p class="mt-1 text-xs text-sub">添加后可点选模块调整宽度、顺序与内容</p>
       </div>
 
       <div v-else class="grid grid-cols-12 gap-3">
@@ -137,10 +137,10 @@ function surface(block: ProfileBlock): Record<string, string> {
 
 <style scoped>
 .chip {
-  @apply w-6 h-6 rounded-full bg-white border border-primary-100 text-[11px] text-sub shadow-glass transition
-    hover:text-ink hover:border-primary-300 disabled:opacity-30 disabled:cursor-not-allowed;
+  @apply w-6 h-6 rounded-full bg-white border-[1.5px] border-ink text-[11px] font-bold text-ink shadow-[2px_2px_0_#D6E1DD] transition
+    hover:bg-honey-soft disabled:opacity-30 disabled:cursor-not-allowed;
 }
 .chip-danger {
-  @apply text-blush hover:text-red-500 hover:border-red-200;
+  @apply text-blush border-red-300 hover:bg-red-50 hover:text-red-600 hover:border-red-400;
 }
 </style>

@@ -56,7 +56,7 @@ const registeredList = computed(() => props.registrations.filter((r) => r.status
             <div
               v-for="r in registeredList"
               :key="r.id"
-              class="flex items-center gap-3 rounded-xl bg-white/60 px-4 py-3"
+              class="flex items-center gap-3 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] px-4 py-3"
             >
               <div class="flex-1 min-w-0">
                 <p class="text-sm font-medium text-ink">
@@ -70,7 +70,7 @@ const registeredList = computed(() => props.registrations.filter((r) => r.status
               </div>
               <span
                 class="text-xs font-medium rounded-full px-2.5 py-0.5"
-                :class="regStatus[r.status]?.cls ?? 'bg-gray-100 text-gray-600'"
+                :class="regStatus[r.status]?.cls ?? 'bg-cream text-sub'"
               >
                 {{ regStatus[r.status]?.text ?? r.status }}
               </span>

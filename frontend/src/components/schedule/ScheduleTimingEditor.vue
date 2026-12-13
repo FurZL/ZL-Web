@@ -166,12 +166,25 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.timing-dialog-overlay { background: rgb(31 27 51 / 45%); backdrop-filter: blur(4px); }
-.timing-dialog-overlay > form { width: min(42rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow-y: auto; border-radius: 1rem; background: white; color: theme('colors.ink'); box-shadow: theme('boxShadow.glass'); }
+.timing-dialog-overlay {
+  background: rgba(38, 53, 49, 0.34);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+.timing-dialog-overlay > form {
+  width: min(42rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  border-radius: 22px;
+  border: 2px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 6px 7px 0 var(--shadow);
+}
 .timing-period-label { gap: 0.35rem; white-space: nowrap; }
-.timing-segment { border-radius: 999px; padding: 0.15rem 0.35rem; font-size: 0.58rem; line-height: 1; }
-.timing-period-label--morning .timing-segment { background: #eef2ff; color: #4f46e5; }
-.timing-period-label--noon .timing-segment { background: #fff7ed; color: #c2410c; }
-.timing-period-label--afternoon .timing-segment { background: #ecfdf5; color: #047857; }
-.timing-period-label--evening .timing-segment { background: #f3e8ff; color: #7e22ce; }
+.timing-segment { border-radius: 999px; padding: 0.15rem 0.4rem; font-size: 0.58rem; line-height: 1; font-weight: 700; }
+.timing-period-label--morning .timing-segment { background: #E2F3EE; color: #2F7D63; }
+.timing-period-label--noon .timing-segment { background: #FBF0DD; color: #C9853D; }
+.timing-period-label--afternoon .timing-segment { background: #EBF5EF; color: #266651; }
+.timing-period-label--evening .timing-segment { background: #FBE7D8; color: #9A5B25; }
 </style>

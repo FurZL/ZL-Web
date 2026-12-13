@@ -59,16 +59,20 @@ async function toggle(item: ProfileMediaOption) {
 
 <template>
   <Teleport to="body">
-    <div v-if="show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 backdrop-blur-sm" @click.self="emit('close')">
+    <div v-if="show" class="dialog-overlay" @click.self="emit('close')">
       <div class="glass-card max-w-2xl w-full p-6 max-h-[85vh] flex flex-col">
         <div class="flex items-start justify-between gap-3">
           <div>
-            <h2 class="text-lg font-bold text-ink">公开素材</h2>
+            <h2 class="font-display text-lg font-bold text-ink">公开素材</h2>
             <p class="mt-1 text-xs text-sub">
               只有勾选的图片能被主页模块引用并展示给访客（当前 {{ publicCount }} 张公开）
             </p>
           </div>
-          <button class="text-faint hover:text-ink" @click="emit('close')">✕</button>
+          <button
+            class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-white text-sm font-bold text-ink shadow-[2px_2px_0_#D6E1DD] hover:bg-honey-soft transition"
+            aria-label="关闭"
+            @click="emit('close')"
+          >✕</button>
         </div>
 
         <div class="mt-4 flex-1 overflow-y-auto pr-1">

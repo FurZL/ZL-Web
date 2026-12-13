@@ -159,7 +159,23 @@ function submit() {
 </template>
 
 <style scoped>
-.schedule-import-overlay { background: rgb(31 27 51 / 48%); backdrop-filter: blur(4px); }
-.schedule-import-dialog { display: grid; width: min(44rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); gap: 1.1rem; overflow-y: auto; border-radius: 0.75rem; background: white; padding: 1.25rem; color: theme('colors.ink'); box-shadow: theme('boxShadow.glass'); }
+.schedule-import-overlay {
+  background: rgba(38, 53, 49, 0.34);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+.schedule-import-dialog {
+  display: grid;
+  width: min(44rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  gap: 1.1rem;
+  overflow-y: auto;
+  border-radius: 22px;
+  border: 2px solid var(--ink);
+  background: var(--card);
+  padding: 1.25rem;
+  color: var(--ink);
+  box-shadow: 6px 7px 0 var(--shadow);
+}
 @media (min-width: 640px) { .schedule-import-dialog { padding: 1.75rem; } }
 </style>

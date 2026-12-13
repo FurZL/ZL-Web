@@ -206,17 +206,17 @@ function onFileChange(e: Event) {
 
     <aside class="glass-card h-fit p-5 sm:p-6">
       <div class="flex items-start gap-3">
-        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blush/20 text-xl">＋</span>
+        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-ink bg-mint-soft text-xl font-bold text-ink shadow-[2px_3px_0_#D6E1DD]">＋</span>
         <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-blush">Add a schedule</p>
-          <h2 class="mt-1 text-lg font-bold text-ink">添加新课表</h2>
+          <p class="text-xs font-bold uppercase tracking-[0.18em] text-primary-700">Add a schedule</p>
+          <h2 class="mt-1 font-display text-lg font-bold text-ink">添加新课表</h2>
         </div>
       </div>
 
       <label
         v-if="fileImportEnabled"
-        class="mt-5 flex min-h-[15rem] cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed px-5 text-center transition"
-        :class="uploadError ? 'border-red-300 bg-red-50/60' : 'border-primary-200 bg-white/40 hover:border-primary-400 hover:bg-primary-50/60'"
+        class="mt-5 flex min-h-[15rem] cursor-pointer flex-col items-center justify-center rounded-[20px] border-2 border-dashed px-5 text-center transition"
+        :class="uploadError ? 'border-red-300 bg-red-50/60' : 'border-[#C4D6D0] bg-cream/65 hover:border-ink hover:bg-honey-soft/55'"
         @dragover.prevent
         @drop.prevent="onDrop"
       >
@@ -231,8 +231,15 @@ function onFileChange(e: Event) {
           <p class="mt-1 text-xs text-faint">点击重新选择文件</p>
         </div>
         <div v-else class="flex flex-col items-center">
-          <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-50 text-2xl">📄</div>
-          <p class="mt-4 text-sm font-semibold text-ink">拖入文件，或点击选择</p>
+          <div class="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-ink bg-honey-soft text-ink shadow-[3px_3px_0_#D6E1DD]">
+            <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="12" y1="18" x2="12" y2="12" />
+              <line x1="9" y1="15" x2="15" y2="15" />
+            </svg>
+          </div>
+          <p class="mt-4 font-display text-sm font-bold text-ink">拖入文件，或点击选择</p>
           <p class="mt-2 text-xs leading-5 text-faint">支持 .ics / .txt / .pdf / .html / .csv<br />PDF / HTML / CSV 只解析预览，不保存原文件</p>
         </div>
       </label>

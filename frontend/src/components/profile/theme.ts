@@ -100,7 +100,7 @@ export function themeVars(theme: ProfileTheme): Record<string, string> {
 export function backgroundStyle(theme: ProfileTheme): Record<string, string> {
   if (theme.background_type === 'gradient') {
     return {
-      background: `linear-gradient(160deg, ${tint(theme.primary, 0.22)} 0%, #F4F3FB 48%, ${tint(
+      background: `linear-gradient(160deg, ${tint(theme.primary, 0.22)} 0%, #FAFBFA 48%, ${tint(
         theme.accent,
         0.24,
       )} 100%)`,

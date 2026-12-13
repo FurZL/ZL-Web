@@ -93,21 +93,21 @@ onMounted(load)
         <p class="mt-3 text-sm text-sub">邀约：<span v-if="!Object.keys(overview.appointments_by_status).length">暂无记录</span><span v-for="(count, status) in overview.appointments_by_status" :key="status" class="mr-3">{{ statusLabels[status] ?? status }} {{ count }}</span></p>
       </section>
 
-      <section class="mt-8 border-t border-primary-100 pt-6">
-        <h2 class="text-lg font-semibold text-ink">功能设置</h2>
+      <section class="mt-8 border-t border-dashed border-ink/20 pt-6">
+        <h2 class="font-display text-lg font-bold text-ink">功能设置</h2>
         <div class="mt-3 grid gap-3">
-          <label v-for="field in fields" :key="field.key" class="glass-card flex cursor-pointer items-center justify-between gap-4 p-5 transition hover:bg-white/80">
-            <span class="min-w-0"><span class="block text-sm font-medium text-ink">{{ field.label }}</span><span class="mt-1 block text-xs leading-relaxed text-sub">{{ field.detail }}</span></span>
-            <input v-model="config[field.key]" type="checkbox" :disabled="saving || loading" class="h-5 w-5 shrink-0 rounded border-gray-300 accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50" />
+          <label v-for="field in fields" :key="field.key" class="glass-card flex cursor-pointer items-center justify-between gap-4 p-5 transition hover:bg-honey-soft/45">
+            <span class="min-w-0"><span class="block text-sm font-bold text-ink">{{ field.label }}</span><span class="mt-1 block text-xs leading-relaxed text-sub">{{ field.detail }}</span></span>
+            <input v-model="config[field.key]" type="checkbox" :disabled="saving || loading" class="h-5 w-5 shrink-0 rounded border-[#C4D6D0] accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50" />
           </label>
         </div>
         <button type="button" class="btn-primary mt-4" :disabled="saving || loading" @click="save">{{ saving ? '保存中…' : '保存设置' }}</button>
       </section>
 
-      <section class="mt-8 border-t border-primary-100 pt-6">
-        <h2 class="text-lg font-semibold text-ink">设置变更记录</h2>
+      <section class="mt-8 border-t border-dashed border-ink/20 pt-6">
+        <h2 class="font-display text-lg font-bold text-ink">设置变更记录</h2>
         <p v-if="!audit.length" class="mt-3 text-sm text-sub">暂无记录</p>
-        <ul v-else class="mt-3 divide-y divide-primary-100 border-y border-primary-100">
+        <ul v-else class="mt-3 divide-y divide-dashed divide-ink/15 border-y border-dashed border-ink/20">
           <li v-for="item in audit" :key="item.id" class="py-3 text-sm">
             <p class="text-ink">{{ describeChanges(item) }}</p>
             <p class="mt-1 break-all text-xs text-sub">{{ new Date(item.created_at).toLocaleString() }} · 操作者 {{ item.actor_id ?? '未知' }}</p>

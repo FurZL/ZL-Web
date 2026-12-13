@@ -137,7 +137,7 @@ onBeforeUnmount(() => window.removeEventListener("resize", syncViewportWidth))
   <Teleport to="body">
     <div
       v-if="show"
-      class="fixed inset-0 z-[260] flex items-center justify-center overflow-y-auto bg-black/40 p-4"
+      class="dialog-overlay !z-[260] overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="安全验证"
@@ -145,8 +145,12 @@ onBeforeUnmount(() => window.removeEventListener("resize", syncViewportWidth))
     >
       <div class="glass-card w-full max-w-sm p-5 sm:p-6">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-base font-bold text-ink">安全验证</h3>
-          <button class="min-h-10 min-w-10 text-xl leading-none text-faint hover:text-ink" aria-label="关闭验证" @click="close">&times;</button>
+          <h3 class="font-display text-base font-bold text-ink">安全验证</h3>
+          <button
+            class="inline-flex h-8 w-8 items-center justify-center rounded-xl border-2 border-ink bg-white text-base font-bold leading-none text-ink shadow-[2px_2px_0_#D6E1DD] hover:bg-honey-soft transition"
+            aria-label="关闭验证"
+            @click="close"
+          >&times;</button>
         </div>
 
         <div

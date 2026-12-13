@@ -363,7 +363,7 @@ const tabs = [
           <input
             v-model="registration.registration_enabled"
             type="checkbox"
-            class="w-5 h-5 rounded border-gray-300 text-primary focus:ring-primary"
+            class="w-5 h-5 rounded border-[#C4D6D0] text-primary focus:ring-primary"
           />
         </label>
 
@@ -376,7 +376,7 @@ const tabs = [
           <input
             v-model="registration.require_email_verification"
             type="checkbox"
-            class="w-5 h-5 rounded border-gray-300 text-primary focus:ring-primary"
+            class="w-5 h-5 rounded border-[#C4D6D0] text-primary focus:ring-primary"
           />
         </label>
 
@@ -389,7 +389,7 @@ const tabs = [
           <input
             v-model="registration.require_phone_verification"
             type="checkbox"
-            class="w-5 h-5 rounded border-gray-300 text-primary focus:ring-primary"
+            class="w-5 h-5 rounded border-[#C4D6D0] text-primary focus:ring-primary"
           />
         </label>
 
@@ -413,7 +413,7 @@ const tabs = [
           <input
             v-model="oauth.enabled"
             type="checkbox"
-            class="w-5 h-5 rounded border-gray-300 text-primary focus:ring-primary"
+            class="w-5 h-5 rounded border-[#C4D6D0] text-primary focus:ring-primary"
           />
         </label>
 
@@ -425,7 +425,7 @@ const tabs = [
           <input
             v-model="oauth.qq_enabled"
             type="checkbox"
-            class="w-5 h-5 rounded border-gray-300 text-primary focus:ring-primary"
+            class="w-5 h-5 rounded border-[#C4D6D0] text-primary focus:ring-primary"
           />
         </label>
 
@@ -437,7 +437,7 @@ const tabs = [
           <input
             v-model="oauth.vds_enabled"
             type="checkbox"
-            class="w-5 h-5 rounded border-gray-300 text-primary focus:ring-primary"
+            class="w-5 h-5 rounded border-[#C4D6D0] text-primary focus:ring-primary"
           />
         </label>
 

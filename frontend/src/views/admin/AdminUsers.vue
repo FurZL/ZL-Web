@@ -385,17 +385,17 @@ onMounted(() => load())
   <Teleport to="body">
     <div
       v-if="detailOpen && detailUser"
-      class="fixed inset-0 z-[220] flex items-center justify-center bg-slate-900/35 backdrop-blur-sm p-4"
+      class="dialog-overlay !z-[220]"
       @click.self="closeDetail"
     >
-      <div class="glass-card w-full max-w-lg p-6 shadow-xl relative max-h-[88vh] overflow-y-auto">
-        <div class="flex items-start justify-between gap-3 border-b border-primary-100 pb-3">
+      <div class="glass-card w-full max-w-lg p-6 relative max-h-[88vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-3 border-b border-dashed border-ink/20 pb-3">
           <div class="flex items-center gap-3 min-w-0">
             <UserAvatar :name="detailUser.display_name || detailUser.username" :size="44" :src="detailUser.avatar_url || null" />
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-mono font-bold text-ink bg-honey-soft border border-ink/25 rounded-md px-2 py-0.5">#{{ detailUser.uid }}</span>
-                <h2 class="text-lg font-bold text-ink truncate">{{ detailUser.display_name }}</h2>
+                <h2 class="font-display text-lg font-bold text-ink truncate">{{ detailUser.display_name }}</h2>
               </div>
               <p class="text-xs text-faint mt-0.5">@{{ detailUser.username }} · {{ roleLabel[detailUser.role] ?? detailUser.role }}</p>
             </div>

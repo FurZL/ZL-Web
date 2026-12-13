@@ -234,7 +234,7 @@ function showScope(value: Scope) {
     :data-plan-id="syncId" :data-plan-owner="auth.user?.id" :data-plan-route="schoolRoute">
     <header class="curriculum-head flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
       <div class="min-w-0 flex-1 basis-64">
-        <h2 id="curriculum-heading" class="text-xl font-bold text-ink">培养计划核查</h2>
+        <h2 id="curriculum-heading" class="font-display text-xl font-bold text-ink">培养计划核查</h2>
         <p v-if="saved" class="mt-2 break-words text-sm font-medium text-ink">{{ plan?.title || saved.filename }}</p>
         <p v-else class="mt-2 max-w-xl text-sm leading-6 text-sub">通过浏览器扩展同步学校的个人培养计划，查看修读进度和选课建议。</p>
         <p v-if="saved" class="mt-1 break-words text-xs text-sub">{{ audit?.rows.length }} 门课程 · {{ saved.syncedAt ? (schoolData ? '学校学业明细 ' : '学校培养计划 PDF ') + new Date(saved.syncedAt).toLocaleString('zh-CN') : gradeDate ? '成绩同步于 ' + gradeDate : '等待成绩同步' }}</p>
@@ -357,7 +357,7 @@ function showScope(value: Scope) {
         <p v-if="!matches.length" class="mt-3 text-sm text-sub">此筛选下没有课程。</p>
         <div v-else class="mt-3 max-h-[31rem] overflow-auto rounded-xl border" tabindex="0" aria-label="培养计划课程表">
           <table class="w-full text-left text-sm sm:min-w-[32rem]">
-            <thead class="sticky top-0 bg-white text-xs text-sub dark:bg-slate-900">
+            <thead class="sticky top-0 bg-cream text-xs text-sub">
               <tr><th scope="col" class="w-[53%] p-3 sm:w-auto">课程</th><th scope="col" class="hidden p-3 sm:table-cell">类别</th><th scope="col" class="hidden p-3 sm:table-cell">学分 / 学期</th><th scope="col" class="p-3">核查结果</th></tr>
             </thead>
             <tbody class="divide-y">
@@ -399,7 +399,8 @@ function showScope(value: Scope) {
 
 <style scoped>
 .curriculum-head {
-  background: linear-gradient(115deg, rgba(112, 87, 215, .13), rgba(112, 87, 215, .025) 72%);
+  background: linear-gradient(120deg, rgba(226, 243, 238, 0.85) 0%, rgba(251, 240, 221, 0.48) 100%);
+  border-bottom: 1.5px dashed rgba(38, 53, 49, 0.16);
 }
 .audit-meter {
   appearance: none;
@@ -408,10 +409,10 @@ function showScope(value: Scope) {
   overflow: hidden;
   border-radius: 1rem;
 }
-.audit-meter::-webkit-progress-bar { background: #e1e5e9; border-radius: 1rem; }
-.audit-meter::-webkit-progress-value { background: #168366; border-radius: 1rem; }
-.audit-meter::-moz-progress-bar { background: #168366; border-radius: 1rem; }
-.audit-ok { background: #dcf6ec; color: #075d44; }
-.audit-open { background: #fff0d1; color: #824304; }
-.audit-review { background: #ece7fd; color: #5535a0; }
+.audit-meter::-webkit-progress-bar { background: #DCE6E2; border-radius: 1rem; }
+.audit-meter::-webkit-progress-value { background: #2F7D63; border-radius: 1rem; }
+.audit-meter::-moz-progress-bar { background: #2F7D63; border-radius: 1rem; }
+.audit-ok { background: #E2F3EE; color: #1E503F; }
+.audit-open { background: #FBF0DD; color: #8A531C; }
+.audit-review { background: #FBE7D8; color: #9A4A2E; }
 </style>
