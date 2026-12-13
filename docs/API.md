@@ -1059,6 +1059,21 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `parse_uuid(value, field) -> uuid.UUID` | 统一 UUID 解析，失败抛 400 HTTPException |
 | `error_to_http(exc) -> HTTPException` | ServiceError（ImageError/EventError/PageError 等）→ HTTPException 转换 |
 
+### 其余后端服务模块索引
+
+| 文件 | 职责 |
+|---|---|
+| `services/avatar.py` | 头像上传意图、完成校验、旧头像清理与公开 URL 生成 |
+| `services/profile_media.py` | 个人相册与公开主页短期图片代理票据签发、校验与 URL 生成 |
+| `services/reports.py` | 图片举报列表、状态筛选、驳回/处理与下架联动 |
+| `services/rate_limit.py` | Redis 滑动/固定窗口应用层限流辅助 |
+| `services/schedule_config.py` | 课表运营功能开关读写与默认值 |
+| `services/schedule_timing.py` | 1–24 节作息校验、时段边界规范化与教学周日历换算 |
+| `services/meal_times.py` | 教学周转日期、课程与日程忙闲合并、缓冲计算与候选推荐 |
+| `services/schedule_appointment.py` | 固定时间/多候选约定流转、冲突复核、日程写入与站内提醒 |
+| `services/schedule_group.py` | 课表对比群组 CRUD、邀请码加入审批、共享课表与逐人忙闲统计 |
+| `services/schedule_group_meeting.py` | 群组多人共同空闲查询与群组固定时间邀约 |
+
 ### `core/security.py` — 安全工具
 
 | 函数 | 说明 |

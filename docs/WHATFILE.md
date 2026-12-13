@@ -28,7 +28,7 @@
 | `package-lock.json` | npm 依赖版本锁定文件 |
 | `vite.config.ts` | Vite 配置（strictPort: 5173、别名 @ → src/、`/api` 代理到 `127.0.0.1:8000`；显式 VITE_PROFILE_MOCK=1 时启用开发 mock） |
 | `tsconfig.json` | TypeScript 编译选项（路径别名、严格模式） |
-| `tailwind.config.js` | Tailwind CSS 配置（自定义色板 primary/ink/sub/blush/faint、圆角、字体） |
+| `tailwind.config.js` | Tailwind CSS 配置（纸感手账 × 薄荷暖橙色板、圆角、字体与硬阴影） |
 | `postcss.config.js` | PostCSS 配置（Tailwind CSS 集成） |
 | `index.html` | SPA HTML 入口模板（挂载 #app；声明 favicon / apple-touch-icon / site.webmanifest） |
 | `env.d.ts` | TypeScript 环境声明（Vite import.meta.env 类型 + *.vue 模块声明） |
@@ -580,7 +580,6 @@
 | `systemd/furry-zjut-api.service` | systemd 服务单元（uvicorn 1 Worker、User=furry、NoNewPrivileges、PrivateTmp 等安全加固） |
 | `scripts/backup-furry-zjut.sh` | pg_dump 流式 age 加密、校验和、可选异地上传钩子 |
 | `scripts/verify-backup-furry-zjut.sh` | 校验备份并恢复到预先创建的空验证数据库 |
-| `scripts/start-vite.ps1` | Windows 启动 Vite 开发服务器 PowerShell 脚本（设置 NODE 路径、清理日志、后台启动） |
 | `edgeone/README.md` | EdgeOne Pages 部署说明（SPA fallback 配置、构建发布流程） |
 
 ---
@@ -603,7 +602,7 @@
 | `WHATFILE.md` | 登记 9 个新增文件、6 个新增环境变量、2 个迁移、6 个 Tab 设置页及 QQ/法律页文件 |
 | `SECURITY.md` | 补充 7 天 Cookie、CSRF/CORS、QQ state、回调域名白名单、私有图片代理访问策略 |
 
-后续变更（含课表架命名/存档/排序与课表拖动）以 README「变更记录」和 `docs/API.md` 为准；本表仅保留 2026-11-19 的历史记录。
+后续变更以 `docs/UPDATE.md` 和 `docs/API.md` 为准；本表仅保留 2026-11-19 的历史记录。
 
 ### 课表约定（旧约饭后端保留）
 
