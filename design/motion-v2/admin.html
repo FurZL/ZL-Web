@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理后台 · 啫喱小站</title>
+<meta name="description" content="社团管理后台：仪表盘、审批、用户、图片、课表、公告与设置。">
+<script>document.documentElement.classList.add('js');try{var r=localStorage.getItem('jelly-role');if(!r){r=new URLSearchParams(location.search).get('role')||'guest';}document.documentElement.setAttribute('data-role',['guest','member','photo','admin'].indexOf(r)>=0?r:'guest');}catch(e){document.documentElement.setAttribute('data-role','guest');}</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/v2.css">
+<link rel="icon" href="assets/logo-m-96.png">
+<style>
+.adm-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;}
+.adm-top h1{font-size:26px;margin:0;}
+.adm-top p{margin:4px 0 0;font-size:12px;color:var(--faint);}
+.adm-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+.adm-toolbar .input{max-width:260px;height:38px;}
+.panel + .panel{margin-top:16px;}
+.tbl td .mini{font-size:11px;color:var(--faint);}
+.tbl .row-act{display:flex;gap:6px;justify-content:flex-end;}
+.btn-xs{height:28px;padding:0 12px;font-size:12px;border-radius:999px;}
+.notice{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--honey-soft);border:1px solid #EBD5AC;font-size:12px;color:#7A5A25;line-height:1.7;margin-bottom:16px;}
+.notice b{flex:none;}
+.set-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;}
+@media(max-width:720px){.set-grid{grid-template-columns:1fr}}
+.act-list .kv{gap:12px;}
+</style>
+</head>
+<body data-page="admin" data-requires="admin">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="paw" viewBox="0 0 100 100"><g fill="currentColor"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)"/></g></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="scribble" viewBox="0 0 160 12" preserveAspectRatio="none"><path d="M3 8C28 3 55 11 82 6c24-4 48 4 75-2" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="page-wipe" data-wipe aria-hidden="true">
+  <svg class="wipe-paw" viewBox="0 0 100 100"><g fill="#C9853D"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)"/></g></svg>
+</div>
+<div class="paw-cursor" data-cursor aria-hidden="true">
+  <svg viewBox="0 0 100 100"><g class="core"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)"/></g></svg>
+</div>
+<div class="scroll-paw" data-scroll-paw aria-hidden="true">
+  <span class="rail"></span>
+  <svg class="walker" viewBox="0 0 100 100"><g fill="#6FC7B1"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5"/></g></svg>
+</div>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-logo"><img src="assets/logo-m-96.png" alt="啫喱小站 logo"></span>
+      <span class="brand-text"><span class="brand-name">啫喱小站</span><span class="brand-sub">浙江理工福瑞圈</span></span>
+    </a>
+    <nav class="nav-desktop" aria-label="主导航">
+      <a class="nav-link" data-nav="home" href="index.html">首页</a>
+      <a class="nav-link" data-nav="about" href="about.html">社团介绍</a>
+      <a class="nav-link" data-nav="gallery" href="gallery.html">图片展示</a>
+      <a class="nav-link" data-nav="events" href="events.html">活动</a>
+      <a class="nav-link only-member" data-nav="schedule" href="schedule.html">课表</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn-login guest-only" href="login.html">登录</a>
+      <a class="btn btn-primary btn-sm guest-only" href="register.html" data-magnetic>注册</a>
+      <a class="btn btn-honey btn-sm only-photo" href="gallery.html#upload">上传图片</a>
+      <div class="account">
+        <button class="account-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="账号菜单">
+          <span class="avatar" data-me-avatar>啫</span>
+          <span class="account-name" data-me-name>小啫</span>
+          <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+        <div class="account-menu" role="menu">
+          <div class="am-head"><b data-me-name>小啫</b><span data-me-role>普通成员</span></div>
+          <a href="profile.html" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#paw"/></svg>个人空间</a>
+          <a href="profile.html#edit" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#arrow"/></svg>编辑资料</a>
+          <a class="only-admin" href="admin.html" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#paw"/></svg>管理后台</a>
+          <button type="button" role="menuitem" data-logout>退出登录</button>
+        </div>
+      </div>
+      <button class="menu-btn" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="mobileMenu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<nav class="mobile-menu" id="mobileMenu" aria-label="手机导航">
+  <div class="mm-account only-member">
+    <span class="avatar" data-me-avatar>啫</span>
+    <div><b data-me-name>小啫</b><span data-me-role>普通成员</span></div>
+  </div>
+  <a href="index.html" data-nav="home">首页</a>
+  <a href="about.html" data-nav="about">社团介绍</a>
+  <a href="gallery.html" data-nav="gallery">图片展示</a>
+  <a href="events.html" data-nav="events">活动与公告</a>
+  <a class="only-member" href="schedule.html" data-nav="schedule">课表工具</a>
+  <a class="only-photo" href="gallery.html#upload">上传图片</a>
+  <a class="only-admin" href="admin.html">管理后台</a>
+  <a class="only-member" href="profile.html">个人空间</a>
+  <div class="mm-foot guest-only">
+    <a class="btn btn-ghost" href="login.html">登录</a>
+    <a class="btn btn-primary" href="register.html">注册</a>
+  </div>
+  <div class="mm-foot only-member">
+    <button class="btn btn-ghost" type="button" data-logout>退出登录</button>
+  </div>
+</nav>
+
+<main class="admin-shell">
+  <div class="auth-note guest-only" role="status">
+    <svg class="ico" aria-hidden="true"><use href="#paw"/></svg>
+    <span><b>当前是游客预览。</b> 正式站点这一页需要登录（管理员）才能打开，页面内是示例数据。用右下角「评审演示」切换身份，可以看到登录后的样子。</span>
+    <a class="btn btn-primary btn-sm" href="login.html?need=1&amp;next=admin.html">去登录</a>
+  </div>
+
+  <aside class="admin-side" data-reveal="left">
+    <div class="side-id">
+      <span class="side-ava" data-me-avatar>社</span>
+      <div><b data-me-name>社长</b><span data-me-role>管理员</span></div>
+    </div>
+    <nav class="admin-nav" role="tablist" aria-label="后台栏目">
+      <button type="button" role="tab" data-panel="dash" aria-selected="true"><svg class="paw" aria-hidden="true"><use href="#paw"/></svg>仪表盘</button>
+      <button type="button" role="tab" data-panel="pending" aria-selected="false">待审批 <em data-pending-count>3</em></button>
+      <button type="button" role="tab" data-panel="users" aria-selected="false">用户</button>
+      <button type="button" role="tab" data-panel="photos" aria-selected="false">图片</button>
+      <button type="button" role="tab" data-panel="lessons" aria-selected="false">课表</button>
+      <button type="button" role="tab" data-panel="notice" aria-selected="false">活动公告</button>
+      <button type="button" role="tab" data-panel="setting" aria-selected="false">设置</button>
+    </nav>
+    <a class="side-back" href="index.html">← 回到前台</a>
+  </aside>
+
+  <div class="admin-main">
+    <div class="adm-top">
+      <div>
+        <h1>管理后台</h1>
+        <p>演示数据 · 所有操作仅在本页生效，不写入后端</p>
+      </div>
+      <div class="adm-toolbar">
+        <button class="btn btn-ghost btn-sm" type="button" id="refreshBtn">刷新数据</button>
+        <a class="btn btn-primary btn-sm" href="index.html">查看前台</a>
+      </div>
+    </div>
+
+    <div class="notice"><b>提示</b><span>这是设计稿的可点通演示：审批、删除、保存都会即时反馈，但刷新页面后会回到示例数据。</span></div>
+
+    <!-- 仪表盘 -->
+    <section data-admin-panel="dash">
+      <div class="adm-cards">
+        <article class="adm-card"><span class="k">成员</span><b class="v">126</b><span class="d up">本周 +8</span></article>
+        <article class="adm-card"><span class="k">待审批</span><b class="v" data-pending-count>3</b><span class="d">需要今天处理</span></article>
+        <article class="adm-card"><span class="k">公开照片</span><b class="v">1,284</b><span class="d up">本周 +46</span></article>
+        <article class="adm-card"><span class="k">本周活动</span><b class="v">2</b><span class="d">周六外拍</span></article>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head"><h2>最近动作</h2><span class="muted">最近 7 天</span></div>
+        <ul class="act-list" style="list-style:none;margin:0;padding:0">
+          <li class="kv"><span>12.12 20:14</span><b>@白桃 提交了摄影师申请</b></li>
+          <li class="kv"><span>12.12 09:02</span><b>@灰尾 上传了 12 张外拍照片</b></li>
+          <li class="kv"><span>12.11 18:40</span><b>新成员 @ku 通过审批</b></li>
+          <li class="kv"><span>12.10 12:26</span><b>活动「冬日毛绒外拍」报名 +6</b></li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>待办</h2><span class="muted">3 项</span></div>
+        <div class="kv"><span>审批</span><b>3 位新成员在等</b></div>
+        <div class="kv"><span>公告</span><b>「元旦聚会」草稿未发布</b></div>
+        <div class="kv"><span>图片</span><b>2 张被举报待复核</b></div>
+      </section>
+    </section>
+
+    <!-- 待审批 -->
+    <section data-admin-panel="pending" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>待审批申请</h2><span class="muted" data-pending-count>3</span></div>
+        <div class="tbl-wrap">
+          <table class="tbl" id="pendingTable">
+            <thead><tr><th>申请人</th><th>类型</th><th>提交时间</th><th>备注</th><th style="text-align:right">操作</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><b>白桃</b><span class="mini">QQ 198****221</span></td>
+                <td><span class="badge photo">摄影师</span></td>
+                <td>12.12 20:14</td>
+                <td>作品集 8 张，想拍社团外拍</td>
+                <td><div class="row-act"><button class="btn btn-primary btn-xs" type="button" data-approve="yes">通过</button><button class="btn btn-ghost btn-xs" type="button" data-approve="no">拒绝</button></div></td>
+              </tr>
+              <tr>
+                <td><b>阿岚</b><span class="mini">邮箱 lan@stu.zstu.edu.cn</span></td>
+                <td><span class="badge member">新成员</span></td>
+                <td>12.12 11:37</td>
+                <td>经 @hui 介绍</td>
+                <td><div class="row-act"><button class="btn btn-primary btn-xs" type="button" data-approve="yes">通过</button><button class="btn btn-ghost btn-xs" type="button" data-approve="no">拒绝</button></div></td>
+              </tr>
+              <tr>
+                <td><b>小卷</b><span class="mini">QQ 771****905</span></td>
+                <td><span class="badge member">新成员</span></td>
+                <td>12.11 22:08</td>
+                <td>填了社团招新群</td>
+                <td><div class="row-act"><button class="btn btn-primary btn-xs" type="button" data-approve="yes">通过</button><button class="btn btn-ghost btn-xs" type="button" data-approve="no">拒绝</button></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="empty" id="pendingEmpty" hidden>
+          <svg class="paw" aria-hidden="true"><use href="#paw"/></svg>
+          <b>都处理完了</b>
+          <span>新的申请会出现在这里。</span>
+        </div>
+      </section>
+    </section>
+
+    <!-- 用户 -->
+    <section data-admin-panel="users" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>成员</h2><span class="muted">126 人</span></div>
+        <div class="adm-toolbar">
+          <input class="input" type="search" placeholder="搜索昵称 / 邮箱 / QQ" aria-label="搜索成员">
+          <div class="seg" role="tablist">
+            <button type="button" aria-selected="true">全部</button>
+            <button type="button" aria-selected="false">摄影师</button>
+            <button type="button" aria-selected="false">待审批</button>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>成员</th><th>身份</th><th>加入时间</th><th>课表</th><th style="text-align:right">操作</th></tr></thead>
+            <tbody>
+              <tr><td><b>@灰尾</b><span class="mini">hui@stu.zstu.edu.cn</span></td><td><span class="badge photo">摄影师</span></td><td>2023.09</td><td>已上传</td><td><div class="row-act"><button class="btn btn-ghost btn-xs" type="button">查看</button></div></td></tr>
+              <tr><td><b>@小啫</b><span class="mini">jelly@example.com</span></td><td><span class="badge member">成员</span></td><td>2024.03</td><td>已上传</td><td><div class="row-act"><button class="btn btn-ghost btn-xs" type="button">查看</button></div></td></tr>
+              <tr><td><b>@白桃</b><span class="mini">申请中</span></td><td><span class="badge pending">待审批</span></td><td>—</td><td>—</td><td><div class="row-act"><button class="btn btn-ghost btn-xs" type="button">查看</button></div></td></tr>
+              <tr><td><b>@阿岚</b><span class="mini">lan@stu.zstu.edu.cn</span></td><td><span class="badge member">成员</span></td><td>2025.10</td><td>未上传</td><td><div class="row-act"><button class="btn btn-ghost btn-xs" type="button">查看</button></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 图片 -->
+    <section data-admin-panel="photos" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>图片</h2><span class="muted">1,284 张公开</span></div>
+        <div class="adm-toolbar">
+          <div class="seg" role="tablist">
+            <button type="button" aria-selected="true">最新</button>
+            <button type="button" aria-selected="false">被举报</button>
+            <button type="button" aria-selected="false">待审核</button>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>照片</th><th>上传者</th><th>时间</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+            <tbody>
+              <tr><td><b>冬日外拍 · 01</b><span class="mini">gallery/2026/12/01.jpg</span></td><td>@灰尾</td><td>12.12</td><td><span class="badge ok">已公开</span></td><td><div class="row-act"><button class="btn btn-ghost btn-xs" type="button">下架</button></div></td></tr>
+              <tr><td><b>操场夜灯</b><span class="mini">gallery/2026/12/04.jpg</span></td><td>@灰尾</td><td>12.11</td><td><span class="badge ok">已公开</span></td><td><div class="row-act"><button class="btn btn-ghost btn-xs" type="button">下架</button></div></td></tr>
+              <tr><td><b>未命名</b><span class="mini">gallery/2026/12/07.jpg</span></td><td>@ku</td><td>12.10</td><td><span class="badge pending">被举报</span></td><td><div class="row-act"><button class="btn btn-primary btn-xs" type="button">通过</button><button class="btn btn-ghost btn-xs" type="button">删除</button></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 课表 -->
+    <section data-admin-panel="lessons" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>课表模板</h2><span class="muted">2026 秋季学期</span></div>
+        <p class="hint" style="margin:-6px 0 12px">上传教务处导出的 xls / ics，系统解析后作为成员课表比对的基础。</p>
+        <div class="field" style="max-width:420px">
+          <label for="admTerm">学期</label>
+          <input class="input" id="admTerm" type="text" value="2026 秋季学期">
+        </div>
+        <div class="adm-toolbar" style="margin-top:12px">
+          <button class="btn btn-primary btn-sm" type="button" id="termSave">保存学期</button>
+          <button class="btn btn-ghost btn-sm" type="button">上传模板</button>
+        </div>
+        <div class="tbl-wrap" style="margin-top:16px">
+          <table class="tbl">
+            <thead><tr><th>课程</th><th>教师</th><th>时段</th><th>人数</th></tr></thead>
+            <tbody>
+              <tr><td>视觉传达设计</td><td>王老师</td><td>周一 1-2 节</td><td>42</td></tr>
+              <tr><td>摄影基础</td><td>李老师</td><td>周三 5-6 节</td><td>36</td></tr>
+              <tr><td>数字图像处理</td><td>陈老师</td><td>周五 3-4 节</td><td>40</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 活动公告 -->
+    <section data-admin-panel="notice" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>发布公告</h2><span class="muted">前台首页会展示最新一条</span></div>
+        <div class="form-grid">
+          <div class="field"><label for="ntTitle">标题</label><input class="input" id="ntTitle" type="text" placeholder="例如：元旦聚会报名开始"></div>
+          <div class="field"><label for="ntBody">内容</label><textarea id="ntBody" rows="4" placeholder="时间、地点、注意事项…"></textarea></div>
+        </div>
+        <div class="adm-toolbar" style="margin-top:12px">
+          <button class="btn btn-primary btn-sm" type="button" id="ntPublish">发布</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="ntDraft">存草稿</button>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>已发布</h2></div>
+        <div class="kv"><span>12.10</span><b>冬日毛绒外拍 · 报名中</b></div>
+        <div class="kv"><span>11.28</span><b>11 月社团例会纪要</b></div>
+        <div class="kv"><span>11.06</span><b>摄影棚开放时间调整</b></div>
+      </section>
+    </section>
+
+    <!-- 设置 -->
+    <section data-admin-panel="setting" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>社团信息</h2><span class="muted">仅管理员可改</span></div>
+        <div class="set-grid">
+          <div class="field"><label for="stName">社团名称</label><input class="input" id="stName" type="text" value="啫喱小站 · 浙江理工福瑞圈"></div>
+          <div class="field"><label for="stMail">联系邮箱</label><input class="input" id="stMail" type="email" value="hello@furzl.cn"></div>
+          <div class="field"><label for="stJoin">加入方式</label><select class="input" id="stJoin"><option>需要管理员审批</option><option>开放注册</option><option>仅邀请</option></select></div>
+          <div class="field"><label for="stGallery">图片上传权限</label><select class="input" id="stGallery"><option>仅摄影师</option><option>全体成员</option><option>关闭</option></select></div>
+        </div>
+        <button class="btn btn-primary btn-block" type="button" id="setSave" style="margin-top:16px;max-width:260px">保存设置</button>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>危险操作</h2></div>
+        <p class="hint" style="margin:-4px 0 12px">以下操作演示中不会真的执行。</p>
+        <button class="btn btn-ghost btn-sm" type="button" style="border-color:#C9605A;color:#B2504A">导出全部成员数据</button>
+      </section>
+    </section>
+  </div>
+</main>
+
+<div class="footer-wrap">
+  <div class="footer-fur" aria-hidden="true"></div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <span class="footer-logo"><img src="assets/logo-m-96.png" alt=""></span>
+          <div><div class="footer-name">啫喱小站</div><div class="footer-sub">浙江理工大学 · 福瑞同好社团</div></div>
+        </div>
+        <nav class="footer-links" aria-label="页脚导航">
+          <a href="#">用户协议</a><a href="#">隐私政策</a><a href="#">版权声明</a><a href="#">联系我们</a>
+          <a class="only-admin" href="admin.html">管理后台</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 啫喱小站 · 保留所有权利</span>
+        <span class="footer-stamp"><svg width="14" height="14" aria-hidden="true"><use href="#paw"/></svg>下次见，记得带爪印</span>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<button class="to-top" type="button" data-to-top aria-label="回到顶部">
+  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+
+<div class="role-dock" role="group" aria-label="评审演示：切换登录身份">
+  <span class="lab">评审演示</span>
+  <button type="button" data-role-set="guest" aria-pressed="true">游客</button>
+  <button type="button" data-role-set="member">成员</button>
+  <button type="button" data-role-set="photo">摄影师</button>
+  <button type="button" data-role-set="admin">管理员</button>
+</div>
+
+<script src="assets/site.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  function t(msg){ if(window.Jelly) window.Jelly.toast(msg); }
+  var r = document.getElementById('refreshBtn');
+  if(r) r.addEventListener('click', function(){ t('已刷新（演示数据）'); });
+  var s = document.getElementById('setSave');
+  if(s) s.addEventListener('click', function(){ t('设置已保存（演示）'); });
+  var ts = document.getElementById('termSave');
+  if(ts) ts.addEventListener('click', function(){ t('学期已保存（演示）'); });
+  var p = document.getElementById('ntPublish');
+  if(p) p.addEventListener('click', function(){ t('公告已发布（演示）'); });
+  var d = document.getElementById('ntDraft');
+  if(d) d.addEventListener('click', function(){ t('已存草稿（演示）'); });
+});
+</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>社团介绍 · 啫喱小站</title>
+<meta name="description" content="浙江理工大学福瑞同好社团：我们是谁、做过什么、怎么加入。">
+<script>document.documentElement.classList.add('js');try{var r=localStorage.getItem('jelly-role');if(!r){r=new URLSearchParams(location.search).get('role')||'guest';}document.documentElement.setAttribute('data-role',['guest','member','photo','admin'].indexOf(r)>=0?r:'guest');}catch(e){document.documentElement.setAttribute('data-role','guest');}</script>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/v2.css">
+<link rel="icon" href="assets/logo-m-96.png">
+<style>
+/* ================= 社团介绍 ================= */
+.about-hero{position:relative;overflow:hidden;padding:38px 0 54px;
+  background:
+    radial-gradient(90% 80% at 90% 0%,rgba(242,201,131,.24),transparent 60%),
+    radial-gradient(80% 70% at 0% 90%,rgba(111,199,177,.16),transparent 62%),
+    linear-gradient(170deg,#FBFCFB,#EFF5F2);}
+.about-hero .wrap{position:relative;z-index:2;}
+.crumb{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--faint);}
+.crumb a:hover{color:var(--sky);}
+.about-hero h1{font-family:var(--font-display);font-size:clamp(30px,5.4vw,46px);line-height:1.25;margin-top:12px;-webkit-text-stroke:.4px currentColor;}
+.about-hero h1 .mark{position:relative;display:inline-block;}
+.about-hero h1 .mark::after{content:'';position:absolute;left:-4px;right:-4px;bottom:4px;height:34%;background:var(--honey);opacity:.8;z-index:-1;transform:rotate(-1deg);border-radius:6px;}
+.about-hero p{margin-top:14px;max-width:52ch;color:var(--sub);font-size:14px;line-height:1.95;}
+.about-hero .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;}
+
+.story{display:grid;gap:30px;}
+@media (min-width:900px){.story{grid-template-columns:1.15fr .85fr;align-items:center;gap:48px;}}
+.story h2{font-family:var(--font-display);font-size:clamp(22px,3.6vw,30px);line-height:1.4;margin-bottom:14px;}
+.story p{color:var(--sub);font-size:14px;line-height:2;margin-bottom:12px;}
+.story .quote{display:inline-block;margin-top:8px;font-family:var(--font-hand);font-size:14.5px;color:#7A5220;background:var(--honey-soft);border:1.5px dashed var(--line-strong);border-radius:12px;padding:8px 14px;transform:rotate(-1deg);}
+.story-photos{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
+.story-photo{background:#fff;border:2px solid var(--ink);border-radius:14px;padding:6px 6px 8px;box-shadow:4px 5px 0 rgba(38,53,49,.12);}
+.story-photo:nth-child(1){transform:rotate(-2.5deg);}
+.story-photo:nth-child(2){transform:rotate(2deg);margin-top:22px;}
+.story-photo .ph{aspect-ratio:4/5;border-radius:9px;display:grid;place-items:center;}
+.story-photo:nth-child(1) .ph{background:linear-gradient(160deg,#F8E4C9,#E8B98C);}
+.story-photo:nth-child(2) .ph{background:linear-gradient(160deg,#E2F3EE,#A8D8C8);}
+.story-photo .ph svg{width:40px;height:40px;opacity:.5;color:#6B4B23;}
+.story-photo figcaption{font-family:var(--font-hand);font-size:11px;color:var(--sub);text-align:center;padding-top:5px;}
+
+/* 时间线 */
+.timeline{position:relative;margin-top:6px;padding-left:26px;}
+.timeline::before{content:'';position:absolute;left:9px;top:6px;bottom:6px;width:2px;
+  background:repeating-linear-gradient(180deg,var(--line-strong) 0 6px,transparent 6px 12px);}
+.tl-item{position:relative;padding-bottom:22px;}
+.tl-item:last-child{padding-bottom:0;}
+.tl-item::before{content:'';position:absolute;left:-24px;top:5px;width:14px;height:14px;border-radius:50%;
+  background:#fff;border:2.5px solid var(--line-strong);}
+.tl-item.done::before{background:var(--mint);border-color:var(--ink);}
+.tl-item.now::before{background:var(--orange);border-color:var(--ink);box-shadow:0 0 0 4px rgba(229,164,92,.22);}
+.tl-item time{font-size:10.5px;font-weight:700;color:var(--faint);letter-spacing:.06em;}
+.tl-item b{display:block;font-size:14.5px;margin:2px 0 3px;}
+.tl-item p{font-size:12.5px;color:var(--sub);line-height:1.8;}
+
+/* 成员 */
+.member-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;}
+@media (min-width:640px){.member-grid{grid-template-columns:repeat(4,1fr);}}
+.member{background:#fff;border:2px solid var(--ink);border-radius:20px;padding:16px 12px;text-align:center;box-shadow:4px 5px 0 var(--shadow);transition:transform .2s var(--ease-out),box-shadow .2s ease;}
+.member:hover{transform:translateY(-4px) rotate(-1deg);box-shadow:6px 8px 0 var(--shadow);}
+.member .avatar{width:54px;height:54px;margin:0 auto 9px;font-size:17px;border-width:2px;}
+.member b{display:block;font-size:13px;}
+.member span{font-size:10.5px;color:var(--faint);}
+.member .mini{display:inline-block;margin-top:7px;font-size:9.5px;font-weight:700;color:#7A5A3E;background:#FBF3E7;border:1px dashed #DCC3A8;border-radius:999px;padding:1px 8px;}
+
+/* 加入流程 */
+.join-grid{display:grid;gap:14px;}
+@media (min-width:760px){.join-grid{grid-template-columns:repeat(3,1fr);}}
+.join-step{position:relative;background:var(--card);border:2px solid var(--ink);border-radius:22px;padding:22px 18px 20px;box-shadow:5px 6px 0 var(--shadow);}
+.join-step:nth-child(2){transform:rotate(.6deg);}
+.join-step:nth-child(3){transform:rotate(-.6deg);}
+.join-step .n{position:absolute;top:-14px;left:16px;width:30px;height:30px;border-radius:50%;background:var(--honey);border:2px solid var(--ink);display:grid;place-items:center;font-family:var(--font-display);font-size:13px;box-shadow:2px 2px 0 var(--shadow);}
+.join-step h3{font-family:var(--font-display);font-size:16px;margin:8px 0 6px;}
+.join-step p{font-size:12.5px;color:var(--sub);line-height:1.85;}
+.join-step a{display:inline-flex;align-items:center;gap:4px;margin-top:10px;font-size:11.5px;font-weight:700;color:var(--sky);}
+.join-cta{margin-top:26px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;}
+
+/* 价值观 */
+.value-grid{display:grid;gap:12px;}
+@media (min-width:700px){.value-grid{grid-template-columns:repeat(3,1fr);}}
+.value{background:#FCFEFD;border:1.5px dashed var(--line-strong);border-radius:18px;padding:18px;display:flex;gap:12px;align-items:flex-start;}
+.value .ico{width:34px;height:34px;border-radius:11px;background:var(--mint-soft);border:1.5px solid var(--line-strong);display:grid;place-items:center;flex:none;}
+.value .ico svg{width:17px;height:17px;color:var(--sky);}
+.value b{display:block;font-size:13.5px;margin-bottom:3px;}
+.value p{font-size:11.5px;color:var(--sub);line-height:1.8;}
+</style>
+</head>
+<body data-page="about">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="paw" viewBox="0 0 100 100"><g fill="currentColor"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)"/></g></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="scribble" viewBox="0 0 160 12" preserveAspectRatio="none"><path d="M3 8C28 3 55 11 82 6c24-4 48 4 75-2" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="page-wipe" data-wipe aria-hidden="true">
+  <svg class="wipe-paw" viewBox="0 0 100 100"><g fill="#C9853D"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)"/></g></svg>
+</div>
+<div class="paw-cursor" data-cursor aria-hidden="true">
+  <svg viewBox="0 0 100 100"><g class="core"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)"/></g></svg>
+</div>
+<div class="scroll-paw" data-scroll-paw aria-hidden="true">
+  <span class="rail"></span>
+  <svg class="walker" viewBox="0 0 100 100"><g fill="#6FC7B1"><ellipse cx="50" cy="63" rx="21" ry="17"/><ellipse cx="25" cy="38" rx="8.5" ry="11.5"/><ellipse cx="75" cy="38" rx="8.5" ry="11.5"/><ellipse cx="38" cy="21" rx="7.5" ry="10.5"/><ellipse cx="62" cy="21" rx="7.5" ry="10.5"/></g></svg>
+</div>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-logo"><img src="assets/logo-m-96.png" alt="啫喱小站 logo"></span>
+      <span class="brand-text"><span class="brand-name">啫喱小站</span><span class="brand-sub">浙江理工福瑞圈</span></span>
+    </a>
+    <nav class="nav-desktop" aria-label="主导航">
+      <a class="nav-link" data-nav="home" href="index.html">首页</a>
+      <a class="nav-link" data-nav="about" href="about.html">社团介绍</a>
+      <a class="nav-link" data-nav="gallery" href="gallery.html">图片展示</a>
+      <a class="nav-link" data-nav="events" href="events.html">活动</a>
+      <a class="nav-link only-member" data-nav="schedule" href="schedule.html">课表</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn-login guest-only" href="login.html">登录</a>
+      <a class="btn btn-primary btn-sm guest-only" href="register.html" data-magnetic>注册</a>
+      <a class="btn btn-honey btn-sm only-photo" href="gallery.html#upload">上传图片</a>
+      <div class="account">
+        <button class="account-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="账号菜单">
+          <span class="avatar" data-me-avatar>啫</span>
+          <span class="account-name" data-me-name>小啫</span>
+          <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+        <div class="account-menu" role="menu">
+          <div class="am-head"><b data-me-name>小啫</b><span data-me-role>普通成员</span></div>
+          <a href="profile.html" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#paw"/></svg>个人空间</a>
+          <a href="profile.html#edit" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#arrow"/></svg>编辑资料</a>
+          <a class="only-admin" href="admin.html" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#paw"/></svg>管理后台</a>
+          <button type="button" role="menuitem" data-logout>退出登录</button>
+        </div>
+      </div>
+      <button class="menu-btn" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="mobileMenu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<nav class="mobile-menu" id="mobileMenu" aria-label="手机导航">
+  <div class="mm-account only-member">
+    <span class="avatar" data-me-avatar>啫</span>
+    <div><b data-me-name>小啫</b><span data-me-role>普通成员</span></div>
+  </div>
+  <a href="index.html" data-nav="home">首页</a>
+  <a href="about.html" data-nav="about">社团介绍</a>
+  <a href="gallery.html" data-nav="gallery">图片展示</a>
+  <a href="events.html" data-nav="events">活动与公告</a>
+  <a class="only-member" href="schedule.html" data-nav="schedule">课表工具</a>
+  <a class="only-photo" href="gallery.html#upload">上传图片</a>
+  <a class="only-admin" href="admin.html">管理后台</a>
+  <a class="only-member" href="profile.html">个人空间</a>
+  <div class="mm-foot guest-only">
+    <a class="btn btn-ghost" href="login.html">登录</a>
+    <a class="btn btn-primary" href="register.html">注册</a>
+  </div>
+  <div class="mm-foot only-member">
+    <button class="btn btn-ghost" type="button" data-logout>退出登录</button>
+  </div>
+</nav>
+
+<main>
+  <section class="about-hero">
+    <div class="wrap">
+      <nav class="crumb" aria-label="面包屑"><a href="index.html">首页</a><span>/</span><span>社团介绍</span></nav>
+      <h1>一群喜欢毛茸茸的人，<br>在<span class="mark">下沙</span>认真生活。</h1>
+      <p>啫喱小站是浙江理工大学的福瑞同好社团。我们拍照、画画、逛展、约饭，也一起研究怎么把尾巴做得更蓬松。这里没有门槛，只有一张随时可以坐下的垫子。</p>
+      <div class="chips">
+        <span class="chip"><svg aria-hidden="true"><use href="#paw"/></svg>2021 年成立</span>
+        <span class="chip">128 位成员</span>
+        <span class="chip">下沙校区</span>
+        <span class="chip">每月一次外拍</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="story">
+      <div data-reveal>
+        <h2>从一间自习室，<br>到一整个照片墙。</h2>
+        <p>最开始只是几个人在自习室角落交换画稿。后来有人带了相机，有人做了第一套兽装，有人把课表打印出来贴在墙上，说“有空的时候一起吃饭吧”。</p>
+        <p>现在我们有固定的外拍、每月的新人见面、和兄弟社团的联合活动。网站上的照片墙、课表工具、活动公告，都是这几年一点点长出来的东西。</p>
+        <p>我们不追求规模，更在意每个人在这里是不是自在。你可以只是来看看图，也可以某天突然说“我想试试做耳朵”。</p>
+        <span class="quote">“毛茸茸是一种表达方式，不是一张门票。”</span>
+      </div>
+      <div class="story-photos" data-reveal="right">
+        <figure class="story-photo"><div class="ph"><svg aria-hidden="true"><use href="#paw"/></svg></div><figcaption>2021 · 第一次外拍</figcaption></figure>
+        <figure class="story-photo"><div class="ph"><svg aria-hidden="true"><use href="#paw"/></svg></div><figcaption>2025 · 社团合影位</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">我们走过的路<svg class="scribble" aria-hidden="true"><use href="#scribble"/></svg></h2>
+        <p class="section-note">向下滚动，看看这几年</p>
+      </div>
+    </div>
+    <div class="timeline" data-reveal>
+      <div class="tl-item done"><time>2021.09</time><b>社团成立</b><p>第一次招新只有 11 个人，在一间借来的活动室里画了一晚上头像。</p></div>
+      <div class="tl-item done"><time>2022.04</time><b>第一次线下外拍</b><p>在金沙湖拍了一整个下午，回来发现一半照片都糊了，但还是很开心。</p></div>
+      <div class="tl-item done"><time>2023.10</time><b>网站 1.0 上线</b><p>有了自己的照片墙和公告栏，不用再靠群相册翻历史。</p></div>
+      <div class="tl-item done"><time>2024.11</time><b>课表工具内测</b><p>从“你周三有空吗”变成一张能直接看的对比图。</p></div>
+      <div class="tl-item done"><time>2025.05</time><b>联合活动「毛绒夜市」</b><p>和三个兄弟社团一起摆摊，卖出去了 60 多张手作贴纸。</p></div>
+      <div class="tl-item now"><time>2026.12</time><b>现在的我们</b><p>128 位成员，每月一次外拍，网站正在换新衣服。</p></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">经常出没的人<svg class="scribble" aria-hidden="true"><use href="#scribble"/></svg></h2>
+        <p class="section-note">按加入时间排的，没有职务大小</p>
+      </div>
+      <a class="link-sticker" href="register.html">也想出现在这里<span class="arrow">→</span></a>
+    </div>
+    <div class="member-grid" data-reveal>
+      <div class="member"><span class="avatar">啫</span><b>小啫</b><span>@jelly</span><div class="mini">创始成员</div></div>
+      <div class="member"><span class="avatar b">灰</span><b>阿灰</b><span>@hui</span><div class="mini">摄影</div></div>
+      <div class="member"><span class="avatar c">柚</span><b>柚子</b><span>@yuzu</span><div class="mini">手作</div></div>
+      <div class="member"><span class="avatar b">团</span><b>团子</b><span>@dango</span><div class="mini">外拍队长</div></div>
+      <div class="member"><span class="avatar c">栗</span><b>栗子</b><span>@kuri</span><div class="mini">画手</div></div>
+      <div class="member"><span class="avatar">雨</span><b>雨衣</b><span>@raincoat</span><div class="mini">新人向导</div></div>
+      <div class="member"><span class="avatar b">麦</span><b>麦麦</b><span>@mai</span><div class="mini">后勤</div></div>
+      <div class="member"><span class="avatar c">社</span><b>社长</b><span>@president</span><div class="mini">管事</div></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">怎么加入<svg class="scribble" aria-hidden="true"><use href="#scribble"/></svg></h2>
+        <p class="section-note">三步，通常三天内会有回复</p>
+      </div>
+    </div>
+    <div class="join-grid" data-reveal>
+      <div class="join-step"><span class="n">1</span><h3>注册一个账号</h3><p>填昵称、邮箱和手机号，选普通成员或摄影师。摄影师需要多写一段申请理由和作品集链接。</p><a href="register.html">去注册<span>→</span></a></div>
+      <div class="join-step"><span class="n">2</span><h3>等管理员审批</h3><p>社长会在后台看到你的申请，通过后会发一封邮件。等待期间可以先看公开图片和活动公告。</p><a href="register-pending.html">看看等待页<span>→</span></a></div>
+      <div class="join-step"><span class="n">3</span><h3>上传课表，约第一次饭</h3><p>登录后能用自己的私有相册，也能用课表工具找同空的圈友。第一次见面通常是一起吃食堂。</p><a href="schedule.html">了解课表工具<span>→</span></a></div>
+    </div>
+    <div class="join-cta">
+      <a class="btn btn-primary btn-lg" href="register.html" data-magnetic><svg class="ico" aria-hidden="true"><use href="#paw"/></svg>现在加入</a>
+      <a class="btn btn-ghost" href="events.html">先看看活动</a>
+      <span class="demo-note">演示站点：注册不会真的发送邮件</span>
+    </div>
+  </section>
+
+  <section class="section" style="padding-bottom:10px">
+    <div class="value-grid" data-reveal>
+      <div class="value"><span class="ico"><svg aria-hidden="true"><use href="#paw"/></svg></span><div><b>不评判表达</b><p>兽设、画风、装备预算都没有标准，舒服最重要。</p></div></div>
+      <div class="value"><span class="ico"><svg aria-hidden="true"><use href="#paw"/></svg></span><div><b>照片先问再发</b><p>涉及他人的照片，上传前一定先征得同意。</p></div></div>
+      <div class="value"><span class="ico"><svg aria-hidden="true"><use href="#paw"/></svg></span><div><b>线下注意边界</b><p>活动全程遵守场地规则，不打扰其他同学。</p></div></div>
+    </div>
+  </section>
+</main>
+
+<div class="footer-wrap">
+  <div class="footer-fur" aria-hidden="true"></div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <span class="footer-logo"><img src="assets/logo-m-96.png" alt=""></span>
+          <div><div class="footer-name">啫喱小站</div><div class="footer-sub">浙江理工大学 · 福瑞同好社团</div></div>
+        </div>
+        <nav class="footer-links" aria-label="页脚导航">
+          <a href="#">用户协议</a><a href="#">隐私政策</a><a href="#">版权声明</a><a href="#">联系我们</a>
+          <a class="only-admin" href="admin.html">管理后台</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 啫喱小站 · 保留所有权利</span>
+        <span class="footer-stamp"><svg width="14" height="14" aria-hidden="true"><use href="#paw"/></svg>下次见，记得带爪印</span>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<button class="to-top" type="button" data-to-top aria-label="回到顶部">
+  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+
+<div class="role-dock" role="group" aria-label="评审演示：切换登录身份">
+  <span class="lab">评审演示</span>
+  <button type="button" data-role-set="guest" aria-pressed="true">游客</button>
+  <button type="button" data-role-set="member">成员</button>
+  <button type="button" data-role-set="photo">摄影师</button>
+  <button type="button" data-role-set="admin">管理员</button>
+</div>
+
+<script src="assets/site.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
