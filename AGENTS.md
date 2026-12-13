@@ -74,14 +74,73 @@
 
 ### 0.4 设计稿目录与分支约定
 
-`design/` 存放甲方确认前的高保真静态设计稿，只用于评审与视觉对照，**不参与 frontend 构建，也不会被打包进 EdgeOne Pages 产物**。当前版本为 `design/motion-v1/`，包含首页、图片展示、课表工具、活动公告四个页面，以及共享的 `assets/site.css`、`assets/site.js` 和 `assets/logo-m-96.png`。
+`design/` 存放甲方确认前的高保真静态设计稿，只用于评审与视觉对照，**不参与 frontend 构建，也不会被打包进 EdgeOne Pages 产物**。
+
+- `design/motion-v1/`：第一版，只有首页、图片展示、课表工具、活动公告四页，已被 v2 取代，仅留作对照。
+- `design/motion-v2/`：当前版本，按 `DESIGN-BRIEF.md` 补齐全部页面，并且是唯一需要继续维护的视觉基线。
+
+`design/motion-v2/` 页面清单：
+
+| 文件 | 对应路由/用途 | 登录要求 |
+|---|---|---|
+| `index.html` | `/` 首页 | 公开 |
+| `about.html` | `/about` 社团介绍 | 公开 |
+| `gallery.html` | `/gallery` 图片展示 + 上传弹窗 | 公开浏览；上传需摄影师 |
+| `events.html` | `/events` 活动与公告 | 公开 |
+| `schedule.html` | `/schedule` 课表工具 | 成员 |
+| `login.html` | `/login` 登录，含 `?need=1&next=` | 公开 |
+| `register.html` | `/register` 注册（普通成员 / 社团摄影师） | 公开 |
+| `register-pending.html` | `/register/pending` 待审批状态页 | 公开（待审批） |
+| `forgot-password.html` | `/forgot-password` 找回密码两步流程 | 公开 |
+| `profile.html` | `/profile` 个人空间（自己） | 成员 |
+| `user.html` | `/profile/:username` 他人主页 | 成员 |
+| `admin.html` | `/admin/*` 管理后台 | 管理员 |
+| `404.html` | 兜底页 | 公开 |
+
+共享资源只有四个：`assets/site.css`（v1 基础样式与设计令牌）、`assets/site.js`（滚动/揭示/磁吸等动效）、`assets/v2.css`（v2 组件层：玻璃导航、账号菜单、表单、个人空间、后台、弹窗）、`assets/app.js`（角色、校验、验证码冷却、审批等交互）。新页面必须复用这套 header/footer，不要各写一份。
+
+#### 美术风格：纸感手账 × 薄荷暖橙
+
+一句话：**像一本摊在桌上的社团手账**——纸白底、墨绿字、薄荷与暖橙做记号，东西是贴上去的，不是浮在玻璃上的。
+
+- **关键词**：纸感、手作、轻贴纸、毛茸茸、校园日常。整体温度偏暖，但不能甜腻；可爱来自圆角和爪印，不来自粉红渐变和卡通角色。
+- **配色**：纸白 `#FAFBFA` / 浅薄荷灰 `#EFF5F2` 打底，墨绿 `#263531` 承担所有正文与描边；薄荷 `#6FC7B1` 表示“可用、已通过、自己的”，暖橙 `#E5A45C` 只给主行动按钮和少量强调（单屏不超过两处），蜂蜜黄 `#F2C983` 用于提示条与选中态。禁止樱粉、珊瑚粉、紫罗兰渐变和高饱和霓虹。
+- **字体**：标题用幼圆 / 圆体（`--font-display`），正文用系统无衬线，手写批注用楷体（`--font-hand`）；数字与英文不另配字体，保持同一套圆润气质。标题允许 `clamp()` 放大到 40–64px，正文 13–15px，行高 1.8–1.95。
+- **形状**：一切皆“贴纸”——2px 墨色描边 + 4–7px 硬偏移阴影 + 2px 轻微歪斜（`rotate(-3deg ~ 2deg)`）；圆角偏大（14–26px、按钮 999px），不做 0 圆角的锐利卡片，也不用大面积毛玻璃（导航栏除外）。
+- **图形母题**：爪印、尾巴弧线、胶带、拍立得、便签、虚线框、手绘箭头。爪印只做点缀和加载态，不铺满整屏；不用吉祥物、角色立绘、真实活动照片或生成的“假现场”。
+- **文案语气**：短句、口语、带一点社团内部的玩笑（“先约饭，再谈兽设”）；不用“赋能 / 一站式 / 沉浸式体验”这类产品黑话，也不写夸张承诺。
+- **动效**：进入用 12–18px 的 rise + 轻微 pop，hover 抬 2–3px，滚动揭示错峰 60–90ms；不使用弹跳过头、旋转 360°、持续呼吸光晕。`prefers-reduced-motion` 下全部退化为静态。
+- **禁止项**：紫罗兰 SaaS 风、暗色玻璃拟态、霓虹渐变、AI 感 3D 插画、真实人物照片、任何吉祥物或兽设角色图。
+
+#### 导航栏与“框”的规范
+
+客户明确要求恢复原站的导航背景模糊，并统一所有卡片/输入框的形态。数值以此为准：
+
+- **导航栏**：`position: fixed`，高 62px（移动端 56px）；底色 `rgba(250,251,250,.55)`，`backdrop-filter: blur(24px) saturate(1.3)`，并用 `::before` 叠一层自上而下的白色渐变；滚动超过 24px 后底色加深到 `rgba(250,251,250,.70)`，模糊保持 24px 不变；底部 1px `rgba(38,53,49,.10)` 分隔线。**不要降到 16px，也不要用不透明底色覆盖**，否则模糊会“消失”。
+- **账号菜单 / 下拉 / 弹窗遮罩**：同样使用 `blur(24px)`；弹窗遮罩为 `rgba(38,53,49,.34)`。
+- **卡片**：2px 墨色描边（`--ink`），圆角 24px（大面板）/ 22px（侧栏）/ 18px（统计卡、空状态）/ 16px（照片格）/ 14px（提示条）；硬阴影 `6px 7px 0 var(--shadow)`，统计卡与按钮用 4–5px。
+- **按钮**：胶囊 999px，2px 墨色描边，主按钮暖橙 `--orange`，次按钮纸白；硬阴影 `3px 4px 0`；hover 位移 2px，不使用大面积渐变。
+- **输入框**：1.5px `--line-strong` 描边，圆角 12px，聚焦时描边变 `--sky` 并加 3px 薄荷色外环；错误态描边 `#C9605A` 并在下方显示 `.err` 文案。
+- **照片占位**：一律用几何色块 + 爪印，不使用真实活动照片、吉祥物或角色插画。
+- **动效**：全部走 `site.js` 的 reveal / magnetic / tilt / wipe 体系，尊重 `prefers-reduced-motion`；不引入 GSAP 等外部库，避免离线打不开。
+
+#### 评审演示参数（仅设计稿，不是接口）
+
+- `?role=guest|member|photo|admin`：切换演示身份；角色保存在 `localStorage` 的 `jelly-role`。
+- 右下角“评审演示”浮动条等价于上面的参数，方便甲方逐个身份看导航差异。
+- 登录页：任意用户名 + ≥6 位密码即可；用户名以 `admin` 开头进入管理员视角。
+- 注册页验证码固定演示码 `123456`，发送后 60 秒冷却。
+- `gallery.html#upload` 直达上传弹窗；上传、审批、私有相册增删只改本页状态，刷新恢复。
+- 本地以 `file://` 打开时，受保护页面不会强制跳转登录，而是显示“游客预览”提示，方便逐页评审；部署到静态站点后按 `data-requires` 正常跳转。
 
 约定：
+
 - 设计稿是纯 HTML/CSS/JS，可离线双击打开，不引用 CDN、外部字体或第三方脚本。
-- 设计令牌（纸白、薄荷、暖橙、蜂蜜黄、墨色，胶囊按钮，纸纹）以 `design/motion-v1/assets/site.css` 顶部的 `:root` 为唯一来源；迁移到 Vue 时复制到 `frontend/src/style.css` 或扩展 `tailwind.config`，不要在两处各自维护一套色值。
-- 设计分支命名为 `design/<版本>`，例如本分支 `design/motion-v1`；合并前必须经甲方确认视觉。
+- 设计令牌以 `design/motion-v2/assets/site.css` 顶部的 `:root` 为唯一来源；迁移到 Vue 时复制到 `frontend/src/style.css` 或扩展 `tailwind.config`，不要在两处各自维护一套色值。
+- 设计分支命名为 `design/<版本>`；当前沿用 `design/motion-v1` 作为工作分支，但目录内已更新到 `motion-v2`。合并前必须经甲方确认视觉。
 - 设计稿中的报名、候补、上传、复制链接等交互只演示状态变化，接入真实接口时以现有 API 为准，不得把页面里的示例数据当成真实数据。
 - 本轮设计未新增任何后端参数、接口或数据库字段，因此 `docs/API.md` 无需同步。后续若设计评审导致接口变更（新增查询参数、响应字段或端点），必须先更新 `docs/API.md` 与 Pydantic Schema，再改前端调用。
+
 
 ---
 
@@ -175,13 +234,23 @@ furry-zjut/
 │   └── pyproject.toml
 │
 ├── design/                        # 高保真设计稿（不参与构建）
-│   └── motion-v1/                 # 动效版：四个页面 + 共享样式/脚本
+│   ├── motion-v1/                 # 第一版：四页，仅留作对照
+│   └── motion-v2/                 # 当前视觉基线：全部页面 + 共享样式/脚本
 │       ├── index.html
+│       ├── about.html
 │       ├── gallery.html
 │       ├── schedule.html
 │       ├── events.html
+│       ├── login.html
+│       ├── register.html
+│       ├── register-pending.html
+│       ├── forgot-password.html
+│       ├── profile.html
+│       ├── user.html
+│       ├── admin.html
+│       ├── 404.html
 │       ├── assets/
-│       └── 动效与落地说明.md
+│       └── 设计说明-v2.md
 │
 ├── deploy/
 │   ├── nginx/                    # 宝塔 API 站点配置模板
