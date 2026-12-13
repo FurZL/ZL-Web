@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 默认配置的 OpenAPI 注册 **135 个 API 路径（159 个方法端点）**，包含成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
+> 默认配置的 OpenAPI 注册 **136 个 API 路径（160 个方法端点）**，包含成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -436,6 +436,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
 | GET | `/club/intro` | 无 | 获取社团介绍（标题+富文本内容） |
+| GET | `/club/stats` | 无 | 获取公开社团统计数据（`members` / `events` / `images`） |
 | PUT | `/club/intro` | 管理员 | 更新社团介绍 |
 
 ---
@@ -741,6 +742,7 @@ OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不�
 | `getFooter()` | `(): Promise<FooterConfig>` | `GET /site/footer` |
 | `getLegal()` | `(): Promise<LegalConfig>` | `GET /site/legal` |
 | `getClubIntro()` | `(): Promise<ClubIntro>` | `GET /club/intro` |
+| `getClubStats()` | `(): Promise<ClubStats>` | `GET /club/stats` |
 | `getPublishedAnnouncements()` | `(): Promise<{items: AnnouncementRecord[]}>` | `GET /announcements/published` |
 | `getAllAnnouncements()` | `(): Promise<{items: AnnouncementRecord[]}>` | `GET /announcements/admin` |
 | `createAnnouncement(data)` | `(data: {title, content, is_pinned?, publish_now?, expires_at?}): Promise<AnnouncementRecord>` | `POST /announcements/admin` |

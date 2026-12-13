@@ -423,6 +423,12 @@ export interface ClubIntro {
   content: string
 }
 
+export interface ClubStats {
+  members: number
+  events: number
+  images: number
+}
+
 export interface AnnouncementRecord {
   id: string
   title: string

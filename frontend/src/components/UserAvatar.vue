@@ -14,8 +14,8 @@ watch(() => props.src, () => {
 })
 
 const palette = [
-  ['#6B5CE7', '#B8AEEF'],
-  ['#F0A6C8', '#F5C7DD'],
+  ['#2F7D63', '#6FC7B1'],
+  ['#E5A45C', '#F2C983'],
   ['#5BC0BE', '#A8E6CF'],
   ['#F4A261', '#FAD2A6'],
 ]

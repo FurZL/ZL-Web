@@ -2,8 +2,8 @@
 import type { ProfileTheme } from '@/types'
 
 export const DEFAULT_THEME: ProfileTheme = {
-  primary: '#6B5CE7',
-  accent: '#F0A6C8',
+  primary: '#2F7D63',
+  accent: '#E5A45C',
   background_type: 'gradient',
   background_key: null,
   background_blur: 0,

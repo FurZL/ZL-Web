@@ -129,8 +129,8 @@ function move(delta: number) {
 }
 
 .week-chip--active {
-  border-color: #6b5ce7;
-  background: #6b5ce7;
+  border-color: #2F7D63;
+  background: #2F7D63;
   color: white;
   box-shadow: 0 8px 18px rgba(107, 92, 231, 0.2);
 }

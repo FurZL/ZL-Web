@@ -87,8 +87,9 @@ onMounted(loadImages)
   <div class="max-w-6xl mx-auto px-4 py-10">
     <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
       <div>
-        <h1 class="text-3xl font-bold text-ink">图片展示</h1>
-        <p class="mt-2 text-sub">社团的活动照片与圈内创作，记录每一个毛茸茸的瞬间。</p>
+        <span class="sticker mint mb-2.5">返图相册</span>
+        <h1 class="font-display text-3xl font-bold text-ink">图片展示</h1>
+        <p class="mt-2 text-sub text-sm">社团的活动照片与圈内创作，记录每一个毛茸茸的瞬间。</p>
       </div>
       <button v-if="auth.isPhotographer" class="btn-primary" @click="showUpload = true">上传图片</button>
     </div>
@@ -98,8 +99,8 @@ onMounted(loadImages)
       <button
         v-for="t in allTags"
         :key="t"
-        class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
-        :class="activeTag === t ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
+        class="text-sm font-bold rounded-full px-4 py-1.5 transition border-2"
+        :class="activeTag === t ? 'bg-honey text-ink border-ink shadow-[2px_3px_0_#D6E1DD] -rotate-1' : 'bg-white text-sub border-[#C4D6D0] hover:bg-honey-soft hover:text-ink'"
         @click="activeTag = t"
       >
         {{ t }}
@@ -120,7 +121,7 @@ onMounted(loadImages)
 
     <!-- 瀑布流 -->
     <div v-else class="mt-8 columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4">
-      <div v-for="img in filtered" :key="img.id" class="break-inside-avoid glass-card p-2 cursor-pointer hover:shadow-soft transition group" @click="selected = img">
+      <div v-for="img in filtered" :key="img.id" class="break-inside-avoid polaroid cursor-pointer hover:-translate-y-1 transition-transform duration-200 group" @click="selected = img">
         <div class="rounded-xl overflow-hidden">
           <ImagePlaceholder :title="img.description || img.title" :src="img.thumb_url || img.url" :aspect="img.height && img.width && img.height > img.width ? '3/4' : '4/3'" />
         </div>

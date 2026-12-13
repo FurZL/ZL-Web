@@ -482,7 +482,7 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 
-.shelf-badge--active { background: #6b5ce7; color: white; }
+.shelf-badge--active { background: #2F7D63; color: white; }
 .shelf-badge--public { background: #ecfdf5; color: #047857; }
 .shelf-badge--muted { background: #f1f0f8; color: #8d88a8; }
 </style>

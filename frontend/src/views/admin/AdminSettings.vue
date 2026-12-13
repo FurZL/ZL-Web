@@ -157,6 +157,7 @@ async function saveFooter() {
       category: 'site',
       is_public: true,
     })
+    window.dispatchEvent(new CustomEvent('site-footer-changed'))
     showSuccess('页脚配置已保存')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '保存失败'

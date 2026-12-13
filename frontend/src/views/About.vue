@@ -6,7 +6,10 @@ import { getClubIntro } from '@/api/site'
 import { useAuthStore } from '@/stores/auth'
 import { request } from '@/api/client'
 import { useSiteConfig } from '@/composables/useSiteConfig'
+import { useMotion } from '@/composables/useMotion'
 import type { ClubIntro, MemberProfile } from '@/types'
+
+useMotion()
 
 const auth = useAuthStore()
 const { siteName, siteSubtitle } = useSiteConfig()
@@ -67,43 +70,52 @@ const timeline = [
 <template>
   <div class="max-w-6xl mx-auto px-4 py-12">
     <!-- 头部 -->
-    <div class="text-center max-w-2xl mx-auto">
-      <h1 class="text-3xl md:text-4xl font-bold text-ink">关于我们</h1>
-      <p class="mt-4 text-sub leading-relaxed">
+    <div class="text-center max-w-2xl mx-auto" data-reveal>
+      <span class="sticker mint mb-3">社团档案</span>
+      <h1 class="font-display text-3xl md:text-4xl font-bold text-ink">关于我们</h1>
+      <p class="mt-4 text-sub leading-[1.85]">
         {{ siteName }}，{{ siteSubtitle }}。
       </p>
     </div>
 
     <!-- 社团故事 -->
-    <div class="mt-12 glass-card p-8 md:p-12 grid md:grid-cols-2 gap-8 items-center">
+    <div class="mt-10 glass-card p-7 md:p-11 grid md:grid-cols-2 gap-8 items-center" data-reveal>
       <div>
-        <h2 class="text-xl font-bold text-ink">{{ intro.title || '我们的故事' }}</h2>
+        <h2 class="font-display text-xl md:text-2xl font-bold text-ink">{{ intro.title || '我们的故事' }}</h2>
         <div v-if="loading" class="mt-4 space-y-2">
           <div class="h-4 bg-primary-100 rounded animate-pulse"></div>
           <div class="h-4 bg-primary-100 rounded animate-pulse w-3/4"></div>
         </div>
-        <div v-else-if="intro.content" class="mt-4 text-sub leading-relaxed whitespace-pre-wrap">{{ intro.content }}</div>
+        <div v-else-if="intro.content" class="mt-4 text-sub leading-[1.85] whitespace-pre-wrap">{{ intro.content }}</div>
         <div v-else>
-          <p class="mt-4 text-sub leading-relaxed">
+          <p class="mt-4 text-sub leading-[1.85]">
             从几位喜欢毛茸茸角色与创作的伙伴开始，我们在校园里慢慢聚集起了更多同好。
             一起看展、一起画画、一起记录生活的美好，也互相陪伴成为更好的自己。
           </p>
-          <p class="mt-3 text-sub leading-relaxed">
+          <p class="mt-3 text-sub leading-[1.85]">
             我们希望这里是一个所有人都能被温柔对待的地方——不论你是谁，喜欢什么，这里都有你的位置。
           </p>
         </div>
       </div>
-      <ImagePlaceholder title="社团大合照" aspect="4/3" />
+      <figure class="polaroid" style="--base-rot: 2deg; transform: rotate(var(--base-rot))" data-tilt data-tilt-max="7">
+        <span class="tape" aria-hidden="true"></span>
+        <div class="rounded-[10px] overflow-hidden reveal-img">
+          <ImagePlaceholder title="社团大合照" aspect="4/3" />
+        </div>
+        <figcaption class="pt-2 px-1 font-hand text-xs text-sub">浙江理工 · 日常留影</figcaption>
+      </figure>
     </div>
 
     <!-- 成员展示 -->
     <div class="mt-12">
-      <h2 class="text-xl font-bold text-ink mb-6">可爱的大家</h2>
+      <h2 class="font-display text-xl md:text-2xl font-bold text-ink mb-6" data-reveal>可爱的大家</h2>
       <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
         <div
-          v-for="m in visibleMembers"
+          v-for="(m, idx) in visibleMembers"
           :key="m.id"
-          class="glass-card p-5 text-center"
+          class="glass-card p-5 text-center hover:-translate-y-1 transition-transform duration-200"
+          data-reveal="pop"
+          :style="{ '--i': idx }"
         >
           <div class="flex justify-center">
             <RouterLink
@@ -123,29 +135,29 @@ const timeline = [
     </div>
 
     <!-- 活动时间线 -->
-    <div class="mt-12">
-      <h2 class="text-xl font-bold text-ink mb-6">成长时间线</h2>
-      <div class="relative pl-6 border-l-2 border-primary-100 space-y-8">
-        <div v-for="t in timeline" :key="t.year" class="relative">
-          <span class="absolute -left-[31px] top-1 w-4 h-4 rounded-full bg-primary shadow-glow"></span>
-          <div class="glass-card p-5">
+    <div class="mt-12" data-reveal>
+      <h2 class="font-display text-xl md:text-2xl font-bold text-ink mb-6">成长时间线</h2>
+      <div class="relative pl-6 border-l-2 border-dashed border-[#C4D6D0] space-y-6">
+        <div v-for="(t, idx) in timeline" :key="t.year" class="relative" data-reveal="left" :style="{ '--i': idx }">
+          <span class="absolute -left-[31px] top-2 w-4 h-4 rounded-full bg-mint border-2 border-ink"></span>
+          <div class="note-card">
             <div class="flex items-center gap-3">
-              <span class="text-primary-700 font-bold">{{ t.year }}</span>
-              <h3 class="font-semibold text-ink">{{ t.title }}</h3>
+              <span class="sticker honey !py-0.5 !px-2.5 !text-xs">{{ t.year }}</span>
+              <h3 class="font-display font-bold text-ink">{{ t.title }}</h3>
             </div>
-            <p class="mt-2 text-sm text-sub">{{ t.desc }}</p>
+            <p class="mt-2.5 text-sm text-sub leading-[1.8]">{{ t.desc }}</p>
           </div>
         </div>
       </div>
     </div>
 
     <!-- 加入方式（仅未登录显示） -->
-    <div v-if="!auth.isLoggedIn" class="mt-12 glass-card p-8 text-center max-w-2xl mx-auto">
-      <h2 class="text-xl font-bold text-ink">怎么加入我们？</h2>
-      <p class="mt-3 text-sub text-sm leading-relaxed">
+    <div v-if="!auth.isLoggedIn" class="mt-12 glass-card p-8 text-center max-w-2xl mx-auto" data-reveal>
+      <h2 class="font-display text-xl font-bold text-ink">怎么加入我们？</h2>
+      <p class="mt-3 text-sub text-sm leading-[1.85]">
         点击注册，填写基本信息并提交申请。管理员审批通过后即可登录，开始你的毛茸茸之旅～
       </p>
-      <RouterLink to="/register" class="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 bg-primary/10 border border-primary/20 hover:bg-primary/20 rounded-full px-5 py-2 transition">去注册</RouterLink>
+      <RouterLink to="/register" class="btn-primary mt-6">去注册</RouterLink>
     </div>
   </div>
 </template>

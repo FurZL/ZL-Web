@@ -1328,7 +1328,7 @@ const addRowVisible = computed(() => {
 }
 
 button.schedule-cell:hover { background: #eae8fa; border-color: #9787ea; }
-.schedule-cell__add { color: #6b5ce7; opacity: 0; font-size: 1rem; transition: opacity 0.16s ease; }
+.schedule-cell__add { color: #2F7D63; opacity: 0; font-size: 1rem; transition: opacity 0.16s ease; }
 button.schedule-cell:hover .schedule-cell__add,
 button.schedule-cell:focus-visible .schedule-cell__add { opacity: 0.55; }
 button.schedule-cell:focus-visible, button.schedule-course:focus-visible { outline: 2px solid #493db0; outline-offset: 2px; }
@@ -1717,7 +1717,7 @@ button.schedule-cell--free-selectable:hover {
 }
 
 .schedule-add-row:hover:not(:disabled) {
-  border-color: #6b5ce7;
+  border-color: #2F7D63;
   background: rgba(107, 92, 231, 0.12);
 }
 
@@ -1734,7 +1734,7 @@ button.schedule-cell--free-selectable:hover {
 .schedule-course--single,
 .schedule-course--mine {
   border-color: rgba(107, 92, 231, 0.16);
-  border-left: 3px solid #6b5ce7;
+  border-left: 3px solid #2F7D63;
   background: #f2effd;
   color: #3f3498;
 }
@@ -1905,7 +1905,7 @@ button.schedule-cell--free-selectable:hover {
 
 .schedule-board--compare .schedule-course--mine {
   border: 1px solid rgba(107, 92, 231, 0.16);
-  border-left: 3px solid #6b5ce7;
+  border-left: 3px solid #2F7D63;
   background: rgba(107, 92, 231, 0.14);
   color: #4136a0;
 }
@@ -1963,7 +1963,7 @@ button.schedule-cell--free-selectable:hover {
 
 .schedule-compare-block--mine {
   border: 1px solid rgba(107, 92, 231, 0.18);
-  border-left: 3px solid #6b5ce7;
+  border-left: 3px solid #2F7D63;
   background: #f2effd;
 }
 
@@ -1975,7 +1975,7 @@ button.schedule-cell--free-selectable:hover {
 
 .schedule-compare-block--both {
   border: 1px solid rgba(107, 92, 231, 0.14);
-  border-left: 3px solid #6b5ce7;
+  border-left: 3px solid #2F7D63;
   border-right: 3px solid #e88ab8;
   background: linear-gradient(90deg, #f2effd, #f7effa 48%, #fdf1f7);
 }

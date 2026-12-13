@@ -117,16 +117,17 @@ const tabs = [
 
 <template>
   <div class="max-w-6xl mx-auto px-4 py-10">
-    <h1 class="text-3xl font-bold text-ink">活动与公告</h1>
-    <p class="mt-2 text-sub">看看有什么有趣的活动，报名参加吧～</p>
+    <span class="sticker honey mb-2.5">社团活动</span>
+    <h1 class="font-display text-3xl font-bold text-ink">活动与公告</h1>
+    <p class="mt-2 text-sub text-sm">看看有什么有趣的活动，报名参加吧～</p>
 
     <!-- 筛选 Tab -->
     <div class="mt-6 flex gap-2">
       <button
         v-for="t in tabs"
         :key="t.key"
-        class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
-        :class="filter === t.key ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
+        class="text-sm font-bold rounded-full px-4 py-1.5 transition border-2"
+        :class="filter === t.key ? 'bg-honey text-ink border-ink shadow-[2px_3px_0_#D6E1DD] -rotate-1' : 'bg-white text-sub border-[#C4D6D0] hover:bg-honey-soft hover:text-ink'"
         @click="filter = t.key"
       >
         {{ t.label }}

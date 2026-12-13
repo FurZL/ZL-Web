@@ -9,8 +9,44 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script src="/fonts/loader.js"></script>
     <title>啫喱小站</title>
+    <style>
+      #initial-wipe {
+        position: fixed;
+        inset: 0;
+        z-index: 990;
+        pointer-events: none;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(180deg, #FBF0DD 0%, #FAFBFA 46%, #E2F3EE 100%);
+        transform: translateY(-102%);
+        transition: transform 0.42s cubic-bezier(.76, 0, .24, 1);
+      }
+      #initial-wipe.is-covering {
+        transform: translateY(0);
+      }
+      #initial-wipe svg {
+        width: 74px;
+        height: 74px;
+        opacity: .88;
+        transform: scale(1) rotate(-8deg);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #initial-wipe { display: none !important; }
+      }
+    </style>
   </head>
   <body>
+    <div id="initial-wipe" class="is-covering" aria-hidden="true">
+      <svg viewBox="0 0 100 100">
+        <g fill="#C9853D">
+          <ellipse cx="50" cy="63" rx="21" ry="17" />
+          <ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)" />
+          <ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)" />
+          <ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)" />
+          <ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)" />
+        </g>
+      </svg>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

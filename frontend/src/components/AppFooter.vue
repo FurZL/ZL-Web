@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { getFooter } from '@/api/site'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import type { FooterConfig } from '@/types'
@@ -14,64 +14,83 @@ const fallbackLinks = [
   { label: '联系我们', href: '/legal/contact' },
 ]
 
-onMounted(async () => {
+async function loadFooter() {
   try {
     footer.value = await getFooter()
   } catch {
     // 用默认值
   }
+}
+
+onMounted(() => {
+  void loadFooter()
+  window.addEventListener('site-footer-changed', loadFooter)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('site-footer-changed', loadFooter)
 })
 </script>
 
 <template>
-  <footer class="mt-16 bg-white/60 backdrop-blur-xl border-t border-white/60">
-    <div class="max-w-6xl mx-auto px-4 py-10">
-      <div class="flex flex-col md:flex-row items-center justify-between gap-6">
-        <div class="flex items-center gap-2.5">
-          <img
-            src="/logo-m-96.png"
-            :alt="siteName"
-            width="40"
-            height="40"
-            class="w-10 h-10 rounded-xl object-contain bg-white/80 border border-white/60 shadow-soft"
-          />
-          <div>
-            <p class="text-sm font-medium text-ink">{{ footer?.copyright_owner ?? siteName }}</p>
-            <p class="text-xs text-faint">{{ siteSubtitle }}</p>
+  <div class="mt-16 bg-canvas">
+    <span class="footer-fur" aria-hidden="true"></span>
+    <footer class="relative bg-[#E7EFEC] text-ink overflow-hidden py-8 px-5">
+      <div class="max-w-[1180px] mx-auto relative">
+        <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <RouterLink to="/" class="group flex items-center gap-3">
+            <img
+              src="/logo-m-96.png"
+              :alt="siteName"
+              width="44"
+              height="44"
+              class="w-11 h-11 rounded-[13px] object-contain bg-white p-1 border-2 border-[#C4D6D0] -rotate-3 group-hover:rotate-6 group-hover:scale-105 transition-transform duration-300"
+            />
+            <div>
+              <p class="font-display text-lg font-bold text-ink group-hover:text-primary-600 transition-colors">{{ footer?.copyright_owner ?? siteName }}</p>
+              <p class="text-[11px] text-sub">{{ siteSubtitle }}</p>
+            </div>
+          </RouterLink>
+
+          <div class="flex flex-wrap gap-x-4 gap-y-2 text-xs text-sub">
+            <template
+              v-for="link in (footer?.links?.length ? footer.links : fallbackLinks)"
+              :key="link.label"
+            >
+              <RouterLink
+                v-if="link.href.startsWith('/')"
+                class="hover:text-orange-deep hover:-rotate-1 transition inline-block whitespace-nowrap"
+                :to="link.href"
+              >
+                {{ link.label }}
+              </RouterLink>
+              <a
+                v-else
+                class="hover:text-orange-deep hover:-rotate-1 transition inline-block whitespace-nowrap"
+                :href="link.href"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {{ link.label }}
+              </a>
+            </template>
           </div>
         </div>
-        <div class="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-sub">
-          <template
-            v-for="link in (footer?.links?.length ? footer.links : fallbackLinks)"
-            :key="link.label"
-          >
-            <RouterLink
-              v-if="link.href.startsWith('/')"
-              class="hover:text-primary-700 transition"
-              :to="link.href"
-            >
-              {{ link.label }}
-            </RouterLink>
-            <a
-              v-else
-              class="hover:text-primary-700 transition"
-              :href="link.href"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {{ link.label }}
-            </a>
-          </template>
+
+        <div class="mt-6 pt-4 border-t-[1.5px] border-dashed border-ink/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-sub">
+          <div class="space-y-1">
+            <p>© {{ year }} {{ footer?.copyright_owner ?? siteName }} · All Rights Reserved</p>
+            <p v-if="footer?.icp_number || footer?.police_number">
+              <span v-if="footer?.icp_number">{{ footer.icp_number }}</span>
+              <span v-if="footer?.icp_number && footer?.police_number"> | </span>
+              <span v-if="footer?.police_number">{{ footer.police_number }}</span>
+            </p>
+          </div>
+          <span class="select-none inline-flex items-center gap-1.5 font-hand text-[13px] text-primary-600 border-[1.5px] border-dashed border-primary-600/35 rounded-[10px] px-3 py-1 -rotate-2 self-start sm:self-auto">
+            先约饭，再谈兽设
+          </span>
         </div>
       </div>
-      <div class="mt-8 pt-6 border-t border-primary-100/60 text-center text-xs text-faint space-y-1">
-        <p>© {{ year }} {{ footer?.copyright_owner ?? siteName }} · All Rights Reserved</p>
-        <p v-if="footer?.icp_number || footer?.police_number">
-          <span v-if="footer?.icp_number">{{ footer.icp_number }}</span>
-          <span v-if="footer?.icp_number && footer?.police_number"> | </span>
-          <span v-if="footer?.police_number">{{ footer.police_number }}</span>
-        </p>
-      </div>
-    </div>
-  </footer>
+    </footer>
+  </div>
 </template>

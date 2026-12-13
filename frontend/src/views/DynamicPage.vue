@@ -162,7 +162,7 @@ function countdownText(target: Date): string {
           v-if="block.type === 'hero'"
           class="rounded-2xl overflow-hidden mb-8"
           :style="{
-            background: str(block.props, 'background', 'linear-gradient(135deg, #6B5CE7, #A78BFA)'),
+            background: str(block.props, 'background', 'linear-gradient(135deg, #2F7D63, #6FC7B1)'),
           }"
         >
           <div class="px-8 py-16 text-center text-white">

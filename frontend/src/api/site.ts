@@ -3,6 +3,7 @@ import { request } from './client'
 import type {
   AnnouncementRecord,
   ClubIntro,
+  ClubStats,
   FooterConfig,
   LegalConfig,
   PublicConfig,
@@ -25,6 +26,10 @@ export function getLegal() {
 
 export function getClubIntro() {
   return request<ClubIntro>({ method: 'GET', url: '/club/intro' })
+}
+
+export function getClubStats() {
+  return request<ClubStats>({ method: 'GET', url: '/club/stats' })
 }
 
 export function getPublishedAnnouncements() {

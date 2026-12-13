@@ -117,6 +117,7 @@
 |---|---|
 | `index.ts` | 组合式函数统一导出入口（预留） |
 | `useDialog.ts` | 全局对话框（`showToast` 轻量提示 3 秒消失 + `showConfirm` 确认弹窗 Promise 化，替代 alert/confirm） |
+| `useMotion.ts` | 动效钩子（滚动揭示 `[data-reveal]` / `.reveal-img`、3D 倾斜 `data-tilt`、磁吸 `data-magnetic`、视差与异步 DOM 监听） |
 | `useSiteConfig.ts` | 站点配置 composable（从 /site/public-config 拉取站点名称/副标题/注册门控/第三方登录开关，同步 document.title） |
 
 #### src/utils/ — 工具函数
@@ -348,7 +349,7 @@
 | `pages.py` | 动态页面端点（GET /{slug} 公开读取、/admin CRUD/发布/下线/版本列表/回滚） |
 | `events.py` | 活动端点（列表/详情/报名/取消/签到，含候补、幂等键、容量控制） |
 | `site.py` | 站点公开信息端点（GET /public-config[含 registration_config 与 oauth_config]、/footer、/legal，从 SiteSetting 读取并返回默认值） |
-| `club.py` | 社团介绍端点（GET /intro 公开读取、PUT /intro 管理员写入） |
+| `club.py` | 社团端点（`GET /intro`、`GET /stats` 公开聚合统计含限流与 60s Redis 缓存、`PUT /intro` 管理员更新并校验长度） |
 | `admin_users.py` | 用户管理端点（GET 列表、GET /pending、GET /{id}、POST approve、reject、PATCH role、status） |
 | `admin_settings.py` | 网站设置管理端点（GET/PUT 读写 SiteSetting、Storage/Email/SMS/Captcha/QQ Provider 测试） |
 | `announcements.py` | 公告端点（GET /published 公开列表、/admin CRUD：创建/编辑/置顶/发布/删除） |

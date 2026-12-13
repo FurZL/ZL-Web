@@ -32,8 +32,8 @@ function isActive(to: string, exact: boolean | undefined) {
               v-for="m in menus"
               :key="m.to"
               :to="m.to"
-              class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition"
-              :class="isActive(m.to, m.exact) ? 'bg-primary/15 border border-primary/20 text-primary-800 font-medium shadow-glass' : 'text-sub hover:bg-primary/5 border border-transparent'"
+              class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition border-2"
+              :class="isActive(m.to, m.exact) ? 'bg-honey border-ink text-ink shadow-[2px_3px_0_#D6E1DD]' : 'text-sub hover:bg-honey-soft hover:text-ink border-transparent'"
             >
               <span class="w-5 h-5 flex items-center justify-center text-xs shrink-0">{{ m.icon }}</span>
               <span>{{ m.label }}</span>
@@ -50,8 +50,8 @@ function isActive(to: string, exact: boolean | undefined) {
             v-for="m in menus"
             :key="m.to"
             :to="m.to"
-            class="admin-mobile-nav__item transition"
-            :class="isActive(m.to, m.exact) ? 'bg-primary/30 text-primary-800 border border-primary/30 font-medium' : 'bg-primary/5 text-primary-700 border border-primary/10 hover:bg-primary/15'"
+            class="admin-mobile-nav__item transition border-2 font-semibold"
+            :class="isActive(m.to, m.exact) ? 'bg-honey text-ink border-ink shadow-[2px_2px_0_#D6E1DD]' : 'bg-white text-sub border-[#C4D6D0] hover:bg-honey-soft'"
             :aria-current="isActive(m.to, m.exact) ? 'page' : undefined"
           >
             {{ m.label }}
