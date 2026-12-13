@@ -20,7 +20,7 @@ from PIL import Image as PILImage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models.image import Image, StoredObject
+from app.models.image import StoredObject
 from app.providers.factory import get_storage_provider
 
 logger = logging.getLogger(__name__)

@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.logging import setup_logging
-from app.core.redis import close_redis, redis
+from app.core.redis import close_redis
 from app.middleware import setup_middleware
 from app.workers.image_worker import start_workers, stop_workers
 

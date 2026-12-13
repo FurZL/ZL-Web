@@ -72,7 +72,7 @@ onMounted(load)
 <template>
   <div>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-bold text-ink">课表运营</h1>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">课表运营</h1>
       <button type="button" class="btn-sm" :disabled="loading || saving" @click="load">刷新</button>
     </div>
     <p v-if="error" role="alert" class="mt-4 text-sm text-red-600">{{ error }}</p>

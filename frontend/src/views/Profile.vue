@@ -391,20 +391,22 @@ function goBack() {
 <template>
   <div class="max-w-6xl mx-auto px-4 py-10">
     <div v-if="!isSelf" class="mb-4">
-      <button type="button" class="btn-ghost !px-3.5 !py-1.5 text-xs inline-flex items-center gap-1" @click="goBack">
+      <button type="button" class="link-sticker !px-3.5 !py-1.5 text-xs" @click="goBack">
         ← 返回
       </button>
     </div>
     <!-- 主页头部 -->
     <div class="glass-card p-6 sm:p-8">
       <div class="flex flex-col sm:flex-row items-center gap-6">
-        <UserAvatar :name="displayName || '?'" :size="84" :src="avatarUrl" />
+        <div class="rounded-full p-1 bg-white border-2 border-ink shadow-[3px_4px_0_var(--shadow)] shrink-0">
+          <UserAvatar :name="displayName || '?'" :size="84" :src="avatarUrl" />
+        </div>
 
         <div class="text-center sm:text-left flex-1 min-w-0">
           <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-            <h1 class="text-2xl font-bold text-ink">{{ displayName || (pageLoading ? '加载中…' : '用户主页') }}</h1>
-            <span v-if="username" class="text-xs font-medium text-primary-700 bg-primary-100 rounded-full px-2.5 py-0.5">@{{ username }}</span>
-            <span v-if="unpublishedHint" class="text-[11px] text-blush bg-blush/10 rounded-full px-2.5 py-0.5">有未发布的修改</span>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">{{ displayName || (pageLoading ? '加载中…' : '用户主页') }}</h1>
+            <span v-if="username" class="text-xs font-bold text-ink bg-honey-soft border border-ink/25 rounded-full px-2.5 py-0.5">@{{ username }}</span>
+            <span v-if="unpublishedHint" class="text-[11px] font-semibold text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-full px-2.5 py-0.5">有未发布的修改</span>
           </div>
           <p v-if="bio" class="mt-2 text-sub text-sm max-w-md whitespace-pre-wrap">{{ bio }}</p>
         </div>
@@ -435,7 +437,7 @@ function goBack() {
       <div v-if="pageLoading" class="glass-card p-12 text-center text-sub">主页加载中…</div>
 
       <div v-else-if="pageError" class="glass-card p-10 text-center">
-        <p class="text-blush text-sm">{{ pageError }}</p>
+        <p class="text-[#B34A34] text-sm font-medium">{{ pageError }}</p>
         <button class="btn-ghost mt-4 !px-4 !py-2 text-sm" @click="refreshAll">重试</button>
       </div>
 
@@ -451,15 +453,15 @@ function goBack() {
 
       <!-- 空状态：自己 vs 他人 -->
       <div v-else-if="isSelf" class="glass-card p-12 text-center">
-        <div class="text-4xl">🎨</div>
-        <p class="mt-4 text-ink font-medium">{{ neverPublished ? '还没有发布自己的主页' : '主页还是空的' }}</p>
-        <p class="mt-1 text-sm text-sub">像 Steam 那样，把你喜欢的模块拼成自己的展示页</p>
+        <span class="sticker honey mb-4"><span class="dot"></span>自由拼贴</span>
+        <p class="mt-2 font-display text-lg text-ink font-bold">{{ neverPublished ? '还没有发布自己的主页' : '主页还是空的' }}</p>
+        <p class="mt-1.5 text-sm text-sub">把你喜欢的模块拼成自己的校园手账展示页</p>
         <button class="btn-primary mt-5 !px-5 !py-2 text-sm" @click="router.push('/profile/me/edit')">开始定制</button>
       </div>
 
       <div v-else class="glass-card p-12 text-center">
-        <div class="w-14 h-14 mx-auto rounded-full bg-primary-50 flex items-center justify-center text-2xl">🔒</div>
-        <p class="mt-4 text-ink font-medium">TA 还没有公开自己的主页</p>
+        <div class="w-14 h-14 mx-auto rounded-full bg-honey-soft border-2 border-ink flex items-center justify-center text-2xl shadow-[3px_4px_0_var(--shadow)]">🔒</div>
+        <p class="mt-4 font-display text-lg text-ink font-bold">TA 还没有公开自己的主页</p>
         <p class="mt-1 text-sm text-sub">私有相册仍然只有本人可见</p>
       </div>
     </div>
@@ -468,11 +470,11 @@ function goBack() {
     <template v-if="isSelf">
       <div v-if="showQqBindingRow || showVdsBindingRow" class="mt-10 glass-card p-6 space-y-4">
         <div>
-          <h2 class="text-lg font-semibold text-ink">账号绑定</h2>
+          <h2 class="font-display text-xl font-bold text-ink">账号绑定</h2>
           <p class="mt-1 text-xs text-faint">绑定第三方登录后，可用它快速登录本账号</p>
         </div>
 
-        <div class="divide-y divide-ink/10">
+        <div class="divide-y divide-dashed divide-[#C4D6D0]">
           <div v-if="showQqBindingRow" class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
             <div class="flex items-center gap-2.5 text-sm font-medium text-ink">
               <img src="/oauth/qq-symbol.png" alt="" width="16" height="16" class="h-4 w-4 shrink-0 object-contain" />
@@ -545,7 +547,7 @@ function goBack() {
 
       <div class="mt-10 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-lg font-semibold text-ink">我的私有相册</h2>
+          <h2 class="font-display text-xl font-bold text-ink">我的私有相册</h2>
           <p class="mt-1 text-xs text-faint">勾选「允许出现在公开主页」的照片，才会被访客看到</p>
         </div>
         <div class="flex gap-2">

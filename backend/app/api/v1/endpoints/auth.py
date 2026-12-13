@@ -154,7 +154,7 @@ async def register(
             raise error_to_http(exc)
 
     try:
-        user = await auth_service.register_user(
+        await auth_service.register_user(
             db,
             username=body.username,
             display_name=body.display_name,

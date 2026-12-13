@@ -142,7 +142,7 @@ const sortedAnnouncements = computed(() =>
   <div>
     <div class="flex items-center justify-between">
       <div>
-        <h1 class="text-2xl font-bold text-ink">公告管理</h1>
+        <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">公告管理</h1>
         <p class="mt-1 text-sm text-sub">创建、编辑、发布社团公告</p>
       </div>
       <button class="btn-primary" @click="openCreate">+ 新建公告</button>

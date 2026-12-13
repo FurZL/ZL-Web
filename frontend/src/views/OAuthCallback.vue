@@ -125,39 +125,44 @@ onMounted(handleCallback)
 </script>
 
 <template>
-  <div class="max-w-md mx-auto px-4 py-16">
-    <div class="glass-card p-8">
-      <div v-if="status === 'loading'" class="text-center">
+  <div class="max-w-md mx-auto px-4 py-14">
+    <div class="glass-card p-7 sm:p-8">
+      <div v-if="status === 'loading'" class="text-center py-4">
         <div class="spinner mx-auto"></div>
         <p class="mt-3 text-sm text-sub">正在完成 {{ providerLabel }} 登录…</p>
       </div>
 
-      <div v-else-if="status === 'error'" class="text-center">
-        <p class="text-blush">{{ error }}</p>
+      <div v-else-if="status === 'error'" class="text-center py-2">
+        <span class="sticker honey mb-4"><span class="dot"></span>授权提示</span>
+        <p class="text-sm font-medium text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-xl px-4 py-3">{{ error }}</p>
         <button class="btn-primary mt-5" @click="router.push('/login')">返回登录</button>
       </div>
 
       <div v-else>
+        <div class="mb-4 flex items-center justify-between gap-2">
+          <RouterLink to="/login" class="link-sticker !text-xs !py-1 !px-3">← 返回登录</RouterLink>
+          <span class="sticker mint"><span class="dot"></span>关联账号</span>
+        </div>
         <div class="text-center">
-          <h1 class="text-xl font-bold text-ink">绑定已有账号</h1>
-          <p class="mt-1 text-sm text-sub">{{ providerLabel }} 账号：{{ nickname }}</p>
+          <h1 class="font-display text-2xl font-bold text-ink">绑定已有账号</h1>
+          <p class="mt-1.5 text-xs sm:text-sm text-sub">{{ providerLabel }} 账号：{{ nickname }}</p>
         </div>
 
-        <form class="mt-7 space-y-5" @submit.prevent="triggerBind">
+        <form class="mt-7 space-y-4" @submit.prevent="triggerBind">
           <div>
             <label class="label">用户名 / 邮箱 / 手机号</label>
-            <input v-model="account" class="input" autocomplete="username" />
+            <input v-model="account" class="input" autocomplete="username" placeholder="请输入本站账号" />
           </div>
           <div>
             <label class="label">密码</label>
-            <input v-model="password" type="password" class="input" autocomplete="current-password" />
+            <input v-model="password" type="password" class="input" autocomplete="current-password" placeholder="请输入本站密码" />
           </div>
-          <div v-if="error" class="text-sm text-blush bg-blush/10 rounded-lg px-4 py-2.5">{{ error }}</div>
+          <div v-if="error" class="text-xs font-medium text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-xl px-3.5 py-2.5">{{ error }}</div>
           <button type="submit" class="btn-primary w-full">完成绑定并登录</button>
         </form>
 
-        <div class="mt-5 text-center text-sm text-sub">
-          <p>还没有本站账号？<RouterLink to="/register" class="text-primary-700 hover:underline">去注册</RouterLink></p>
+        <div class="mt-5 text-center text-xs text-sub">
+          <p>还没有本站账号？<RouterLink to="/register" class="text-primary-600 font-bold hover:underline">去注册</RouterLink></p>
           <p class="mt-2 text-xs">注册并审批通过后，可在个人主页绑定这个 {{ providerLabel }}</p>
         </div>
       </div>

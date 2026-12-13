@@ -109,7 +109,7 @@ export function backgroundStyle(theme: ProfileTheme): Record<string, string> {
   if (theme.background_type === 'solid') {
     return { background: tint(theme.primary, 0.1) }
   }
-  return { background: '#F4F3FB' }
+  return { background: '#FAFBFA' }
 }
 
 /** 每个块外层卡片的表面样式 */
@@ -117,8 +117,8 @@ export function cardSurface(theme: ProfileTheme): Record<string, string> {
   if (theme.card_style === 'solid') {
     return {
       background: '#FFFFFF',
-      border: '1px solid rgba(31, 27, 51, 0.06)',
-      boxShadow: '0 8px 30px rgba(107, 92, 231, 0.08)',
+      border: '2px solid #263531',
+      boxShadow: '6px 7px 0 #D6E1DD',
       borderRadius: '1.25rem',
     }
   }

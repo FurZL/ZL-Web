@@ -26,7 +26,7 @@ function isActive(to: string, exact: boolean | undefined) {
       <!-- 侧边栏 -->
       <aside class="hidden md:block w-52 shrink-0">
         <div class="glass-card p-3 sticky top-20">
-          <p class="px-3 py-2 text-xs font-semibold text-faint uppercase tracking-wide">管理后台</p>
+          <p class="px-3 py-2 font-display text-xs font-bold text-faint uppercase tracking-wider">管理后台</p>
           <nav class="space-y-1">
             <RouterLink
               v-for="m in menus"

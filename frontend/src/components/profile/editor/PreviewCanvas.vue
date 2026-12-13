@@ -74,7 +74,7 @@ function componentFor(block: ProfileBlock) {
 const rootStyle = computed(() => [themeVars(props.theme), backgroundStyle(props.theme)])
 
 function surface(block: ProfileBlock): Record<string, string> {
-  if (isFlush(block)) return { border: '1px dashed rgba(31,27,51,0.12)' }
+  if (isFlush(block)) return { border: '1px dashed rgba(38, 53, 49,0.12)' }
   return cardSurface(props.theme)
 }
 </script>

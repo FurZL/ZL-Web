@@ -166,15 +166,15 @@ const statusMap = MODERATION_STATUS
   <div>
     <div class="flex items-center justify-between">
       <div>
-        <h1 class="text-2xl font-bold text-ink">图片管理</h1>
+        <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">图片管理</h1>
         <p class="mt-1 text-sm text-sub">管理公开图片、审核、标签与删除</p>
       </div>
     </div>
 
     <div class="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="图片管理视图">
-      <button type="button" role="tab" class="rounded-full px-5 py-2 text-sm font-medium text-primary-700 transition" :aria-selected="view === 'images'" :class="view === 'images' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'" @click="router.replace({ query: {} })">图片</button>
-      <button type="button" role="tab" class="rounded-full px-5 py-2 text-sm font-medium text-primary-700 transition" :aria-selected="view === 'reports'" :class="view === 'reports' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'" @click="router.replace({ query: { view: 'reports' } })">举报</button>
-      <button type="button" role="tab" class="rounded-full px-5 py-2 text-sm font-medium text-primary-700 transition" :aria-selected="view === 'jobs'" :class="view === 'jobs' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'" @click="router.replace({ query: { view: 'jobs' } })">处理任务</button>
+      <button type="button" role="tab" class="rounded-full px-4 py-1.5 text-sm border-2 transition" :aria-selected="view === 'images'" :class="view === 'images' ? 'bg-honey border-ink text-ink font-bold shadow-[2px_3px_0_var(--shadow)]' : 'bg-white border-[#C4D6D0] text-sub font-semibold hover:bg-honey-soft hover:text-ink'" @click="router.replace({ query: {} })">图片</button>
+      <button type="button" role="tab" class="rounded-full px-4 py-1.5 text-sm border-2 transition" :aria-selected="view === 'reports'" :class="view === 'reports' ? 'bg-honey border-ink text-ink font-bold shadow-[2px_3px_0_var(--shadow)]' : 'bg-white border-[#C4D6D0] text-sub font-semibold hover:bg-honey-soft hover:text-ink'" @click="router.replace({ query: { view: 'reports' } })">举报</button>
+      <button type="button" role="tab" class="rounded-full px-4 py-1.5 text-sm border-2 transition" :aria-selected="view === 'jobs'" :class="view === 'jobs' ? 'bg-honey border-ink text-ink font-bold shadow-[2px_3px_0_var(--shadow)]' : 'bg-white border-[#C4D6D0] text-sub font-semibold hover:bg-honey-soft hover:text-ink'" @click="router.replace({ query: { view: 'jobs' } })">处理任务</button>
     </div>
     <ImageReports v-if="view === 'reports'" />
     <ImageProcessingJobs v-else-if="view === 'jobs'" />
@@ -205,8 +205,8 @@ const statusMap = MODERATION_STATUS
       <button
         v-for="t in tabs"
         :key="t.key"
-        class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
-        :class="activeTab === t.key ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
+        class="text-sm rounded-full px-4 py-1.5 border-2 transition"
+        :class="activeTab === t.key ? 'bg-honey border-ink text-ink font-bold shadow-[2px_3px_0_var(--shadow)]' : 'bg-white border-[#C4D6D0] text-sub font-semibold hover:bg-honey-soft hover:text-ink'"
         @click="switchTab(t.key)"
       >
         {{ t.label }}
@@ -218,7 +218,7 @@ const statusMap = MODERATION_STATUS
           v-for="f in [{ v: null, l: '全部' }, { v: true, l: '公开' }, { v: false, l: '非公开' }]"
           :key="String(f.v)"
           class="text-sm font-medium rounded-full px-4 py-2 transition"
-          :class="publicFilter === f.v ? 'bg-primary/15 text-primary-700 border border-primary/20' : 'bg-primary/5 text-sub border border-primary/10 hover:bg-primary/15'"
+          :class="publicFilter === f.v ? 'bg-mint-soft text-ink border-2 border-ink font-bold' : 'bg-white text-sub border-2 border-[#C4D6D0] font-semibold hover:bg-honey-soft hover:text-ink'"
           @click="publicFilter = f.v; page = 1; load()"
         >
           {{ f.l }}
@@ -257,9 +257,9 @@ const statusMap = MODERATION_STATUS
 
     <!-- 分页 -->
     <div v-if="totalPages > 1" class="mt-6 flex items-center justify-center gap-2">
-      <button class="text-sm px-4 py-2 rounded-full bg-primary/5 border border-primary/10 hover:bg-primary/15 transition" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
-      <span class="text-sm text-sub">{{ page }} / {{ totalPages }}</span>
-      <button class="text-sm px-4 py-2 rounded-full bg-primary/5 border border-primary/10 hover:bg-primary/15 transition" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页</button>
+      <button class="btn-ghost !px-4 !py-1.5 text-xs" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
+      <span class="text-sm font-semibold text-sub">{{ page }} / {{ totalPages }}</span>
+      <button class="btn-ghost !px-4 !py-1.5 text-xs" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页</button>
     </div>
 
     <!-- 标签编辑弹窗 -->

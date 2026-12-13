@@ -233,7 +233,7 @@ const tabs = [
 <template>
   <div>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-bold text-ink">网站设置</h1>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">网站设置</h1>
       <RouterLink to="/admin/audit" class="btn-sm">操作审计</RouterLink>
     </div>
     <p class="mt-1 text-sm text-sub">社团介绍、Logo、页脚备案信息、法律链接与注册控制</p>
@@ -244,7 +244,7 @@ const tabs = [
         v-for="t in tabs"
         :key="t.key"
         class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
-        :class="tab === t.key ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
+        :class="tab === t.key ? 'bg-honey border-2 border-ink text-ink font-bold shadow-[2px_3px_0_var(--shadow)]' : 'bg-white border-2 border-[#C4D6D0] text-sub font-semibold hover:bg-honey-soft hover:text-ink'"
         @click="tab = t.key"
       >
         {{ t.label }}
@@ -355,7 +355,7 @@ const tabs = [
         </div>
 
         <!-- 是否开启注册 -->
-        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] cursor-pointer hover:bg-cream transition">
           <div>
             <p class="font-medium text-ink">开启注册</p>
             <p class="text-sm text-sub">关闭后前端注册入口隐藏，后端拒绝注册请求</p>
@@ -368,7 +368,7 @@ const tabs = [
         </label>
 
         <!-- 是否开启邮箱验证 -->
-        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] cursor-pointer hover:bg-cream transition">
           <div>
             <p class="font-medium text-ink">要求邮箱验证</p>
             <p class="text-sm text-sub">关闭后注册时无需填写邮箱验证码，但邮箱字段仍然必填</p>
@@ -381,7 +381,7 @@ const tabs = [
         </label>
 
         <!-- 是否开启手机验证 -->
-        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] cursor-pointer hover:bg-cream transition">
           <div>
             <p class="font-medium text-ink">要求手机验证</p>
             <p class="text-sm text-sub">关闭后注册时无需填写手机验证码，但手机字段仍然必填</p>
@@ -405,7 +405,7 @@ const tabs = [
           <p class="text-sm text-sub mt-1">控制登录页是否展示第三方登录入口；App ID / App Key 仍从后端环境变量读取。</p>
         </div>
 
-        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] cursor-pointer hover:bg-cream transition">
           <div>
             <p class="font-medium text-ink">开启第三方登录</p>
             <p class="text-sm text-sub">总开关，关闭后前端登录页隐藏全部第三方入口</p>
@@ -417,7 +417,7 @@ const tabs = [
           />
         </label>
 
-        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] cursor-pointer hover:bg-cream transition">
           <div>
             <p class="font-medium text-ink">QQ 登录</p>
             <p class="text-sm text-sub">在登录页显示「QQ 登录」按钮；登录与绑定均要求先通过拼图验证</p>
@@ -429,7 +429,7 @@ const tabs = [
           />
         </label>
 
-        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/70 border border-primary-100 cursor-pointer hover:bg-white/80 transition">
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] cursor-pointer hover:bg-cream transition">
           <div>
             <p class="font-medium text-ink">VDS 账户登录</p>
             <p class="text-sm text-sub">在登录页显示「VDS 账户登录」按钮；登录与绑定均要求先通过拼图验证</p>

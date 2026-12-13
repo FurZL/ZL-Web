@@ -60,7 +60,7 @@ onMounted(load)
 
 const DEFAULT_SCHEMA = `{
   "title": "活动页面",
-  "theme": { "primary": "#6B5CE7", "background": "#F7F6FC" },
+  "theme": { "primary": "#2F7D63", "background": "#FAFBFA" },
   "blocks": [
     { "type": "hero", "props": { "title": "欢迎来到活动现场", "subtitle": "活动介绍" } },
     { "type": "rich_text", "props": { "content": "在这里填写活动介绍内容…" } },
@@ -199,7 +199,7 @@ function fmtDate(iso: string | null) {
   <div>
     <div class="flex items-center justify-between">
       <div>
-        <h1 class="text-2xl font-bold text-ink">页面管理</h1>
+        <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">页面管理</h1>
         <p class="mt-1 text-sm text-sub">动态页面 Schema 编辑、预览、发布与版本回滚</p>
       </div>
       <button class="btn-primary" @click="openCreate">+ 新建页面</button>
@@ -226,7 +226,7 @@ function fmtDate(iso: string | null) {
             <span class="text-xs font-medium rounded-full px-2.5 py-0.5" :class="statusMap[p.status]?.cls ?? 'bg-gray-100 text-gray-600'">
               {{ statusMap[p.status]?.text ?? p.status }}
             </span>
-            <code class="text-xs text-faint bg-white/60 rounded px-2 py-0.5">/p/{{ p.slug }}</code>
+            <code class="text-xs text-faint bg-cream border border-dashed border-[#C4D6D0] rounded px-2 py-0.5">/p/{{ p.slug }}</code>
           </div>
           <div class="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-faint">
             <span v-if="p.published_at">发布于 {{ fmtDate(p.published_at) }}</span>

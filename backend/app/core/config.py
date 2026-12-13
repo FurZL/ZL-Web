@@ -164,7 +164,7 @@ class Settings(BaseSettings):
         return self.app_env == "production"
 
     @model_validator(mode="after")
-    def _validate_production_secrets(self) -> "Settings":
+    def _validate_production_secrets(self) -> Settings:
         if self.is_production:
             if self.secret_key == "replace-me" or not self.secret_key.strip():
                 raise ValueError("SECRET_KEY must be changed from default in production")

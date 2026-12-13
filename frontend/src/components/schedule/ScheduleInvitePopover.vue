@@ -73,7 +73,7 @@ function submit() {
 <template>
   <Teleport to="body">
     <form
-      class="schedule-invite-popover fixed z-[320] rounded-2xl border border-emerald-200 bg-white/95 p-3.5 text-ink shadow-[0_18px_50px_rgba(31,27,51,0.22)] backdrop-blur-xl"
+      class="schedule-invite-popover fixed z-[320] rounded-2xl border border-emerald-200 bg-white/95 p-3.5 text-ink shadow-[0_18px_50px_rgba(38, 53, 49,0.22)] backdrop-blur-xl"
       :style="style"
       role="dialog"
       aria-label="发起约定"

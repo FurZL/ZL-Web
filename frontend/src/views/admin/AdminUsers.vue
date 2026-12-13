@@ -205,7 +205,7 @@ onMounted(() => load())
 <template>
   <div>
     <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-bold text-ink">用户管理</h1>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">用户管理</h1>
       <span v-if="pending.length" class="text-sm font-medium text-primary-700 bg-primary-50 rounded-full px-3 py-1">
         {{ pending.length }} 人待审批
       </span>
@@ -216,14 +216,14 @@ onMounted(() => load())
       <div class="flex gap-2">
         <button
           class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
-          :class="tab === 'pending' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
+          :class="tab === 'pending' ? 'bg-honey border-2 border-ink text-ink font-bold shadow-[2px_3px_0_var(--shadow)]' : 'bg-white border-2 border-[#C4D6D0] text-sub font-semibold hover:bg-honey-soft hover:text-ink'"
           @click="tab = 'pending'"
         >
           待审批
         </button>
         <button
           class="text-sm font-medium text-primary-700 rounded-full px-5 py-2 transition"
-          :class="tab === 'all' ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 hover:bg-primary/15'"
+          :class="tab === 'all' ? 'bg-honey border-2 border-ink text-ink font-bold shadow-[2px_3px_0_var(--shadow)]' : 'bg-white border-2 border-[#C4D6D0] text-sub font-semibold hover:bg-honey-soft hover:text-ink'"
           @click="tab = 'all'"
         >
           全部用户
@@ -269,7 +269,7 @@ onMounted(() => load())
           <UserAvatar :name="u.display_name || u.username" :size="48" :src="u.avatar_url || null" />
           <div class="flex-1 min-w-[180px]">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-mono font-semibold text-primary-700 bg-primary/10 rounded-md px-2 py-0.5">#{{ u.uid }}</span>
+              <span class="text-xs font-mono font-bold text-ink bg-honey-soft border border-ink/25 rounded-md px-2 py-0.5">#{{ u.uid }}</span>
               <span class="font-semibold text-ink">{{ u.display_name }}</span>
               <span class="text-xs text-faint">@{{ u.username }}</span>
               <span v-if="u.applied_role" class="text-xs font-medium text-blush bg-blush/10 rounded-full px-2.5 py-0.5">
@@ -351,7 +351,7 @@ onMounted(() => load())
             :key="size"
             type="button"
             class="text-xs font-medium rounded-full px-3 py-1 transition"
-            :class="pageSize === size ? 'bg-primary/30 border border-primary/30 shadow-glass text-primary-800' : 'bg-primary/5 border border-primary/10 text-primary-700 hover:bg-primary/15'"
+            :class="pageSize === size ? 'bg-honey border-2 border-ink text-ink font-bold shadow-[2px_2px_0_var(--shadow)]' : 'bg-white border-2 border-[#C4D6D0] text-sub font-semibold hover:bg-honey-soft hover:text-ink'"
             @click="changePageSize(size)"
           >
             {{ size }}
@@ -394,7 +394,7 @@ onMounted(() => load())
             <UserAvatar :name="detailUser.display_name || detailUser.username" :size="44" :src="detailUser.avatar_url || null" />
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs font-mono font-semibold text-primary-700 bg-primary/10 rounded-md px-2 py-0.5">#{{ detailUser.uid }}</span>
+                <span class="text-xs font-mono font-bold text-ink bg-honey-soft border border-ink/25 rounded-md px-2 py-0.5">#{{ detailUser.uid }}</span>
                 <h2 class="text-lg font-bold text-ink truncate">{{ detailUser.display_name }}</h2>
               </div>
               <p class="text-xs text-faint mt-0.5">@{{ detailUser.username }} · {{ roleLabel[detailUser.role] ?? detailUser.role }}</p>
@@ -406,7 +406,7 @@ onMounted(() => load())
         <div v-if="detailError" class="mt-3 text-xs text-blush bg-blush/10 rounded-lg px-3 py-2">{{ detailError }}</div>
 
         <div class="mt-4 space-y-3 text-sm">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white/60 rounded-xl p-3.5 border border-white/70">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-cream/70 rounded-xl p-3.5 border border-dashed border-[#C4D6D0]">
             <div>
               <div class="text-xs text-faint">手机号</div>
               <div class="mt-0.5 text-ink font-medium break-all">{{ detailUser.phone_e164 || '未绑定' }}</div>
@@ -433,7 +433,7 @@ onMounted(() => load())
             </div>
           </div>
 
-          <div class="bg-white/60 rounded-xl p-3.5 border border-white/70">
+          <div class="bg-cream/70 rounded-xl p-3.5 border border-dashed border-[#C4D6D0]">
             <div class="flex items-center justify-between">
               <span class="text-xs font-medium text-sub">第三方登录绑定</span>
               <span v-if="detailLoading" class="text-xs text-faint">加载中…</span>

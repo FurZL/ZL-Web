@@ -218,21 +218,21 @@ const sections = computed<LegalSection[]>(() => {
 </script>
 
 <template>
-  <div class="max-w-3xl mx-auto px-4 py-14">
-    <div class="glass-card p-8 sm:p-10">
-      <div class="border-b border-primary-100/70 pb-6">
-        <p class="text-xs text-primary-700 font-medium">{{ siteName }}</p>
-        <h1 class="mt-2 text-2xl font-bold text-ink">{{ meta.title }}</h1>
+  <div class="max-w-3xl mx-auto px-4 py-12 sm:py-14">
+    <div class="glass-card p-7 sm:p-10">
+      <div class="border-b-2 border-dashed border-[#C4D6D0] pb-6">
+        <span class="sticker mint"><span class="dot"></span>{{ siteName }}</span>
+        <h1 class="mt-3 font-display text-2xl sm:text-3xl font-bold text-ink">{{ meta.title }}</h1>
         <p class="mt-2 text-sm text-sub">{{ meta.intro }}</p>
-        <p class="mt-2 text-xs text-faint">最近更新：{{ UPDATED_AT }}</p>
+        <p class="mt-2 font-hand text-xs text-faint">最近更新：{{ UPDATED_AT }}</p>
       </div>
 
       <div class="mt-7 space-y-7">
         <section v-for="section in sections" :key="section.title">
-          <h2 class="text-base font-semibold text-ink">{{ section.title }}</h2>
+          <h2 class="font-display text-lg font-bold text-ink">{{ section.title }}</h2>
           <a
             v-if="kind === 'contact' && section.title === '联系邮箱'"
-            class="mt-2 inline-block text-sm font-medium text-primary-700 hover:underline"
+            class="mt-2 inline-block text-sm font-bold text-primary-600 hover:underline"
             :href="`mailto:${section.body}`"
           >
             {{ section.body }}
@@ -242,14 +242,14 @@ const sections = computed<LegalSection[]>(() => {
             <li v-for="link in section.links" :key="link.href + link.label" class="text-sm leading-6">
               <RouterLink
                 v-if="link.href.startsWith('/')"
-                class="font-medium text-primary-700 hover:underline"
+                class="font-bold text-primary-600 hover:underline"
                 :to="link.href"
               >
                 {{ link.label }}
               </RouterLink>
               <a
                 v-else
-                class="font-medium text-primary-700 hover:underline"
+                class="font-bold text-primary-600 hover:underline"
                 :href="link.href"
                 target="_blank"
                 rel="noopener noreferrer"

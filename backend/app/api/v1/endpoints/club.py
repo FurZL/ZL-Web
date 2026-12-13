@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
@@ -20,6 +21,7 @@ from app.services import site_setting
 from app.services.audit import audit_admin_mutation
 
 router = APIRouter(prefix="/club", tags=["club"])
+logger = logging.getLogger(__name__)
 
 _STATS_CACHE_KEY = "club:stats:v1"
 _STATS_CACHE_TTL = 60
@@ -58,8 +60,8 @@ async def get_stats(
         cached = await redis.get(_STATS_CACHE_KEY)
         if cached:
             return ok(ClubStatsOut.model_validate(json.loads(cached)).model_dump())
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("club stats cache read failed: %s", exc)
 
     counts = (
         await db.execute(
@@ -81,8 +83,8 @@ async def get_stats(
 
     try:
         await redis.set(_STATS_CACHE_KEY, json.dumps(payload), ex=_STATS_CACHE_TTL)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("club stats cache write failed: %s", exc)
     return ok(payload)
 
 

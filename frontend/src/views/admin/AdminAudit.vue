@@ -56,7 +56,7 @@ onMounted(() => load())
 <template>
   <div>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-bold text-ink">操作审计</h1>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">操作审计</h1>
       <RouterLink to="/admin/settings" class="btn-sm">返回网站设置</RouterLink>
     </div>
     <form class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" @submit.prevent="load(1)">

@@ -464,7 +464,7 @@ onMounted(async () => {
               <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">共同空闲 {{ member.stats.both_free }} 节</span>
               <span class="rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">共同忙碌 {{ member.stats.both_busy }} 节</span>
               <span class="rounded-full bg-sky-50 px-2 py-0.5 text-sky-700">你忙 TA 空 {{ member.stats.my_busy_only }} 节</span>
-              <span class="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700">TA 忙你空 {{ member.stats.their_busy_only }} 节</span>
+              <span class="rounded-full bg-mint-soft px-2 py-0.5 text-primary-700">TA 忙你空 {{ member.stats.their_busy_only }} 节</span>
               <span class="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">同教室 {{ member.stats.same_classroom }} 节</span>
             </div>
             <p v-else-if="!member.is_me" class="mt-2 text-[11px] text-faint">

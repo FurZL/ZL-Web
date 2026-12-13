@@ -21,7 +21,7 @@ onMounted(load)
 
 <template>
   <div>
-    <h1 class="text-2xl font-bold text-ink">仪表盘</h1>
+    <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">仪表盘</h1>
     <p class="mt-1 text-sm text-sub">社团运营数据总览</p>
     <div v-if="error" role="alert" class="mt-4 text-sm text-red-600">{{ error }} <button class="underline" @click="load">重试</button></div>
 

@@ -54,9 +54,9 @@ const separators = [1, 2, 3, 4, 5, 6]
   overflow: hidden;
   border-radius: 0.55rem;
   background:
-    linear-gradient(180deg, rgba(107, 92, 231, 0.06), rgba(107, 92, 231, 0.02)),
-    repeating-linear-gradient(180deg, transparent 0 24%, rgba(107, 92, 231, 0.06) 24% 25%);
-  border: 1px solid rgba(107, 92, 231, 0.1);
+    linear-gradient(180deg, rgba(47, 125, 99, 0.06), rgba(47, 125, 99, 0.02)),
+    repeating-linear-gradient(180deg, transparent 0 24%, rgba(47, 125, 99, 0.06) 24% 25%);
+  border: 1px solid rgba(47, 125, 99, 0.1);
 }
 
 .mini-preview--empty {
@@ -68,7 +68,7 @@ const separators = [1, 2, 3, 4, 5, 6]
   top: 0;
   bottom: 0;
   width: 1px;
-  background: rgba(107, 92, 231, 0.08);
+  background: rgba(47, 125, 99, 0.08);
 }
 
 .mini-preview__block {
@@ -76,7 +76,7 @@ const separators = [1, 2, 3, 4, 5, 6]
   max-width: 100%;
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 3px;
-  background: rgba(107, 92, 231, 0.72);
+  background: rgba(47, 125, 99, 0.72);
 }
 
 .mini-preview__block--event {

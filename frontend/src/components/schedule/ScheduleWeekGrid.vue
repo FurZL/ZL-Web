@@ -1161,7 +1161,7 @@ const addRowVisible = computed(() => {
 <style scoped>
 .schedule-board {
   overflow: hidden;
-  border: 1px solid rgba(107, 92, 231, 0.12);
+  border: 1px solid rgba(47, 125, 99, 0.12);
   border-radius: 1rem;
   background: rgba(255, 255, 255, 0.42);
 }
@@ -1280,7 +1280,7 @@ const addRowVisible = computed(() => {
 
 .schedule-time--segment-start,
 .schedule-cell--segment-start {
-  border-top: 2px solid rgba(107, 92, 231, 0.2);
+  border-top: 2px solid rgba(47, 125, 99, 0.2);
 }
 
 .schedule-time__segment {
@@ -1322,7 +1322,7 @@ const addRowVisible = computed(() => {
 }
 
 .schedule-cell {
-  border: 1px solid rgba(107, 92, 231, 0.07);
+  border: 1px solid rgba(47, 125, 99, 0.07);
   border-radius: 0.65rem;
   background: rgba(255, 255, 255, 0.56);
 }
@@ -1353,7 +1353,7 @@ button.schedule-cell--free-selectable:hover {
 }
 
 .schedule-cell--one-busy {
-  border-color: rgba(107, 92, 231, 0.1);
+  border-color: rgba(47, 125, 99, 0.1);
   background: rgba(234, 232, 250, 0.6);
 }
 
@@ -1423,10 +1423,10 @@ button.schedule-cell--free-selectable:hover {
   align-self: stretch;
   overflow: hidden;
   margin: 0.18rem;
-  border: 1px solid rgba(107, 92, 231, 0.16);
+  border: 1px solid rgba(47, 125, 99, 0.16);
   border-radius: 0.6rem;
   padding: 0.4rem 0.48rem;
-  box-shadow: 0 2px 7px rgba(31, 27, 51, 0.035);
+  box-shadow: 0 2px 7px rgba(38, 53, 49, 0.035);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1509,9 +1509,9 @@ button.schedule-cell--free-selectable:hover {
 }
 
 @keyframes schedule-course-settle {
-  0% { transform: translateY(-8px) scale(1.03); box-shadow: 0 18px 34px rgba(31, 27, 51, 0.18); }
-  55% { transform: translateY(1px) scale(0.997); box-shadow: 0 5px 14px rgba(31, 27, 51, 0.06); }
-  100% { transform: translateY(0) scale(1); box-shadow: 0 2px 7px rgba(31, 27, 51, 0.035); }
+  0% { transform: translateY(-8px) scale(1.03); box-shadow: 0 18px 34px rgba(38, 53, 49, 0.18); }
+  55% { transform: translateY(1px) scale(0.997); box-shadow: 0 5px 14px rgba(38, 53, 49, 0.06); }
+  100% { transform: translateY(0) scale(1); box-shadow: 0 2px 7px rgba(38, 53, 49, 0.035); }
 }
 
 .schedule-course--ghost {
@@ -1679,7 +1679,7 @@ button.schedule-cell--free-selectable:hover {
   height: 3px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  background: rgba(107, 92, 231, 0.32);
+  background: rgba(47, 125, 99, 0.32);
 }
 
 .schedule-course--event .schedule-course__resize::after {
@@ -1701,9 +1701,9 @@ button.schedule-cell--free-selectable:hover {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  border: 1px dashed rgba(107, 92, 231, 0.45);
+  border: 1px dashed rgba(47, 125, 99, 0.45);
   border-radius: 0.65rem;
-  background: rgba(107, 92, 231, 0.05);
+  background: rgba(47, 125, 99, 0.05);
   color: #493db0;
   font-size: 0.72rem;
   font-weight: 600;
@@ -1718,7 +1718,7 @@ button.schedule-cell--free-selectable:hover {
 
 .schedule-add-row:hover:not(:disabled) {
   border-color: #2F7D63;
-  background: rgba(107, 92, 231, 0.12);
+  background: rgba(47, 125, 99, 0.12);
 }
 
 .schedule-add-row:disabled {
@@ -1733,14 +1733,14 @@ button.schedule-cell--free-selectable:hover {
 
 .schedule-course--single,
 .schedule-course--mine {
-  border-color: rgba(107, 92, 231, 0.16);
+  border-color: rgba(47, 125, 99, 0.16);
   border-left: 3px solid #2F7D63;
   background: #f2effd;
   color: #3f3498;
 }
 
 .schedule-course--single:hover {
-  border-color: rgba(107, 92, 231, 0.3);
+  border-color: rgba(47, 125, 99, 0.3);
   background: #eeebfd;
 }
 
@@ -1837,7 +1837,7 @@ button.schedule-cell--free-selectable:hover {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-top: 1px solid rgba(107, 92, 231, 0.08);
+  border-top: 1px solid rgba(47, 125, 99, 0.08);
   padding: 1.4rem 1rem;
   color: #6e698c;
   font-size: 0.78rem;
@@ -1865,7 +1865,7 @@ button.schedule-cell--free-selectable:hover {
 
 .schedule-board--compare .schedule-cell--one-busy {
   border-color: transparent;
-  background: rgba(107, 92, 231, 0.045);
+  background: rgba(47, 125, 99, 0.045);
 }
 
 .schedule-board--compare .schedule-cell--both-busy {
@@ -1904,9 +1904,9 @@ button.schedule-cell--free-selectable:hover {
 }
 
 .schedule-board--compare .schedule-course--mine {
-  border: 1px solid rgba(107, 92, 231, 0.16);
+  border: 1px solid rgba(47, 125, 99, 0.16);
   border-left: 3px solid #2F7D63;
-  background: rgba(107, 92, 231, 0.14);
+  background: rgba(47, 125, 99, 0.14);
   color: #4136a0;
 }
 
@@ -1962,7 +1962,7 @@ button.schedule-cell--free-selectable:hover {
 }
 
 .schedule-compare-block--mine {
-  border: 1px solid rgba(107, 92, 231, 0.18);
+  border: 1px solid rgba(47, 125, 99, 0.18);
   border-left: 3px solid #2F7D63;
   background: #f2effd;
 }
@@ -1974,7 +1974,7 @@ button.schedule-cell--free-selectable:hover {
 }
 
 .schedule-compare-block--both {
-  border: 1px solid rgba(107, 92, 231, 0.14);
+  border: 1px solid rgba(47, 125, 99, 0.14);
   border-left: 3px solid #2F7D63;
   border-right: 3px solid #e88ab8;
   background: linear-gradient(90deg, #f2effd, #f7effa 48%, #fdf1f7);

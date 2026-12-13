@@ -619,7 +619,7 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.7);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  box-shadow: -18px 0 48px rgba(31, 27, 51, 0.16);
+  box-shadow: -18px 0 48px rgba(38, 53, 49, 0.16);
 }
 
 .drawer-enter-active,

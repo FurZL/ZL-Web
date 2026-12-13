@@ -106,25 +106,29 @@ async function reset() {
 </script>
 
 <template>
-  <div class="max-w-md mx-auto px-4 py-16">
-    <div class="glass-card p-8">
+  <div class="max-w-md mx-auto px-4 py-14">
+    <div class="glass-card p-7 sm:p-8">
+      <div class="mb-4 flex items-center justify-between gap-2">
+        <RouterLink to="/login" class="link-sticker !text-xs !py-1 !px-3">← 返回登录</RouterLink>
+        <span class="sticker mint"><span class="dot"></span>找回账号</span>
+      </div>
       <div class="text-center">
-        <h1 class="text-2xl font-bold text-ink">找回密码</h1>
-        <p class="mt-1 text-sm text-sub">通过邮箱或手机号重置密码</p>
+        <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">找回密码</h1>
+        <p class="mt-1.5 text-xs sm:text-sm text-sub">通过注册邮箱或手机号验证并重设密码</p>
       </div>
 
-      <form v-if="step === 'identify'" class="mt-8 space-y-5" @submit.prevent="triggerSendCode">
+      <form v-if="step === 'identify'" class="mt-7 space-y-5" @submit.prevent="triggerSendCode">
         <div>
           <label class="label">邮箱或手机号</label>
           <input v-model="target" class="input" placeholder="请输入注册时的邮箱或手机号" />
         </div>
-        <div v-if="error" class="text-sm text-blush bg-blush/10 rounded-lg px-4 py-2.5">{{ error }}</div>
+        <div v-if="error" class="text-xs font-medium text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-xl px-3.5 py-2.5">{{ error }}</div>
         <button type="submit" class="btn-primary w-full" :disabled="cooldown > 0">
           {{ cooldown > 0 ? `${cooldown}s 后可重新发送` : '发送验证码' }}
         </button>
       </form>
 
-      <form v-else class="mt-8 space-y-5" @submit.prevent="reset">
+      <form v-else class="mt-7 space-y-4" @submit.prevent="reset">
         <div>
           <label class="label">验证码</label>
           <input v-model="code" class="input" placeholder="请输入收到的验证码" />
@@ -137,20 +141,16 @@ async function reset() {
           <label class="label">确认新密码</label>
           <input v-model="newPasswordConfirm" type="password" class="input" placeholder="请再次输入新密码" />
         </div>
-        <div v-if="error" class="text-sm text-blush bg-blush/10 rounded-lg px-4 py-2.5">{{ error }}</div>
-        <div class="flex gap-3">
+        <div v-if="error" class="text-xs font-medium text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-xl px-3.5 py-2.5">{{ error }}</div>
+        <div class="flex gap-3 pt-1">
           <button type="button" class="btn-ghost flex-1" @click="triggerSendCode" :disabled="cooldown > 0">
-            {{ cooldown > 0 ? `${cooldown}s` : '重新发送验证码' }}
+            {{ cooldown > 0 ? `${cooldown}s` : '重发验证码' }}
           </button>
           <button type="submit" class="btn-primary flex-1" :disabled="submitting">
             {{ submitting ? '重置中…' : '重置密码' }}
           </button>
         </div>
       </form>
-
-      <div class="mt-6 text-center text-sm text-sub">
-        <RouterLink to="/login" class="text-primary-700 hover:underline">返回登录</RouterLink>
-      </div>
     </div>
   </div>
   <SliderCaptcha :show="captchaShow" @close="captchaShow = false" @verified="onCaptchaVerified" />

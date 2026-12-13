@@ -18,6 +18,7 @@ const pawWalkTransform = ref('translateY(0px) rotate(-10deg)')
 const pawCursorRef = ref<HTMLElement | null>(null)
 const pawCursorVisible = ref(false)
 const pawCursorGrow = ref(false)
+const pawCursorPressed = ref(false)
 let wipeTimer: ReturnType<typeof setTimeout> | null = null
 let scrollAnimId: number | null = null
 let cursorCleanup: (() => void) | null = null
@@ -112,52 +113,94 @@ onMounted(() => {
   window.addEventListener('wheel', cancelSmoothScroll, { passive: true })
   window.addEventListener('touchstart', cancelSmoothScroll, { passive: true })
 
-  // 全局跟随爪印光标
+  // 全局零延迟爪印光标（隐藏原生光标，输入/拖拽/画布/iframe 自动恢复原生光标）
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   if (finePointer.matches && !reduceMotion.matches) {
-    let x = -100, y = -100, tx = -100, ty = -100
+    const NATIVE_CURSOR_SELECTOR =
+      'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]), textarea, select, [contenteditable="true"], iframe, canvas, [draggable="true"]'
+    let x = -100, y = -100, prevX = -100
+    let rot = -12, targetRot = -12
     let raf: number | null = null
+    let useNativeCursor = false
     const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
     const lerp = (a: number, b: number, n: number) => a + (b - a) * n
-    const tick = () => {
-      x = lerp(x, tx, 0.18)
-      y = lerp(y, ty, 0.18)
-      const rot = clamp((tx - x) * 0.9, -24, 24) - 12
+
+    const applyTransform = () => {
       if (pawCursorRef.value) {
-        pawCursorRef.value.style.transform = `translate3d(${(x - 15).toFixed(1)}px,${(y - 15).toFixed(1)}px,0) rotate(${rot.toFixed(1)}deg)`
+        pawCursorRef.value.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) rotate(${rot.toFixed(1)}deg)`
       }
-      if (Math.abs(tx - x) > 0.2 || Math.abs(ty - y) > 0.2) {
-        raf = requestAnimationFrame(tick)
+    }
+    const tickRot = () => {
+      rot = lerp(rot, targetRot, 0.22)
+      targetRot = lerp(targetRot, -12, 0.14)
+      applyTransform()
+      if (Math.abs(rot - -12) > 0.25 || Math.abs(targetRot - -12) > 0.25) {
+        raf = requestAnimationFrame(tickRot)
       } else {
+        rot = -12
+        targetRot = -12
+        applyTransform()
         raf = null
       }
     }
-    const onPointerMove = (e: PointerEvent) => {
-      tx = e.clientX
-      ty = e.clientY
-      if (!pawCursorVisible.value) {
-        pawCursorVisible.value = true
-        x = tx
-        y = ty
+    const syncCursorVisibility = (showPaw: boolean) => {
+      pawCursorVisible.value = showPaw
+      document.documentElement.classList.toggle('has-paw-cursor', showPaw)
+    }
+    const updateTargetState = (target: HTMLElement | null) => {
+      useNativeCursor = !!target?.closest(NATIVE_CURSOR_SELECTOR)
+      if (useNativeCursor) {
+        pawCursorGrow.value = false
+        syncCursorVisibility(false)
+      } else {
+        pawCursorGrow.value = !!target?.closest('a,button,[data-tilt],.polaroid,.note-card')
       }
-      if (!raf) raf = requestAnimationFrame(tick)
+    }
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      const dx = prevX === -100 ? 0 : e.clientX - prevX
+      prevX = e.clientX
+      x = e.clientX
+      y = e.clientY
+      targetRot = clamp(dx * 1.1, -24, 24) - 12
+      updateTargetState(e.target as HTMLElement | null)
+      if (!useNativeCursor) {
+        syncCursorVisibility(true)
+        applyTransform()
+        if (!raf) raf = requestAnimationFrame(tickRot)
+      }
     }
     const onPointerOver = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null
-      pawCursorGrow.value = !!target?.closest('a,button,[data-tilt],.polaroid,.note-card')
+      if (e.pointerType !== 'mouse') return
+      updateTargetState(e.target as HTMLElement | null)
     }
-    const onPointerLeave = () => {
-      pawCursorVisible.value = false
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') pawCursorPressed.value = true
+    }
+    const onPointerUp = () => {
+      pawCursorPressed.value = false
+    }
+    const hidePaw = () => {
+      pawCursorPressed.value = false
+      prevX = -100
+      syncCursorVisibility(false)
     }
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     document.addEventListener('pointerover', onPointerOver)
-    document.addEventListener('pointerleave', onPointerLeave)
+    window.addEventListener('pointerdown', onPointerDown, { passive: true })
+    window.addEventListener('pointerup', onPointerUp, { passive: true })
+    document.addEventListener('pointerleave', hidePaw)
+    window.addEventListener('blur', hidePaw)
     cursorCleanup = () => {
       if (raf) cancelAnimationFrame(raf)
+      document.documentElement.classList.remove('has-paw-cursor')
       window.removeEventListener('pointermove', onPointerMove)
       document.removeEventListener('pointerover', onPointerOver)
-      document.removeEventListener('pointerleave', onPointerLeave)
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointerup', onPointerUp)
+      document.removeEventListener('pointerleave', hidePaw)
+      window.removeEventListener('blur', hidePaw)
     }
   }
   const initialWipe = document.getElementById('initial-wipe')
@@ -192,7 +235,7 @@ onMounted(() => {
     <div
       ref="pawCursorRef"
       class="paw-cursor"
-      :class="{ visible: pawCursorVisible, grow: pawCursorGrow }"
+      :class="{ visible: pawCursorVisible, grow: pawCursorGrow, pressed: pawCursorPressed }"
       aria-hidden="true"
     >
       <svg viewBox="0 0 100 100">

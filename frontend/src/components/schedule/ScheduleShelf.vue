@@ -393,18 +393,18 @@ onBeforeUnmount(() => {
   border-radius: 1rem;
   padding: 0.7rem;
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: 0 8px 20px rgba(31, 27, 51, 0.05);
+  box-shadow: 0 8px 20px rgba(38, 53, 49, 0.05);
   transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
 }
 
 .shelf-card:hover {
-  border-color: rgba(107, 92, 231, 0.28);
+  border-color: rgba(47, 125, 99, 0.28);
   background: rgba(255, 255, 255, 0.82);
 }
 
 .shelf-card--active {
-  border-color: rgba(107, 92, 231, 0.45);
-  box-shadow: 0 0 0 2px rgba(107, 92, 231, 0.12), 0 8px 20px rgba(31, 27, 51, 0.06);
+  border-color: rgba(47, 125, 99, 0.45);
+  box-shadow: 0 0 0 2px rgba(47, 125, 99, 0.12), 0 8px 20px rgba(38, 53, 49, 0.06);
 }
 
 .shelf-card--archived {
@@ -425,7 +425,7 @@ onBeforeUnmount(() => {
   width: 1.5rem;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(107, 92, 231, 0.18);
+  border: 1px solid rgba(47, 125, 99, 0.18);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.92);
   color: #6e698c;
@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
 }
 
 .shelf-grip:hover {
-  border-color: rgba(107, 92, 231, 0.45);
+  border-color: rgba(47, 125, 99, 0.45);
   color: #493db0;
 }
 
@@ -455,7 +455,7 @@ onBeforeUnmount(() => {
 }
 
 .shelf-card--dragging {
-  border-color: rgba(107, 92, 231, 0.5);
+  border-color: rgba(47, 125, 99, 0.5);
   opacity: 0.55;
   transform: scale(0.985);
 }

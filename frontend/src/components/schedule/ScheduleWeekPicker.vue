@@ -88,7 +88,7 @@ function move(delta: number) {
 
 <style scoped>
 .week-picker {
-  border: 1px solid rgba(107, 92, 231, 0.12);
+  border: 1px solid rgba(47, 125, 99, 0.12);
   border-radius: 1rem;
   padding: 1rem;
   background: rgba(255, 255, 255, 0.48);
@@ -111,7 +111,7 @@ function move(delta: number) {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.1rem;
-  border: 1px solid rgba(107, 92, 231, 0.12);
+  border: 1px solid rgba(47, 125, 99, 0.12);
   border-radius: 0.8rem;
   background: rgba(255, 255, 255, 0.68);
   color: #6e698c;
@@ -132,7 +132,7 @@ function move(delta: number) {
   border-color: #2F7D63;
   background: #2F7D63;
   color: white;
-  box-shadow: 0 8px 18px rgba(107, 92, 231, 0.2);
+  box-shadow: 0 8px 18px rgba(47, 125, 99, 0.2);
 }
 
 .week-chip--active:hover {
@@ -158,7 +158,7 @@ function move(delta: number) {
   width: 2rem;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(107, 92, 231, 0.14);
+  border: 1px solid rgba(47, 125, 99, 0.14);
   border-radius: 0.6rem;
   background: white;
   color: #493db0;
@@ -172,7 +172,7 @@ function move(delta: number) {
 
 .week-compact__select {
   min-width: 8rem;
-  border: 1px solid rgba(107, 92, 231, 0.14);
+  border: 1px solid rgba(47, 125, 99, 0.14);
   border-radius: 0.6rem;
   background: white;
   color: #493db0;

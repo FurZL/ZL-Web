@@ -5,11 +5,10 @@ from __future__ import annotations
 import logging
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.image import Image, StoredObject
-from app.models.user import User
 from app.services.image import ImageError, _image_to_dict, _images_to_dicts
 
 logger = logging.getLogger(__name__)

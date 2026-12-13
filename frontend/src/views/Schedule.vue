@@ -833,13 +833,13 @@ async function compareGroupMember(payload: GroupComparePayload) {
   <div class="mx-auto max-w-[1440px] px-4 py-8 sm:py-10">
     <div class="flex flex-wrap items-end justify-between gap-5">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-primary-500">Schedule studio</p>
-        <h1 class="mt-2 text-3xl font-bold tracking-tight text-ink sm:text-4xl">找个课搭子一起上课</h1>
-        <p class="mt-3 max-w-xl text-sm leading-6 text-sub">把课表变成一张可以一起看的时间地图，找到共同空闲，也许还能发现同一间教室的偶遇。</p>
+        <span class="sticker mint"><span class="dot"></span>课表小工具</span>
+        <h1 class="mt-3 font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">找个课搭子一起上课</h1>
+        <p class="mt-2.5 max-w-xl text-sm leading-6 text-sub">把课表变成一张可以一起看的时间地图，找到共同空闲，也许还能发现同一间教室的偶遇。</p>
       </div>
-      <div class="hidden rounded-3xl border border-white/70 bg-white/45 px-5 py-4 text-right shadow-soft sm:block">
-        <p class="text-xs text-faint">当前模式</p>
-        <p class="mt-1 text-sm font-semibold text-primary-700">{{ step === 1 ? '我的课表' : step === 2 ? '寻找搭子' : '对比结果' }}</p>
+      <div class="hidden rounded-2xl border-2 border-ink bg-honey-soft px-5 py-3 text-right shadow-[4px_5px_0_var(--shadow)] sm:block">
+        <p class="text-[11px] font-hand text-sub">当前模式</p>
+        <p class="mt-0.5 font-display text-sm font-bold text-ink">{{ step === 1 ? '我的课表' : step === 2 ? '寻找搭子' : '对比结果' }}</p>
       </div>
     </div>
 
@@ -848,14 +848,18 @@ async function compareGroupMember(payload: GroupComparePayload) {
       <template v-for="(label, i) in ['上传课表', '选择对象', '查看结果']" :key="label">
         <div class="flex shrink-0 items-center gap-2">
           <span
-            class="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold"
-            :class="step > i ? 'bg-primary text-white' : step === i + 1 ? 'bg-primary-200 text-primary-800' : 'bg-white/70 text-faint border border-white/60'"
+            class="flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold border-2 transition"
+            :class="step > i + 1
+              ? 'bg-mint-soft border-ink text-ink'
+              : step === i + 1
+                ? 'bg-honey border-ink text-ink shadow-[2px_3px_0_var(--shadow)]'
+                : 'bg-white text-faint border-[#C4D6D0]'"
           >
             {{ i + 1 }}
           </span>
-          <span class="hidden sm:inline" :class="step === i + 1 ? 'font-semibold text-ink' : 'text-faint'">{{ label }}</span>
+          <span class="hidden sm:inline" :class="step === i + 1 ? 'font-bold text-ink' : 'text-faint'">{{ label }}</span>
         </div>
-        <span v-if="i < 2" class="h-px min-w-6 flex-1 bg-primary-200 sm:min-w-12"></span>
+        <span v-if="i < 2" class="h-0 min-w-6 flex-1 border-t-2 border-dashed border-[#C4D6D0] sm:min-w-12"></span>
       </template>
     </div>
 
@@ -899,14 +903,14 @@ async function compareGroupMember(payload: GroupComparePayload) {
     />
     <template v-if="step === 1">
     <CalendarAgenda :entries="calendarEntries" :appointments="appointments" @refresh="loadAppointments" @focus="focusCalendarEntry" />
-    <section v-if="groupInvitations.length" class="mt-5 border-t border-primary-100 pt-4">
-      <h2 class="text-base font-semibold text-ink">群组邀约</h2>
+    <section v-if="groupInvitations.length" class="mt-6 border-t-2 border-dashed border-[#C4D6D0] pt-5">
+      <h2 class="font-display text-lg font-bold text-ink">群组邀约</h2>
       <button v-for="invitation in groupInvitations" :key="invitation.id"
         :data-group-invitation-id="invitation.id"
-        class="mt-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-primary-100 bg-white px-4 py-3 text-left text-sm transition"
-        :class="{ 'border-amber-300 ring-2 ring-amber-300': focusedGroupId === invitation.id }"
+        class="note-card mt-2.5 flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left text-sm"
+        :class="{ 'pinned': focusedGroupId === invitation.id }"
         @click="openInvitation(invitation.id)">
-        <span class="font-medium text-ink">{{ invitation.title }}</span><span class="text-sub">{{ invitation.status === 'confirmed' ? '已确认' : invitation.viewer_participant.status === 'invited' ? '待你回应' : '等待成员回应' }} · {{ invitation.fixed ? new Date(invitation.fixed.starts_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '' }}</span>
+        <span class="font-bold text-ink">{{ invitation.title }}</span><span class="text-sub">{{ invitation.status === 'confirmed' ? '已确认' : invitation.viewer_participant.status === 'invited' ? '待你回应' : '等待成员回应' }} · {{ invitation.fixed ? new Date(invitation.fixed.starts_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '' }}</span>
       </button>
     </section>
     </template>

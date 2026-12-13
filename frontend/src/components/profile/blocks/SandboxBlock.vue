@@ -21,7 +21,7 @@ const CSP =
 const srcdoc = computed(
   () =>
     `<meta http-equiv="Content-Security-Policy" content="${CSP}">` +
-    '<style>html,body{margin:0;padding:0;font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#1F1B33;}</style>' +
+    '<style>html,body{margin:0;padding:0;font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#263531;}</style>' +
     html.value,
 )
 

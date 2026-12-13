@@ -29,6 +29,11 @@
 
 ### 2026-12
 
+- **2026-12-13：全站 `motion-v2` UI 收尾、爪子指针与代码异味清理（`feat/motion-v2-ui`）**：
+  - 实现桌面端零延迟自定义爪子指针（隐藏系统原生指针，在文本输入、画布、拖拽、iframe 及离开窗口时自动恢复原生指针）。
+  - 分三批完成全站 26 个页面视图、`AdminLayout.vue` 与课表/个人主页组件的新规范对齐，彻底清除紫罗兰旧色板与半透明毛玻璃残留样式。
+  - 清理后端 18 项 Ruff 规则告警（`F401/F841/UP035/UP037`）并将 `club.py` Redis 缓存降级静默异常补充 `logger.debug` 日志；全量验证通过（`vue-tsc` + `vite build`，后端 `pytest` 193 passed）。
+
 - **2026-12-13：迁移 `motion-v2` 纸感手账视觉系统与文档整理（`feat/motion-v2-ui`）**：
   - 将 `design/motion-v2` 视觉系统（纸感手账 × 薄荷暖橙配色、圆体/楷体字栈、24px 模糊顶栏、贴纸卡片、胶囊按钮、拍立得与微动效 `useMotion.ts`）正式迁入 `frontend/src/`，并新增 `GET /api/v1/club/stats` 端点（OpenAPI 达到 136 个路径 / 160 个方法端点）。
   - 清理过期部署文档（`DEPLOYMENT.md`、`BT-DEPLOYMENT.md`）及未使用的 `PlaceholderView.vue`，拆分更新记录至 `docs/UPDATE.md`，重定位 `README.md` 与 `AGENTS.md`。

@@ -162,37 +162,44 @@ async function submit() {
 
 <template>
   <div class="max-w-lg mx-auto px-4 py-12">
-    <div class="glass-card p-8">
-      <div class="mb-3 flex items-center justify-start">
-        <RouterLink to="/login" class="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline">
-          ← 已有账号？返回登录
+    <div class="glass-card p-7 sm:p-8">
+      <div class="mb-4 flex items-center justify-between gap-2">
+        <RouterLink to="/login" class="link-sticker !text-xs !py-1 !px-3">
+          ← 返回登录
         </RouterLink>
+        <span class="sticker honey"><span class="dot"></span>新成员登记</span>
       </div>
       <div class="text-center">
-        <h1 class="text-2xl font-bold text-ink">加入我们</h1>
-        <p class="mt-1 text-sm text-sub">注册并通过管理员审批后即可登录</p>
+        <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">加入我们</h1>
+        <p class="mt-1.5 text-xs sm:text-sm text-sub">注册并通过管理员审批后即可登录</p>
       </div>
 
-      <div class="mt-8 grid grid-cols-2 gap-3">
+      <div class="mt-7 grid grid-cols-2 gap-3">
         <button
-          class="rounded-xl2 p-4 text-left transition border-2"
-          :class="type === 'member' ? 'border-primary bg-primary-50' : 'border-white/60 bg-white/40 hover:border-primary-200'"
+          type="button"
+          class="rounded-2xl p-4 text-left transition border-2"
+          :class="type === 'member'
+            ? 'border-ink bg-honey-soft shadow-[3px_4px_0_var(--shadow)]'
+            : 'border-[#C4D6D0] bg-white hover:border-ink/50'"
           @click="type = 'member'"
         >
-          <p class="font-medium text-ink">普通成员</p>
+          <p class="font-display font-bold text-ink">普通成员</p>
           <p class="mt-1 text-xs text-sub">浏览、分享、个人空间、课表工具</p>
         </button>
         <button
-          class="rounded-xl2 p-4 text-left transition border-2"
-          :class="type === 'photographer' ? 'border-primary bg-primary-50' : 'border-white/60 bg-white/40 hover:border-primary-200'"
+          type="button"
+          class="rounded-2xl p-4 text-left transition border-2"
+          :class="type === 'photographer'
+            ? 'border-ink bg-mint-soft shadow-[3px_4px_0_var(--shadow)]'
+            : 'border-[#C4D6D0] bg-white hover:border-ink/50'"
           @click="type = 'photographer'"
         >
-          <p class="font-medium text-ink">摄影师</p>
+          <p class="font-display font-bold text-ink">摄影师</p>
           <p class="mt-1 text-xs text-sub">可上传图片到公开展示区</p>
         </button>
       </div>
 
-      <form class="mt-8 space-y-4" novalidate @submit.prevent="submit">
+      <form class="mt-7 space-y-4" novalidate @submit.prevent="submit">
         <div>
           <label class="label">用户名</label>
           <input v-model="form.username" class="input" placeholder="用于登录的唯一用户名" minlength="3" maxlength="64" required />
@@ -226,7 +233,7 @@ async function submit() {
           <label class="label">手机号</label>
           <div class="flex gap-2">
             <div class="flex items-center input flex-1 !p-0 overflow-hidden">
-              <span class="shrink-0 bg-ink/5 text-sub text-sm px-3 py-2 select-none">+86</span>
+              <span class="shrink-0 bg-cream text-sub text-sm font-semibold px-3 py-2 border-r border-[#DCE6E2] select-none">+86</span>
               <input v-model="phoneRaw" class="flex-1 border-none bg-transparent px-3 py-2 text-sm outline-none" placeholder="输入 11 位手机号" maxlength="11" inputmode="numeric" autocomplete="tel" required />
             </div>
             <button
@@ -265,33 +272,33 @@ async function submit() {
           </div>
         </template>
 
-        <div class="space-y-2.5 rounded-lg bg-white/40 px-4 py-3.5">
+        <div class="space-y-2.5 rounded-2xl border-[1.5px] border-dashed border-[#C4D6D0] bg-cream/70 px-4 py-3.5">
           <label class="flex items-start gap-2.5 text-xs leading-5 text-sub cursor-pointer">
             <input
               v-model="agreementAccepted"
               type="checkbox"
-              class="mt-0.5 h-4 w-4 shrink-0 rounded border-ink/20 text-primary focus:ring-primary/30"
+              class="mt-0.5 shrink-0"
             />
             <span>
               我已阅读并同意
-              <RouterLink to="/legal/terms" target="_blank" class="text-primary-700 hover:underline">《用户协议》</RouterLink>
+              <RouterLink to="/legal/terms" target="_blank" class="text-primary-600 font-bold hover:underline">《用户协议》</RouterLink>
             </span>
           </label>
           <label class="flex items-start gap-2.5 text-xs leading-5 text-sub cursor-pointer">
             <input
               v-model="privacyAccepted"
               type="checkbox"
-              class="mt-0.5 h-4 w-4 shrink-0 rounded border-ink/20 text-primary focus:ring-primary/30"
+              class="mt-0.5 shrink-0"
             />
             <span>
               我已阅读并同意
-              <RouterLink to="/legal/privacy" target="_blank" class="text-primary-700 hover:underline">《隐私政策》</RouterLink>
+              <RouterLink to="/legal/privacy" target="_blank" class="text-primary-600 font-bold hover:underline">《隐私政策》</RouterLink>
               ，包括其中的第三方服务说明
             </span>
           </label>
         </div>
 
-        <div v-if="error" class="text-sm text-blush bg-blush/10 rounded-lg px-4 py-2.5">{{ error }}</div>
+        <div v-if="error" class="text-xs font-medium text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-xl px-3.5 py-2.5">{{ error }}</div>
 
         <button type="submit" class="btn-primary w-full" :disabled="submitting">
           {{ submitting ? '提交中…' : '提交注册' }}
