@@ -304,56 +304,62 @@ function goBack() {
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto px-4 py-10">
-    <div v-if="!isSelf" class="mb-4">
-      <button type="button" class="link-sticker !px-3.5 !py-1.5 text-xs" @click="goBack">
+  <div class="max-w-6xl mx-auto px-3.5 py-4 sm:px-4 sm:py-8">
+    <div v-if="!isSelf" class="mb-3 sm:mb-4">
+      <button type="button" class="link-sticker !px-3 !py-1 text-xs" @click="goBack">
         ← 返回
       </button>
     </div>
     <!-- 主页头部 -->
-    <div class="glass-card p-6 sm:p-8">
-      <div class="flex flex-col sm:flex-row items-center gap-6">
-        <div class="rounded-full p-1 bg-white border-2 border-ink shadow-[3px_4px_0_var(--shadow)] shrink-0">
-          <UserAvatar :name="displayName || '?'" :size="84" :src="avatarUrl" />
-        </div>
-
-        <div class="text-center sm:text-left flex-1 min-w-0">
-          <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-            <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">{{ displayName || (pageLoading ? '加载中…' : '用户主页') }}</h1>
-            <span v-if="username" class="text-xs font-bold text-ink bg-honey-soft border border-ink/25 rounded-full px-2.5 py-0.5">@{{ username }}</span>
-            <span v-if="unpublishedHint" class="text-[11px] font-semibold text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-full px-2.5 py-0.5">有未发布的修改</span>
+    <div class="glass-card !rounded-[18px] sm:!rounded-[24px] p-4 sm:p-7">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-6">
+        <div class="flex items-center gap-3.5 sm:gap-5 flex-1 min-w-0">
+          <div class="rounded-full p-0.5 sm:p-1 bg-white border-2 border-ink shadow-[2px_3px_0_var(--shadow)] sm:shadow-[3px_4px_0_var(--shadow)] shrink-0">
+            <UserAvatar class="sm:hidden" :name="displayName || '?'" :size="54" :src="avatarUrl" />
+            <UserAvatar class="hidden sm:inline-flex" :name="displayName || '?'" :size="82" :src="avatarUrl" />
           </div>
-          <p v-if="bio" class="mt-2 text-sub text-sm max-w-md whitespace-pre-wrap">{{ bio }}</p>
+
+          <div class="text-left flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+              <h1 class="font-display text-lg sm:text-3xl font-bold text-ink truncate">{{ displayName || (pageLoading ? '加载中…' : '用户主页') }}</h1>
+              <span v-if="username" class="text-[11px] sm:text-xs font-bold text-ink bg-honey-soft border border-ink/25 rounded-full px-2 py-0.5">@{{ username }}</span>
+              <span v-if="unpublishedHint" class="text-[10.5px] sm:text-[11px] font-semibold text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-full px-2 py-0.5">有未发布的修改</span>
+            </div>
+            <p v-if="bio" class="mt-1 sm:mt-1.5 text-sub text-xs sm:text-sm max-w-md whitespace-pre-wrap line-clamp-2 sm:line-clamp-none">{{ bio }}</p>
+          </div>
         </div>
 
-        <div v-if="isSelf" class="flex flex-col sm:flex-row gap-2 shrink-0">
+        <div
+          v-if="isSelf"
+          class="pt-3 border-t border-dashed border-ink/15 grid grid-cols-3 gap-1.5 sm:pt-0 sm:border-0 sm:flex sm:flex-row sm:gap-2 shrink-0"
+        >
           <button
             v-if="!pageLoading && canShareOwnPage"
-            class="btn-ghost !px-4 !py-2 text-sm"
+            class="btn-ghost !px-2 !py-1.5 !text-xs sm:!px-4 sm:!py-2 sm:!text-sm whitespace-nowrap"
             @click="copyProfileLink"
           >
-            复制主页链接
+            复制链接
           </button>
           <button
             v-else-if="!pageLoading"
-            class="btn-ghost !px-4 !py-2 text-sm"
+            class="btn-ghost !px-2 !py-1.5 !text-xs sm:!px-4 sm:!py-2 sm:!text-sm whitespace-nowrap"
             @click="router.push('/profile/me/edit')"
           >
-            设置主页公开
+            公开主页
           </button>
-          <button class="btn-primary !px-5 !py-2 text-sm" @click="router.push('/profile/me/edit')">编辑主页</button>
-          <button class="btn-ghost !px-5 !py-2 text-sm" @click="showEdit = true">编辑资料</button>
+          <button class="btn-primary !px-2 !py-1.5 !text-xs sm:!px-5 sm:!py-2 sm:!text-sm whitespace-nowrap" @click="router.push('/profile/me/edit')">编辑主页</button>
+          <button class="btn-ghost !px-2 !py-1.5 !text-xs sm:!px-5 sm:!py-2 sm:!text-sm whitespace-nowrap" @click="showEdit = true">编辑资料</button>
         </div>
       </div>
     </div>
 
     <!-- 主页内容 -->
-    <div class="mt-6">
-      <div v-if="pageLoading" class="glass-card p-12 text-center text-sub">主页加载中…</div>
+    <div class="mt-3.5 sm:mt-6">
+      <div v-if="pageLoading" class="glass-card !rounded-[18px] sm:!rounded-[24px] px-4 py-7 sm:p-12 text-center text-xs sm:text-sm text-sub">主页加载中…</div>
 
-      <div v-else-if="pageError" class="glass-card p-10 text-center">
-        <p class="text-[#B34A34] text-sm font-medium">{{ pageError }}</p>
-        <button class="btn-ghost mt-4 !px-4 !py-2 text-sm" @click="refreshAll">重试</button>
+      <div v-else-if="pageError" class="glass-card !rounded-[18px] sm:!rounded-[24px] px-4 py-6 sm:p-10 text-center">
+        <p class="text-[#B34A34] text-xs sm:text-sm font-medium">{{ pageError }}</p>
+        <button class="btn-ghost mt-3 sm:mt-4 !px-4 !py-1.5 text-xs sm:text-sm" @click="refreshAll">重试</button>
       </div>
 
       <div v-else-if="hasPage">
@@ -367,50 +373,50 @@ function goBack() {
       </div>
 
       <!-- 空状态：自己 vs 他人 -->
-      <div v-else-if="isSelf" class="glass-card p-12 text-center">
-        <span class="sticker honey mb-4"><span class="dot"></span>自由拼贴</span>
-        <p class="mt-2 font-display text-lg text-ink font-bold">{{ neverPublished ? '还没有发布自己的主页' : '主页还是空的' }}</p>
-        <p class="mt-1.5 text-sm text-sub">把你喜欢的模块拼成自己的校园手账展示页</p>
-        <button class="btn-primary mt-5 !px-5 !py-2 text-sm" @click="router.push('/profile/me/edit')">开始定制</button>
+      <div v-else-if="isSelf" class="glass-card !rounded-[18px] sm:!rounded-[24px] px-4 py-5 sm:p-10 text-center">
+        <span class="sticker honey mb-2 sm:mb-3 !text-[11px] !py-0.5 !px-2.5"><span class="dot"></span>自由拼贴</span>
+        <p class="mt-1 font-display text-base sm:text-lg text-ink font-bold">{{ neverPublished ? '还没有发布自己的主页' : '主页还是空的' }}</p>
+        <p class="mt-1 text-xs sm:text-sm text-sub">把你喜欢的模块拼成自己的校园手账展示页</p>
+        <button class="btn-primary mt-3.5 sm:mt-5 !px-4 !py-1.5 !text-xs sm:!px-5 sm:!py-2 sm:!text-sm" @click="router.push('/profile/me/edit')">开始定制</button>
       </div>
 
-      <div v-else class="glass-card p-12 text-center">
-        <div class="w-14 h-14 mx-auto rounded-full bg-honey-soft border-2 border-ink flex items-center justify-center text-2xl shadow-[3px_4px_0_var(--shadow)]">🔒</div>
-        <p class="mt-4 font-display text-lg text-ink font-bold">TA 还没有公开自己的主页</p>
-        <p class="mt-1 text-sm text-sub">私有相册仍然只有本人可见</p>
+      <div v-else class="glass-card !rounded-[18px] sm:!rounded-[24px] px-4 py-6 sm:p-10 text-center">
+        <div class="w-11 h-11 sm:w-14 sm:h-14 mx-auto rounded-full bg-honey-soft border-2 border-ink flex items-center justify-center text-xl sm:text-2xl shadow-[2px_3px_0_var(--shadow)]">🔒</div>
+        <p class="mt-3 font-display text-base sm:text-lg text-ink font-bold">TA 还没有公开自己的主页</p>
+        <p class="mt-1 text-xs sm:text-sm text-sub">私有相册仍然只有本人可见</p>
       </div>
     </div>
 
     <!-- 自己的视角：私有相册 -->
     <template v-if="isSelf">
-      <div class="mt-10 flex flex-wrap items-center justify-between gap-3">
+      <div class="mt-5 sm:mt-9 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
         <div>
-          <h2 class="font-display text-xl font-bold text-ink">我的私有相册</h2>
-          <p class="mt-1 text-xs text-faint">勾选「允许出现在公开主页」的照片，才会被访客看到</p>
+          <h2 class="font-display text-base sm:text-xl font-bold text-ink">我的私有相册</h2>
+          <p class="mt-0.5 text-[11px] sm:text-xs text-faint">勾选「允许出现在公开主页」的照片，才会被访客看到</p>
         </div>
-        <div class="flex gap-2">
-          <button class="btn-ghost !px-4 !py-2 text-sm" @click="showMediaPicker = true">管理公开素材</button>
-          <button class="btn-primary !px-4 !py-2 text-sm" @click="showUpload = true">上传图片</button>
+        <div class="flex gap-1.5 sm:gap-2">
+          <button class="btn-ghost !px-3 !py-1.5 !text-xs sm:!px-4 sm:!py-2 sm:!text-sm" @click="showMediaPicker = true">公开素材</button>
+          <button class="btn-primary !px-3 !py-1.5 !text-xs sm:!px-4 sm:!py-2 sm:!text-sm" @click="showUpload = true">上传图片</button>
         </div>
       </div>
 
-      <div v-if="photosLoading" class="mt-4 text-center text-sub py-10">加载中…</div>
-      <div v-else-if="photosError" class="mt-4 glass-card p-8 text-center text-blush">{{ photosError }}</div>
-      <div v-else-if="!photos.length" class="mt-4 glass-card p-10 text-center">
-        <div class="text-4xl">🔒</div>
-        <p class="mt-3 text-ink font-medium">还没有私有图片</p>
-        <p class="mt-1 text-sm text-sub">上传的照片默认只有你自己能看到</p>
-        <button class="btn-ghost mt-5 !px-5 !py-2" @click="showUpload = true">上传第一张图片</button>
+      <div v-if="photosLoading" class="mt-3 sm:mt-4 text-center text-xs sm:text-sm text-sub py-6 sm:py-10">加载中…</div>
+      <div v-else-if="photosError" class="mt-3 sm:mt-4 glass-card !rounded-[18px] sm:!rounded-[24px] p-5 sm:p-8 text-center text-xs sm:text-sm text-blush">{{ photosError }}</div>
+      <div v-else-if="!photos.length" class="mt-3 sm:mt-4 glass-card !rounded-[18px] sm:!rounded-[24px] px-4 py-5 sm:p-9 text-center">
+        <div class="text-2xl sm:text-4xl">🔒</div>
+        <p class="mt-2 sm:mt-3 text-sm sm:text-base text-ink font-medium">还没有私有图片</p>
+        <p class="mt-0.5 sm:mt-1 text-xs sm:text-sm text-sub">上传的照片默认只有你自己能看到</p>
+        <button class="btn-ghost mt-3.5 sm:mt-5 !px-4 !py-1.5 !text-xs sm:!px-5 sm:!py-2 sm:!text-sm" @click="showUpload = true">上传第一张图片</button>
       </div>
 
-      <div v-else class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div v-for="p in photos" :key="p.id" class="glass-card p-2 group relative">
+      <div v-else class="mt-3 sm:mt-4 grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
+        <div v-for="p in photos" :key="p.id" class="glass-card !rounded-[16px] sm:!rounded-[20px] p-1.5 sm:p-2 group relative">
           <div class="rounded-xl overflow-hidden cursor-pointer" @click="openPreview(p)">
             <ImagePlaceholder :title="p.title ?? '图片'" :src="p.thumb_url" aspect="1/1" />
           </div>
-          <div class="px-2 py-2">
-            <div class="flex items-center gap-2">
-              <p class="text-sm text-ink truncate flex-1">{{ p.title ?? '未命名' }}</p>
+          <div class="px-1.5 py-1.5 sm:px-2 sm:py-2">
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <p class="text-xs sm:text-sm text-ink truncate flex-1">{{ p.title ?? '未命名' }}</p>
               <button
                 class="text-faint hover:text-blush shrink-0 transition disabled:opacity-50 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
                 title="删除"
@@ -420,12 +426,12 @@ function goBack() {
                 {{ deletingId === p.id ? '…' : '🗑' }}
               </button>
             </div>
-            <div class="mt-1.5 flex items-center gap-1.5">
-              <span class="text-xs text-faint">{{ (p.created_at || '').slice(0, 10) }}</span>
-              <span v-if="p.description && p.description !== p.title" class="text-xs text-sub truncate">{{ p.description }}</span>
+            <div class="mt-1 sm:mt-1.5 flex items-center gap-1.5">
+              <span class="text-[11px] sm:text-xs text-faint">{{ (p.created_at || '').slice(0, 10) }}</span>
+              <span v-if="p.description && p.description !== p.title" class="text-[11px] sm:text-xs text-sub truncate">{{ p.description }}</span>
             </div>
           </div>
-          <span v-if="p.processing_status === 'pending' || p.processing_status === 'processing'" class="absolute top-3 right-3 text-[10px] bg-ink/60 text-white rounded-full px-2 py-0.5">处理中</span>
+          <span v-if="p.processing_status === 'pending' || p.processing_status === 'processing'" class="absolute top-2.5 right-2.5 text-[10px] bg-ink/60 text-white rounded-full px-2 py-0.5">处理中</span>
         </div>
       </div>
     </template>

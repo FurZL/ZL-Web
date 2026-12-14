@@ -120,43 +120,43 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="max-w-3xl mx-auto px-4 py-8 sm:py-10">
+  <div class="max-w-3xl mx-auto px-3.5 py-4 sm:px-4 sm:py-8">
     <!-- 顶部返回与快捷跳转 -->
-    <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
-      <RouterLink to="/profile" class="link-sticker !text-xs !py-1.5 !px-3.5">
+    <div class="mb-3.5 sm:mb-5 flex flex-wrap items-center justify-between gap-2">
+      <RouterLink to="/profile" class="link-sticker !text-xs !py-1 !px-3">
         ← 返回个人空间
       </RouterLink>
-      <RouterLink to="/account/password" class="link-sticker !text-xs !py-1.5 !px-3.5">
+      <RouterLink to="/account/password" class="link-sticker !text-xs !py-1 !px-3">
         修改密码 →
       </RouterLink>
     </div>
 
     <!-- 页头卡片 -->
-    <div class="glass-card p-5 sm:p-6">
-      <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="glass-card !rounded-[18px] sm:!rounded-[24px] p-4 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">账号设置</h1>
+            <h1 class="font-display text-xl sm:text-3xl font-bold text-ink">账号设置</h1>
             <span class="sticker mint !text-[10.5px] !py-0.5 !px-2"><span class="dot"></span>账号安全</span>
           </div>
-          <p class="mt-1.5 text-xs sm:text-sm text-sub">管理第三方快捷登录绑定与免密通行密钥</p>
+          <p class="mt-1 text-xs sm:text-sm text-sub">管理第三方快捷登录绑定与免密通行密钥</p>
         </div>
 
         <div
           v-if="auth.user"
-          class="flex items-center gap-2.5 rounded-full border-2 border-ink/20 bg-paper-deep/80 px-3 py-1.5"
+          class="flex items-center gap-2 rounded-full border-2 border-ink/20 bg-paper-deep/80 px-2.5 py-1"
         >
-          <UserAvatar :name="auth.user.displayName" :size="30" :src="auth.user.avatar || null" />
+          <UserAvatar :name="auth.user.displayName" :size="26" :src="auth.user.avatar || null" />
           <div class="min-w-0">
             <p class="truncate text-xs font-bold text-ink leading-tight">{{ auth.user.displayName }}</p>
-            <p class="truncate text-[11px] text-faint leading-tight">@{{ auth.user.username }}</p>
+            <p class="truncate text-[10.5px] text-faint leading-tight">@{{ auth.user.username }}</p>
           </div>
         </div>
       </div>
     </div>
 
     <!-- 账号绑定 -->
-    <div class="mt-8 glass-card p-5 sm:p-6 space-y-4">
+    <div class="mt-4 sm:mt-7 glass-card !rounded-[18px] sm:!rounded-[24px] p-4 sm:p-6 space-y-3 sm:space-y-4">
       <div>
         <div class="flex items-center gap-2">
           <h2 class="font-display text-lg sm:text-xl font-bold text-ink">账号绑定</h2>
