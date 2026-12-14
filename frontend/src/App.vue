@@ -9,15 +9,16 @@ import AppUpdateDialog from '@/components/AppUpdateDialog.vue'
 import { bootstrapAuth } from '@/api/bootstrap'
 import { attachContentBounce } from '@/composables/useContentBounce'
 import { useGradeSync } from '@/stores/gradeSync'
-import { ROOT_TAB_PATHS, initNativeShell, isNativeApp } from '@/utils/native'
+import { ROOT_TAB_PATHS, initNativeShell, isAppMode, isNativeApp } from '@/utils/native'
 
 const route = useRoute()
 const router = useRouter()
 const gradeSync = useGradeSync()
 const detachGrades = gradeSync.attach()
 const nativeApp = isNativeApp()
-const showTabBarSpace = computed(() => !route.path.startsWith('/admin') && route.path !== '/profile/me/edit')
-const isFixedViewportPage = computed(() => route.path === '/login' || route.path === '/register')
+const appMode = isAppMode()
+const showTabBarSpace = computed(() => appMode && !route.path.startsWith('/admin') && route.path !== '/profile/me/edit')
+const isFixedViewportPage = computed(() => appMode && (route.path === '/login' || route.path === '/register'))
 
 const wipeCovering = ref(false)
 const showToTop = ref(false)
@@ -39,7 +40,7 @@ function updateToTopVisibility() {
   const progress = maxScroll > 0 ? Math.max(0, Math.min(1, window.scrollY / maxScroll)) : 0
   showToTop.value = maxScroll > 0 && progress >= 0.3
   pawWalkTransform.value = `translateY(${(progress * 54).toFixed(1)}px) rotate(${(progress * 20 - 10).toFixed(1)}deg)`
-  const isMobileViewport = window.innerWidth < 1024 && showTabBarSpace.value
+  const isMobileViewport = appMode && window.innerWidth < 1024 && showTabBarSpace.value
   const baseBottom = isMobileViewport ? 84 : 22
   const footer = document.querySelector('footer')
   if (footer) {
@@ -85,7 +86,7 @@ function scrollSlowlyToTop() {
 const removeBeforeEach = router.beforeEach((to, from, next) => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const inAdminTabs = to.path.startsWith('/admin') && from.path.startsWith('/admin')
-  const isMobileTabSwitch = window.innerWidth < 1024 && ROOT_TAB_PATHS.has(to.path) && ROOT_TAB_PATHS.has(from.path)
+  const isMobileTabSwitch = appMode && window.innerWidth < 1024 && ROOT_TAB_PATHS.has(to.path) && ROOT_TAB_PATHS.has(from.path)
   if (reduce || nativeApp || isMobileTabSwitch || !from.name || to.path === from.path || inAdminTabs) {
     next()
     return
@@ -123,7 +124,9 @@ onBeforeUnmount(() => {
 
 onMounted(() => {
   nativeCleanup = initNativeShell(router)
-  bounceCleanup = attachContentBounce(mainRef)
+  if (appMode) {
+    bounceCleanup = attachContentBounce(mainRef)
+  }
   void bootstrapAuth()
   updateToTopVisibility()
   window.addEventListener('scroll', updateToTopVisibility, { passive: true })

@@ -116,7 +116,7 @@ async function handleCallback() {
     if (data.bound && data.user) {
       await bootstrapAuth()
       showToast(`${label} 绑定成功`)
-      router.replace(isSafePath(data.return_to) ? data.return_to : '/profile')
+      router.replace(isSafePath(data.return_to) ? data.return_to : '/account/settings')
       return
     }
     if (!data.bound && data.oauth_token) {

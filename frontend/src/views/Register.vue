@@ -5,11 +5,12 @@ import { request } from '@/api/client'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import type { RegistrationConfig } from '@/types'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
-import { hapticTap } from '@/utils/native'
+import { hapticTap, isAppMode } from '@/utils/native'
 
 const LEGAL_VERSION = '2026-12-10'
 
 const router = useRouter()
+const appMode = isAppMode()
 const { registrationConfig } = useSiteConfig()
 
 const step = ref<1 | 2 | 3 | 4>(1)
@@ -340,7 +341,12 @@ function handleFormSubmit() {
 <template>
   <div
     data-no-bounce
-    class="hero-gradient-animated h-[calc(100dvh-56px)] lg:h-auto lg:min-h-[calc(100vh-140px)] overflow-y-auto lg:overflow-visible pt-3 pb-[calc(72px+env(safe-area-inset-bottom,0px))] sm:pt-8 lg:py-12 px-4 sm:px-5 flex items-center justify-center"
+    class="hero-gradient-animated px-4 sm:px-5 flex items-center justify-center"
+    :class="
+      appMode
+        ? 'h-[calc(100dvh-56px)] lg:h-auto lg:min-h-[calc(100vh-140px)] overflow-y-auto lg:overflow-visible pt-3 pb-[calc(72px+env(safe-area-inset-bottom,0px))] sm:pt-8 lg:py-12'
+        : 'min-h-[calc(100vh-140px)] py-8 sm:py-10 lg:py-12'
+    "
   >
     <div class="max-w-[310px] sm:max-w-md w-full mx-auto">
       <div class="glass-card !rounded-[20px] sm:!rounded-[24px] p-4 sm:p-7">

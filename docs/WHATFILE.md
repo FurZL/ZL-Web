@@ -147,10 +147,10 @@
 |---|---|
 | `SliderCaptcha.vue` | 滑块拼图人机验证组件（Bing 壁纸背景、自适应窄屏尺寸、Pointer Events + 触摸拖拽、打开时收起软键盘、CSS background-image 拼图块） |
 | `AppDialog.vue` | 全局对话框 UI（Toast 滑入提示 + Confirm 玻璃卡片弹窗，挂载于 App.vue） |
-| `AppTabBar.vue` | 移动端 / 原生 App 固定底部 5-Tab 玻璃手账导航栏（首页 / 课表 / 活动 / 图库 / 我的或登录，支持触觉反馈） |
+| `AppTabBar.vue` | 仅原生 App / PWA（`isAppMode()`）显示的固定底部 5-Tab 玻璃手账导航栏（首页 / 课表 / 活动 / 图库 / 我的或登录，支持触觉反馈） |
 | `AppUpdateDialog.vue` | 原生 App 经 ML-DSA-65 验签的官方版本更新提示弹窗（支持可选更新与最低版本强制升级，展示官方安装包 SHA-256） |
 | `PasskeyManagerCard.vue` | 个人空间通行密钥（Passkeys）手账管理卡片（添加设备、重命名、移除及管理员一次性应急恢复码查看/重置） |
-| `AppHeader.vue` | 顶部导航栏（桌面横向导航与账号下拉菜单；`lg` 以下右侧紧凑双列手账玻璃抽屉，退出按钮置底，消息铃铛与通知面板视口边界防溢出） |
+| `AppHeader.vue` | 顶部导航栏（桌面横向导航与账号下拉菜单[含「账号设置」]；网页端窄屏保留原版完整单列毛玻璃手账抽屉，App 端自动切换紧凑双列不滚动抽屉并置底退出按钮；消息铃铛与通知面板防溢出） |
 | `AppFooter.vue` | 页脚（从 /site/footer API 拉取版权/备案/协议链接；请求失败或链接为空时回退到四个法律页面） |
 | `UserAvatar.vue` | 用户头像组件（支持真实头像图片 + 首字母圆形回退、可调尺寸、渐变背景、加载失败自动回退） |
 | `ImageLightbox.vue` | 图片详情弹窗（大图展示、描述、拍摄者、下载按钮，Gallery 与私有相册共用） |
@@ -298,8 +298,9 @@
 | `About.vue` | 社团介绍（社团故事[从 /club/intro API 拉取，可后台编辑]、成员展示网格[头像悬停放大并可进入成员公开主页]、加入方式） |
 | `Gallery.vue` | 公开图片展示（标签筛选、瀑布流图片列表、图片详情弹窗、上传入口 [摄影师/管理员]） |
 | `Schedule.vue` | 课表对比工具（课表架命名/存档/拖拽排序、ICS/TXT/PDF/HTML/CSV/扩展导入、作息与节次编辑、群组逐人对比与固定时间约定、约定邀请卡片与接受弹窗、网格内加节与拖动/拉伸课程；原生 App 端接入 `offlineSchedule.ts` 离线快照缓存） |
-| `Profile.vue` | 个人空间（本人布局与私有相册、128×128 头像裁剪、公开主页链接分享、QQ 与 VDS 账号绑定/解绑、`PasskeyManagerCard.vue` 通行密钥与恢复码管理；访客可读取已发布主页，未公开主页仍显示头像与昵称并带返回按钮） |
+| `Profile.vue` | 个人空间（本人布局与私有相册、128×128 头像裁剪、公开主页链接分享；访客可读取已发布主页，未公开主页仍显示头像与昵称并带返回按钮） |
 | `ProfileEditor.vue` | 个人主页编辑页（/profile/me/edit，模块库/画布/属性/主题/预览、快捷键、离开前未保存提示、统计在前台每分钟刷新） |
+| `AccountSettings.vue` | 账号设置页（`/account/settings`，集中管理 QQ / VDS 第三方账号绑定解绑与 `PasskeyManagerCard.vue` 通行密钥/应急恢复码，由顶栏账号菜单与移动端抽屉进入） |
 | `Login.vue` | 登录页（居中紧凑手账卡片，桌面与 App 均不溢出视口；支持密码登录[滑块人机验证]、Passkey 一键免密登录、可选管理员 MFA 二次验证/应急恢复码，以及第三方登录开关下的 `QqLoginButton` / `VdsLoginButton`；注册关闭时隐藏去注册链接） |
 | `Register.vue` | 4 步分步注册向导（① 用户名实时查重 `/auth/check-username` + 昵称 + 用户协议/隐私政策独立勾选[版本 `2026-12-01`] → ② 邮箱/手机 OTP 验证[120s 冷却，随后台注册配置动态显隐] → ③ 密码设置与强度确认 → ④ 普通成员/摄影师身份与作品集提交） |
 | `RegisterPending.vue` | 注册成功等待审批提示页 |

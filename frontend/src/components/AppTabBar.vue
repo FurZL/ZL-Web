@@ -2,14 +2,16 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { hapticTap } from '@/utils/native'
+import { hapticTap, isAppMode } from '@/utils/native'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const appMode = isAppMode()
 
-// 管理后台、主页编辑器等沉浸式页面不显示底部 TabBar
+// 仅原生 App / PWA 显示底部 TabBar；管理后台、主页编辑器等沉浸式页面不显示
 const hidden = computed(() => {
+  if (!appMode) return true
   const p = route.path
   return p.startsWith('/admin') || p === '/profile/me/edit'
 })

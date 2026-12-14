@@ -13,11 +13,13 @@ import {
 } from '@/api/passkeys'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteConfig } from '@/composables/useSiteConfig'
+import { isAppMode } from '@/utils/native'
 import { getPasskeyAssertion, isPasskeySupported } from '@/utils/passkey'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
+const appMode = isAppMode()
 const { siteName, registrationConfig, oauthConfig, configLoaded } = useSiteConfig()
 
 const account = ref('')
@@ -143,7 +145,12 @@ function resetMfa() {
 <template>
   <div
     data-no-bounce
-    class="hero-gradient-animated h-[calc(100dvh-56px)] lg:h-auto lg:min-h-[calc(100vh-140px)] overflow-y-auto lg:overflow-visible pt-3 pb-[calc(72px+env(safe-area-inset-bottom,0px))] sm:pt-8 lg:py-12 px-4 sm:px-5 flex items-center justify-center"
+    class="hero-gradient-animated px-4 sm:px-5 flex items-center justify-center"
+    :class="
+      appMode
+        ? 'h-[calc(100dvh-56px)] lg:h-auto lg:min-h-[calc(100vh-140px)] overflow-y-auto lg:overflow-visible pt-3 pb-[calc(72px+env(safe-area-inset-bottom,0px))] sm:pt-8 lg:py-12'
+        : 'min-h-[calc(100vh-140px)] py-8 sm:py-10 lg:py-12'
+    "
   >
     <div class="max-w-[1000px] mx-auto w-full grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
       <!-- 左侧社团导语 -->

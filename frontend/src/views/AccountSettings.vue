@@ -1,0 +1,288 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import PasskeyManagerCard from '@/components/PasskeyManagerCard.vue'
+import SliderCaptcha from '@/components/SliderCaptcha.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
+import {
+  deleteMyThirdPartyBinding,
+  getMyThirdPartyBindings,
+  startQqBind,
+  startVdsBind,
+} from '@/api/oauth'
+import { useDialog } from '@/composables/useDialog'
+import { useSiteConfig } from '@/composables/useSiteConfig'
+import { useAuthStore } from '@/stores/auth'
+import type { OauthProviderId, ThirdPartyBinding } from '@/types'
+import { openOAuthAuthorizeUrl } from '@/utils/native'
+
+const auth = useAuthStore()
+const { showToast, showConfirm } = useDialog()
+const { oauthConfig, configLoaded } = useSiteConfig()
+
+const showBindCaptcha = ref(false)
+const bindingPending = ref<OauthProviderId | null>(null)
+const activeBindProvider = ref<OauthProviderId | null>(null)
+const thirdPartyBindings = ref<ThirdPartyBinding[]>([])
+const thirdPartyLoading = ref(false)
+
+const PROVIDER_LABELS: Record<OauthProviderId, string> = {
+  qq: 'QQ',
+  vds: 'VDS 账户',
+}
+
+const BIND_STARTERS: Record<
+  OauthProviderId,
+  (token: string, returnTo?: string) => Promise<{ authorize_url: string }>
+> = {
+  qq: startQqBind,
+  vds: startVdsBind,
+}
+
+const showQqBindingRow = computed(
+  () =>
+    (configLoaded.value && oauthConfig.value.enabled && oauthConfig.value.qq_enabled) ||
+    thirdPartyBindings.value.some((b) => b.provider === 'qq'),
+)
+const showVdsBindingRow = computed(
+  () =>
+    (configLoaded.value && oauthConfig.value.enabled && oauthConfig.value.vds_enabled) ||
+    thirdPartyBindings.value.some((b) => b.provider === 'vds'),
+)
+
+function hasBinding(provider: OauthProviderId): boolean {
+  return thirdPartyBindings.value.some((b) => b.provider === provider)
+}
+
+async function loadThirdPartyBindings() {
+  thirdPartyLoading.value = true
+  try {
+    const data = await getMyThirdPartyBindings()
+    thirdPartyBindings.value = data.items
+  } catch {
+    thirdPartyBindings.value = []
+  } finally {
+    thirdPartyLoading.value = false
+  }
+}
+
+function triggerBind(provider: OauthProviderId) {
+  if (bindingPending.value) return
+  activeBindProvider.value = provider
+  bindingPending.value = provider
+  showBindCaptcha.value = true
+}
+
+async function onBindCaptchaVerified(token: string) {
+  showBindCaptcha.value = false
+  const provider = activeBindProvider.value
+  if (!provider) {
+    bindingPending.value = null
+    return
+  }
+  try {
+    const data = await BIND_STARTERS[provider](token, '/account/settings')
+    await openOAuthAuthorizeUrl(data.authorize_url, () => {
+      bindingPending.value = null
+      activeBindProvider.value = null
+    })
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : `绑定 ${PROVIDER_LABELS[provider]} 失败`)
+    bindingPending.value = null
+    activeBindProvider.value = null
+  }
+}
+
+function closeBindCaptcha() {
+  showBindCaptcha.value = false
+  bindingPending.value = null
+  activeBindProvider.value = null
+}
+
+async function unbindProvider(provider: OauthProviderId) {
+  const label = PROVIDER_LABELS[provider]
+  if (!(await showConfirm(`确定解绑 ${label} 登录吗？`))) return
+  bindingPending.value = provider
+  try {
+    await deleteMyThirdPartyBinding(provider)
+    await loadThirdPartyBindings()
+    showToast(`${label} 已解绑`)
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '解绑失败')
+  } finally {
+    bindingPending.value = null
+  }
+}
+
+onMounted(() => {
+  void loadThirdPartyBindings()
+})
+</script>
+
+<template>
+  <div class="max-w-3xl mx-auto px-4 py-8 sm:py-10">
+    <!-- 顶部返回与快捷跳转 -->
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+      <RouterLink to="/profile" class="link-sticker !text-xs !py-1.5 !px-3.5">
+        ← 返回个人空间
+      </RouterLink>
+      <RouterLink to="/account/password" class="link-sticker !text-xs !py-1.5 !px-3.5">
+        修改密码 →
+      </RouterLink>
+    </div>
+
+    <!-- 页头卡片 -->
+    <div class="glass-card p-5 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">账号设置</h1>
+            <span class="sticker mint !text-[10.5px] !py-0.5 !px-2"><span class="dot"></span>账号安全</span>
+          </div>
+          <p class="mt-1.5 text-xs sm:text-sm text-sub">管理第三方快捷登录绑定与免密通行密钥</p>
+        </div>
+
+        <div
+          v-if="auth.user"
+          class="flex items-center gap-2.5 rounded-full border-2 border-ink/20 bg-paper-deep/80 px-3 py-1.5"
+        >
+          <UserAvatar :name="auth.user.displayName" :size="30" :src="auth.user.avatar || null" />
+          <div class="min-w-0">
+            <p class="truncate text-xs font-bold text-ink leading-tight">{{ auth.user.displayName }}</p>
+            <p class="truncate text-[11px] text-faint leading-tight">@{{ auth.user.username }}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 账号绑定 -->
+    <div class="mt-8 glass-card p-5 sm:p-6 space-y-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <h2 class="font-display text-lg sm:text-xl font-bold text-ink">账号绑定</h2>
+          <span class="sticker honey !text-[10.5px] !py-0.5 !px-2"><span class="dot"></span>快捷登录</span>
+        </div>
+        <p class="mt-1 text-xs text-faint">绑定第三方登录后，可用它快速登录本账号</p>
+      </div>
+
+      <div v-if="thirdPartyLoading" class="py-4 text-center text-xs text-sub">
+        正在读取绑定状态…
+      </div>
+
+      <div
+        v-else-if="showQqBindingRow || showVdsBindingRow"
+        class="divide-y divide-dashed divide-[#C4D6D0]"
+      >
+        <div
+          v-if="showQqBindingRow"
+          class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+        >
+          <div class="flex items-center gap-2.5 text-sm font-medium text-ink">
+            <img
+              src="/oauth/qq-symbol.png"
+              alt=""
+              width="16"
+              height="16"
+              class="h-4 w-4 shrink-0 object-contain"
+            />
+            <span>QQ 账号</span>
+          </div>
+          <span v-if="hasBinding('qq')" class="flex items-center gap-2">
+            <span class="text-sm text-sub">已绑定 QQ</span>
+            <button
+              class="btn-ghost !px-3 !py-1.5 text-sm"
+              :disabled="bindingPending !== null"
+              @click="unbindProvider('qq')"
+            >
+              {{ bindingPending === 'qq' ? '解绑中…' : '解绑' }}
+            </button>
+          </span>
+          <button
+            v-else
+            class="btn-primary !px-4 !py-2 text-sm inline-flex items-center gap-2"
+            :disabled="bindingPending !== null"
+            @click="triggerBind('qq')"
+          >
+            <img
+              src="/oauth/qq-symbol.png"
+              alt=""
+              width="16"
+              height="16"
+              class="h-4 w-4 shrink-0 object-contain"
+            />
+            <span>{{ bindingPending === 'qq' ? '处理中…' : '绑定 QQ 登录' }}</span>
+          </button>
+        </div>
+
+        <div
+          v-if="showVdsBindingRow"
+          class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+        >
+          <div class="flex items-center gap-2.5 text-sm font-medium text-ink">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-4 w-4 shrink-0 text-primary-700"
+              aria-hidden="true"
+            >
+              <path d="M12 3l7 3v5.5c0 4.6-3 8.5-7 9.5-4-1-7-4.9-7-9.5V6l7-3z" />
+              <path d="M9.2 10.5L12 15l2.8-4.5" />
+            </svg>
+            <span>VDS 账户</span>
+          </div>
+          <span v-if="hasBinding('vds')" class="flex items-center gap-2">
+            <span class="text-sm text-sub">已绑定 VDS 账户</span>
+            <button
+              class="btn-ghost !px-3 !py-1.5 text-sm"
+              :disabled="bindingPending !== null"
+              @click="unbindProvider('vds')"
+            >
+              {{ bindingPending === 'vds' ? '解绑中…' : '解绑' }}
+            </button>
+          </span>
+          <button
+            v-else
+            class="btn-primary !px-4 !py-2 text-sm inline-flex items-center gap-2"
+            :disabled="bindingPending !== null"
+            @click="triggerBind('vds')"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-4 w-4 shrink-0"
+              aria-hidden="true"
+            >
+              <path d="M12 3l7 3v5.5c0 4.6-3 8.5-7 9.5-4-1-7-4.9-7-9.5V6l7-3z" />
+              <path d="M9.2 10.5L12 15l2.8-4.5" />
+            </svg>
+            <span>{{ bindingPending === 'vds' ? '处理中…' : '绑定 VDS 账户' }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-else
+        class="rounded-xl border border-dashed border-[#C4D6D0] bg-paper-deep/60 px-4 py-4 text-center text-xs text-sub"
+      >
+        当前站点暂未开放第三方账号绑定
+      </div>
+    </div>
+
+    <!-- 通行密钥（Passkeys） -->
+    <PasskeyManagerCard />
+
+    <SliderCaptcha
+      :show="showBindCaptcha"
+      @close="closeBindCaptcha"
+      @verified="onBindCaptchaVerified"
+    />
+  </div>
+</template>

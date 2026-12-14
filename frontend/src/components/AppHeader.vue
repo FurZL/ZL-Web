@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteConfig } from '@/composables/useSiteConfig'
+import { isAppMode } from '@/utils/native'
 import { getAppointments } from '@/api/schedule'
 import { getPublishedAnnouncements } from '@/api/site'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -11,6 +12,7 @@ import type { AnnouncementRecord } from '@/types'
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+const appMode = isAppMode()
 const { siteName, siteSubtitle, registrationConfig } = useSiteConfig()
 
 const accountOpen = ref(false)
@@ -124,6 +126,7 @@ const mobileAccountLinks = computed(() => {
   if (!auth.isLoggedIn) return []
   return [
     { to: '/profile', label: '个人空间' },
+    { to: '/account/settings', label: '账号设置' },
     { to: '/account/password', label: '修改密码' },
     ...(auth.isAdmin ? [{ to: '/admin', label: '管理后台' }] : []),
   ]
@@ -444,6 +447,9 @@ onBeforeUnmount(() => {
         <RouterLink to="/schedule" class="block px-3 py-2 text-[13px] font-bold rounded-full hover:bg-honey-soft text-sub hover:text-ink transition" role="menuitem">
           课表
         </RouterLink>
+        <RouterLink to="/account/settings" class="block px-3 py-2 text-[13px] font-bold rounded-full hover:bg-honey-soft text-sub hover:text-ink transition" role="menuitem">
+          账号设置
+        </RouterLink>
         <RouterLink to="/account/password" class="block px-3 py-2 text-[13px] font-bold rounded-full hover:bg-honey-soft text-sub hover:text-ink transition" role="menuitem">
           修改密码
         </RouterLink>
@@ -517,28 +523,45 @@ onBeforeUnmount(() => {
         <div class="drawer-backdrop absolute inset-0 bg-ink/30 backdrop-blur-[4px]" @click="closeMobileMenu"></div>
         <aside
           id="mobile-navigation"
-          class="drawer-panel absolute inset-y-0 right-0 flex w-[min(74vw,17.5rem)] flex-col border-l-2 border-ink"
+          class="drawer-panel absolute inset-y-0 right-0 flex flex-col border-l-2 border-ink"
+          :class="appMode ? 'w-[min(74vw,17.5rem)]' : 'w-[min(86vw,21rem)]'"
           role="dialog"
           aria-modal="true"
           aria-label="移动导航菜单"
         >
-          <div class="relative flex items-center justify-between border-b border-dashed border-ink/20 px-4 py-3">
-            <RouterLink to="/" class="group flex min-w-0 items-center gap-2" @click="closeMobileMenu">
-              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-[#C4D6D0] bg-white p-1 shadow-[2px_2px_0_#D6E1DD] -rotate-3 transition-transform duration-300 group-hover:rotate-6">
+          <div
+            class="relative flex items-center justify-between border-b border-dashed border-ink/20"
+            :class="appMode ? 'px-4 py-3' : 'px-5 py-4'"
+          >
+            <RouterLink
+              to="/"
+              class="group flex min-w-0 items-center"
+              :class="appMode ? 'gap-2' : 'gap-2.5'"
+              @click="closeMobileMenu"
+            >
+              <span
+                class="flex shrink-0 items-center justify-center rounded-xl border-2 border-[#C4D6D0] bg-white p-1 -rotate-3 transition-transform duration-300 group-hover:rotate-6"
+                :class="appMode ? 'h-8 w-8 shadow-[2px_2px_0_#D6E1DD]' : 'h-9 w-9 shadow-[2px_3px_0_#D6E1DD]'"
+              >
                 <img
                   src="/logo-m-96.png"
                   :alt="siteName"
-                  width="28"
-                  height="28"
+                  :width="appMode ? 28 : 32"
+                  :height="appMode ? 28 : 32"
                   class="h-full w-full object-contain"
                 />
               </span>
-              <span class="truncate font-display text-[15.5px] font-bold tracking-wide text-ink">{{ siteName }}</span>
+              <span v-if="appMode" class="truncate font-display text-[15.5px] font-bold tracking-wide text-ink">{{ siteName }}</span>
+              <span v-else class="flex min-w-0 flex-col leading-tight">
+                <span class="truncate font-display text-[17px] font-bold tracking-wide text-ink">{{ siteName }}</span>
+                <span class="truncate text-[10px] text-sub">{{ siteSubtitle }}</span>
+              </span>
             </RouterLink>
             <button
               ref="mobileCloseRef"
               type="button"
-              class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-white/90 text-base font-bold leading-none text-ink shadow-[2px_2px_0_#D6E1DD] transition hover:-translate-y-0.5 hover:bg-honey-soft active:translate-y-0.5"
+              class="inline-flex shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-white/90 font-bold leading-none text-ink transition hover:-translate-y-0.5 hover:bg-honey-soft active:translate-y-0.5"
+              :class="appMode ? 'h-8 w-8 text-base shadow-[2px_2px_0_#D6E1DD]' : 'h-9 w-9 text-lg shadow-[2px_3px_0_#D6E1DD]'"
               aria-label="关闭导航菜单"
               @click="closeMobileMenu"
             >
@@ -546,33 +569,45 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <div class="drawer-scroll relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3.5">
+          <div
+            class="drawer-scroll relative flex min-h-0 flex-1 flex-col overflow-y-auto"
+            :class="appMode ? 'px-4 py-3.5' : 'px-5 py-5'"
+          >
             <RouterLink
               v-if="auth.isLoggedIn"
               to="/profile"
-              class="group relative block rounded-[16px] border-2 border-ink bg-white/85 px-3 py-2.5 shadow-[3px_4px_0_#D6E1DD] transition hover:-translate-y-0.5 hover:bg-white"
+              class="group relative block border-2 border-ink bg-white/85 transition hover:-translate-y-0.5 hover:bg-white"
+              :class="appMode ? 'rounded-[16px] px-3 py-2.5 shadow-[3px_4px_0_#D6E1DD]' : 'rounded-[18px] p-3.5 shadow-[4px_5px_0_#D6E1DD]'"
               @click="closeMobileMenu"
             >
-              <span class="pointer-events-none absolute -top-2 right-3 rounded-full border border-ink bg-mint-soft px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-ink shadow-[1px_1px_0_#D6E1DD] rotate-2">
+              <span
+                class="pointer-events-none absolute rounded-full border border-ink bg-mint-soft font-bold leading-none text-ink rotate-2"
+                :class="appMode ? '-top-2 right-3 px-1.5 py-0.5 text-[9.5px] shadow-[1px_1px_0_#D6E1DD]' : '-top-2.5 right-4 px-2 py-0.5 text-[10px] shadow-[1px_2px_0_#D6E1DD]'"
+              >
                 已登录
               </span>
-              <div class="flex items-center gap-2.5">
+              <div class="flex items-center" :class="appMode ? 'gap-2.5' : 'gap-3'">
                 <div class="shrink-0 rounded-full border-2 border-ink p-0.5 bg-white">
-                  <UserAvatar :name="auth.user!.displayName" :size="34" :src="auth.user!.avatar || null" />
+                  <UserAvatar :name="auth.user!.displayName" :size="appMode ? 34 : 42" :src="auth.user!.avatar || null" />
                 </div>
                 <div class="min-w-0 flex-1">
-                  <p class="truncate font-display text-[14px] font-bold text-ink">{{ auth.user!.displayName }}</p>
-                  <p class="truncate text-[11px] text-sub">@{{ auth.user!.username }}</p>
+                  <p class="truncate font-display font-bold text-ink" :class="appMode ? 'text-[14px]' : 'text-[15px]'">{{ auth.user!.displayName }}</p>
+                  <p class="truncate text-sub" :class="appMode ? 'text-[11px]' : 'text-xs'">@{{ auth.user!.username }}</p>
                 </div>
                 <span class="shrink-0 text-xs font-bold text-sub transition-transform group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden="true">→</span>
               </div>
             </RouterLink>
-            <div v-else class="relative rounded-[16px] border-2 border-ink bg-honey-soft/90 px-3.5 py-3 shadow-[3px_4px_0_#D6E1DD]">
-              <p class="font-display text-[14px] font-bold text-ink">欢迎来到{{ siteName }}</p>
-              <p class="mt-0.5 text-[11px] leading-4 text-sub line-clamp-2">{{ siteSubtitle }}</p>
+            <div
+              v-else
+              class="relative border-2 border-ink bg-honey-soft/90"
+              :class="appMode ? 'rounded-[16px] px-3.5 py-3 shadow-[3px_4px_0_#D6E1DD]' : 'rounded-[18px] px-4 py-3.5 shadow-[4px_5px_0_#D6E1DD]'"
+            >
+              <p class="font-display font-bold text-ink" :class="appMode ? 'text-[14px]' : 'text-[15px]'">欢迎来到{{ siteName }}</p>
+              <p class="mt-0.5 text-sub line-clamp-2" :class="appMode ? 'text-[11px] leading-4' : 'text-xs leading-5'">{{ siteSubtitle }}</p>
             </div>
 
-            <nav class="mt-3.5" aria-label="主导航">
+            <!-- App 端紧凑双列抽屉导航 -->
+            <nav v-if="appMode" class="mt-3.5" aria-label="主导航">
               <div class="grid grid-cols-2 gap-1.5">
                 <RouterLink
                   v-for="link in navLinks"
@@ -608,24 +643,67 @@ onBeforeUnmount(() => {
               </template>
             </nav>
 
-            <div v-if="!auth.isLoggedIn" class="mt-auto pt-4 grid grid-cols-2 gap-2">
-              <RouterLink to="/login" class="btn-primary !px-3 !py-2 !text-[13px] w-full" @click="closeMobileMenu">
+            <!-- 网页端完整单列手账抽屉导航 -->
+            <nav v-else class="mt-5 space-y-1.5" aria-label="主导航">
+              <RouterLink
+                v-for="link in navLinks"
+                :key="link.to"
+                :to="link.to"
+                class="drawer-nav-link flex items-center justify-between rounded-full border-2 border-transparent px-4 py-2.5 text-[14px] font-bold text-sub transition hover:border-ink/20 hover:bg-honey-soft/85 hover:text-ink"
+                active-class="drawer-nav-active !border-ink !bg-honey !text-ink shadow-[3px_3px_0_#263531] -rotate-[0.6deg]"
+                @click="closeMobileMenu"
+              >
+                <span>{{ link.label }}</span>
+                <span class="drawer-nav-dot h-2 w-2 rounded-full border border-ink bg-mint opacity-0 transition-opacity" aria-hidden="true"></span>
+              </RouterLink>
+
+              <template v-if="mobileAccountLinks.length">
+                <div class="flex items-center gap-2 px-2 pt-3 pb-1">
+                  <span class="text-[11px] font-bold tracking-[0.12em] text-faint">个人与账号</span>
+                  <span class="h-px flex-1 border-t border-dashed border-ink/20"></span>
+                </div>
+                <RouterLink
+                  v-for="link in mobileAccountLinks"
+                  :key="link.to"
+                  :to="link.to"
+                  class="drawer-nav-link flex items-center justify-between rounded-full border-2 border-transparent px-4 py-2.5 text-[14px] font-bold text-sub transition hover:border-ink/20 hover:bg-honey-soft/85 hover:text-ink"
+                  active-class="drawer-nav-active !border-ink !bg-honey !text-ink shadow-[3px_3px_0_#263531] -rotate-[0.6deg]"
+                  @click="closeMobileMenu"
+                >
+                  <span>{{ link.label }}</span>
+                  <span class="drawer-nav-dot h-2 w-2 rounded-full border border-ink bg-mint opacity-0 transition-opacity" aria-hidden="true"></span>
+                </RouterLink>
+              </template>
+            </nav>
+
+            <div
+              v-if="!auth.isLoggedIn"
+              :class="appMode ? 'mt-auto pt-4 grid grid-cols-2 gap-2' : 'mt-6 grid gap-2.5'"
+            >
+              <RouterLink
+                to="/login"
+                class="btn-primary w-full"
+                :class="appMode ? '!px-3 !py-2 !text-[13px]' : ''"
+                @click="closeMobileMenu"
+              >
                 登录
               </RouterLink>
               <RouterLink
                 v-if="registrationConfig.registration_enabled"
                 to="/register"
-                class="btn-ghost !px-3 !py-2 !text-[13px] w-full"
+                class="btn-ghost w-full"
+                :class="appMode ? '!px-3 !py-2 !text-[13px]' : ''"
                 @click="closeMobileMenu"
               >
                 注册
               </RouterLink>
             </div>
 
-            <div v-else class="mt-auto pt-4">
+            <div v-else :class="appMode ? 'mt-auto pt-4' : 'mt-6'">
               <button
                 type="button"
-                class="w-full rounded-full border-2 border-ink/25 bg-white/80 px-4 py-2 text-center text-[13px] font-bold text-sub shadow-[2px_2px_0_#D6E1DD] transition hover:-translate-y-0.5 hover:border-blush hover:bg-red-50/90 hover:text-blush"
+                class="w-full rounded-full border-2 border-ink/25 bg-white/80 px-4 text-center font-bold text-sub transition hover:-translate-y-0.5 hover:border-blush hover:bg-red-50/90 hover:text-blush"
+                :class="appMode ? 'py-2 text-[13px] shadow-[2px_2px_0_#D6E1DD]' : 'py-2.5 text-[13.5px] shadow-[2px_3px_0_#D6E1DD]'"
                 @click="logoutAndRedirect"
               >
                 退出登录
@@ -633,8 +711,11 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="relative flex items-center justify-between border-t border-dashed border-ink/20 px-4 py-2.5">
-            <span class="font-hand text-[12px] text-sub truncate">{{ siteName }} · 温暖、可爱、有社群感</span>
+          <div
+            class="relative flex items-center justify-between border-t border-dashed border-ink/20"
+            :class="appMode ? 'px-4 py-2.5' : 'px-5 py-3.5'"
+          >
+            <span class="font-hand text-sub truncate" :class="appMode ? 'text-[12px]' : 'text-[13px]'">{{ siteName }} · 温暖、可爱、有社群感</span>
             <span class="inline-block h-2 w-2 shrink-0 rounded-full border border-ink bg-orange" aria-hidden="true"></span>
           </div>
         </aside>

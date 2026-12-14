@@ -30,6 +30,10 @@
 
 ### 2026-12
 
+- **2026-12-14：拆分独立「账号设置」页面（`/account/settings`）并分离网页端与 App 端导航形态**：
+  - 将原 `Profile.vue` 中的「账号绑定（QQ / VDS）」与「通行密钥（Passkeys）」迁移至独立页面 `AccountSettings.vue`（`/account/settings`），并在顶部账号下拉菜单与移动端抽屉导航新增「账号设置」入口；第三方绑定回调默认跳转至 `/account/settings`。
+  - 通过 `isAppMode()` 清晰区分网页端与 App/PWA 端：底部 5-Tab 玻璃底栏（`AppTabBar`）、内容区轻弹性回弹与紧凑双列抽屉仅在原生 App / PWA 启用；普通手机/桌面网页恢复原版完整宽度单列毛玻璃抽屉及对称留白登录/注册页。
+
 - **2026-12-14：Android App 刷新令牌升级 Android Keystore 硬件级 `AES-256-GCM + AAD` 加密存储，并加固线上 Redis 强制认证**：
   - 新增原生插件 `SecureStoragePlugin.java`（优先 StrongBox、自动降级 TEE，12 字节随机 IV + 键名绑定 AAD + 键名 SHA-256 哈希化，零外部依赖），替换原先 `@capacitor/preferences` 明文落盘。
   - 更新 `native.ts` 与 `token.ts`：强制走硬件加密读写且不回退明文，首次读取自动将存量明文 `refresh_token` 迁入加密库并清除旧明文；在 MuMu Android 15 实测验证密文落盘与开机重启持久会话。

@@ -8,23 +8,16 @@ import UploadPrivateDialog from '@/components/profile/UploadPrivateDialog.vue'
 import EditProfileDialog from '@/components/profile/EditProfileDialog.vue'
 import ProfileRenderer from '@/components/profile/ProfileRenderer.vue'
 import ProfileMediaPickerDialog from '@/components/profile/ProfileMediaPickerDialog.vue'
-import PasskeyManagerCard from '@/components/PasskeyManagerCard.vue'
-import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import { getMyLayout, getProfilePage, getPublicUserSummary } from '@/api/profile'
-import { deleteMyThirdPartyBinding, getMyThirdPartyBindings, startQqBind, startVdsBind } from '@/api/oauth'
 import { request } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { useDialog } from '@/composables/useDialog'
-import { useSiteConfig } from '@/composables/useSiteConfig'
-import { openOAuthAuthorizeUrl } from '@/utils/native'
 import type {
-  OauthProviderId,
   ProfileBlock,
   ProfileImage,
   ProfileMedia,
   ProfileStats,
   ProfileTheme,
-  ThirdPartyBinding,
 } from '@/types'
 import { DEFAULT_THEME } from '@/components/profile/theme'
 
@@ -32,7 +25,6 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const { showToast, showConfirm } = useDialog()
-const { oauthConfig, configLoaded } = useSiteConfig()
 
 const isSelf = computed(() => !route.params.username)
 const DATA_REFRESH_INTERVAL_MS = 60_000
@@ -176,97 +168,6 @@ async function loadPhotos() {
 const showUpload = ref(false)
 const showEdit = ref(false)
 const showMediaPicker = ref(false)
-const showBindCaptcha = ref(false)
-const bindingPending = ref<OauthProviderId | null>(null)
-const activeBindProvider = ref<OauthProviderId | null>(null)
-const thirdPartyBindings = ref<ThirdPartyBinding[]>([])
-const thirdPartyLoading = ref(false)
-
-const PROVIDER_LABELS: Record<OauthProviderId, string> = {
-  qq: 'QQ',
-  vds: 'VDS 账户',
-}
-
-const BIND_STARTERS: Record<OauthProviderId, (token: string, returnTo?: string) => Promise<{ authorize_url: string }>> = {
-  qq: startQqBind,
-  vds: startVdsBind,
-}
-
-const showQqBindingRow = computed(
-  () =>
-    (configLoaded.value && oauthConfig.value.enabled && oauthConfig.value.qq_enabled) ||
-    thirdPartyBindings.value.some((b) => b.provider === 'qq'),
-)
-const showVdsBindingRow = computed(
-  () =>
-    (configLoaded.value && oauthConfig.value.enabled && oauthConfig.value.vds_enabled) ||
-    thirdPartyBindings.value.some((b) => b.provider === 'vds'),
-)
-
-function hasBinding(provider: OauthProviderId): boolean {
-  return thirdPartyBindings.value.some((b) => b.provider === provider)
-}
-
-async function loadThirdPartyBindings() {
-  if (!isSelf.value) return
-  thirdPartyLoading.value = true
-  try {
-    const data = await getMyThirdPartyBindings()
-    thirdPartyBindings.value = data.items
-  } catch {
-    thirdPartyBindings.value = []
-  } finally {
-    thirdPartyLoading.value = false
-  }
-}
-
-function triggerBind(provider: OauthProviderId) {
-  if (bindingPending.value) return
-  activeBindProvider.value = provider
-  bindingPending.value = provider
-  showBindCaptcha.value = true
-}
-
-async function onBindCaptchaVerified(token: string) {
-  showBindCaptcha.value = false
-  const provider = activeBindProvider.value
-  if (!provider) {
-    bindingPending.value = null
-    return
-  }
-  try {
-    const data = await BIND_STARTERS[provider](token, '/profile')
-    await openOAuthAuthorizeUrl(data.authorize_url, () => {
-      bindingPending.value = null
-      activeBindProvider.value = null
-    })
-  } catch (e) {
-    showToast(e instanceof Error ? e.message : `绑定 ${PROVIDER_LABELS[provider]} 失败`)
-    bindingPending.value = null
-    activeBindProvider.value = null
-  }
-}
-
-function closeBindCaptcha() {
-  showBindCaptcha.value = false
-  bindingPending.value = null
-  activeBindProvider.value = null
-}
-
-async function unbindProvider(provider: OauthProviderId) {
-  const label = PROVIDER_LABELS[provider]
-  if (!(await showConfirm(`确定解绑 ${label} 登录吗？`))) return
-  bindingPending.value = provider
-  try {
-    await deleteMyThirdPartyBinding(provider)
-    await loadThirdPartyBindings()
-    showToast(`${label} 已解绑`)
-  } catch (e) {
-    showToast(e instanceof Error ? e.message : '解绑失败')
-  } finally {
-    bindingPending.value = null
-  }
-}
 
 const previewing = ref<ProfileImage | null>(null)
 const previewUrl = ref('')
@@ -342,7 +243,7 @@ async function deletePhoto(img: ProfileImage) {
 }
 
 async function refreshAll() {
-  await Promise.all([loadPage(), loadPhotos(), loadThirdPartyBindings()])
+  await Promise.all([loadPage(), loadPhotos()])
 }
 
 // ---------- 展示信息 ----------
@@ -473,85 +374,6 @@ function goBack() {
 
     <!-- 自己的视角：私有相册 -->
     <template v-if="isSelf">
-      <div v-if="showQqBindingRow || showVdsBindingRow" class="mt-10 glass-card p-6 space-y-4">
-        <div>
-          <h2 class="font-display text-xl font-bold text-ink">账号绑定</h2>
-          <p class="mt-1 text-xs text-faint">绑定第三方登录后，可用它快速登录本账号</p>
-        </div>
-
-        <div class="divide-y divide-dashed divide-[#C4D6D0]">
-          <div v-if="showQqBindingRow" class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-            <div class="flex items-center gap-2.5 text-sm font-medium text-ink">
-              <img src="/oauth/qq-symbol.png" alt="" width="16" height="16" class="h-4 w-4 shrink-0 object-contain" />
-              <span>QQ 账号</span>
-            </div>
-            <span v-if="hasBinding('qq')" class="flex items-center gap-2">
-              <span class="text-sm text-sub">已绑定 QQ</span>
-              <button class="btn-ghost !px-3 !py-1.5 text-sm" :disabled="bindingPending !== null" @click="unbindProvider('qq')">
-                {{ bindingPending === 'qq' ? '解绑中…' : '解绑' }}
-              </button>
-            </span>
-            <button
-              v-else
-              class="btn-primary !px-4 !py-2 text-sm inline-flex items-center gap-2"
-              :disabled="bindingPending !== null"
-              @click="triggerBind('qq')"
-            >
-              <img src="/oauth/qq-symbol.png" alt="" width="16" height="16" class="h-4 w-4 shrink-0 object-contain" />
-              <span>{{ bindingPending === 'qq' ? '处理中…' : '绑定 QQ 登录' }}</span>
-            </button>
-          </div>
-
-          <div v-if="showVdsBindingRow" class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-            <div class="flex items-center gap-2.5 text-sm font-medium text-ink">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.9"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="h-4 w-4 shrink-0 text-primary-700"
-                aria-hidden="true"
-              >
-                <path d="M12 3l7 3v5.5c0 4.6-3 8.5-7 9.5-4-1-7-4.9-7-9.5V6l7-3z" />
-                <path d="M9.2 10.5L12 15l2.8-4.5" />
-              </svg>
-              <span>VDS 账户</span>
-            </div>
-            <span v-if="hasBinding('vds')" class="flex items-center gap-2">
-              <span class="text-sm text-sub">已绑定 VDS 账户</span>
-              <button class="btn-ghost !px-3 !py-1.5 text-sm" :disabled="bindingPending !== null" @click="unbindProvider('vds')">
-                {{ bindingPending === 'vds' ? '解绑中…' : '解绑' }}
-              </button>
-            </span>
-            <button
-              v-else
-              class="btn-primary !px-4 !py-2 text-sm inline-flex items-center gap-2"
-              :disabled="bindingPending !== null"
-              @click="triggerBind('vds')"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.9"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="h-4 w-4 shrink-0"
-                aria-hidden="true"
-              >
-                <path d="M12 3l7 3v5.5c0 4.6-3 8.5-7 9.5-4-1-7-4.9-7-9.5V6l7-3z" />
-                <path d="M9.2 10.5L12 15l2.8-4.5" />
-              </svg>
-              <span>{{ bindingPending === 'vds' ? '处理中…' : '绑定 VDS 账户' }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <PasskeyManagerCard />
-
       <div class="mt-10 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="font-display text-xl font-bold text-ink">我的私有相册</h2>
@@ -603,7 +425,6 @@ function goBack() {
     <UploadPrivateDialog :show="showUpload" @close="showUpload = false" @uploaded="refreshAll" />
     <EditProfileDialog :show="showEdit" @close="showEdit = false" />
     <ProfileMediaPickerDialog :show="showMediaPicker" @close="showMediaPicker = false" @changed="refreshAll" />
-    <SliderCaptcha :show="showBindCaptcha" @close="closeBindCaptcha" @verified="onBindCaptchaVerified" />
 
     <!-- 预览 lightbox -->
     <ImageLightbox
