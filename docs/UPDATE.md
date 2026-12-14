@@ -11,7 +11,7 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 1 基础工程 | Vue + FastAPI + PostgreSQL + Alembic + Redis + COS | ✅ 完成 |
-| 2 认证安全 | 注册 / 登录 / 审批 / 刷新令牌 / 权限 / 服务端滑块人机验证 / 阿里云短信 | 🟡 已加入会话族重放撤销、Cookie 来源检查、活动幂等隔离与 OAuth 绑定失败锁定；管理员 MFA 尚待实现 |
+| 2 认证安全 | 注册 / 登录 / 审批 / 刷新令牌 / 权限 / 服务端滑块人机验证 / 阿里云短信 / Passkeys | ✅ 已加入 HKDF-SHA512 域分离、OAuth AEAD 加密、WebAuthn Passkeys 免密登录与可选管理员 MFA/恢复码 |
 | 3 对象存储 | 预签名直传 + 公开读 + 图片处理（缩略图/展示图） | ✅ 完成 |
 | 4 核心业务 | Gallery 公开相册 | ✅ 完成 |
 | 4 核心业务 | 个人空间私有相册 | ✅ 完成 |
@@ -29,6 +29,11 @@
 ## 变更记录
 
 ### 2026-12
+
+- **2026-12-14：第二批密码学升级——WebAuthn Passkeys（Web + Android 原生 Credential Manager）与可选管理员 MFA**：
+  - **后端 Passkeys 服务与端点**：引入 `webauthn>=2.5`，新增 `user_passkeys` 与 `user_recovery_codes`（迁移 `d4f8c2a19e30`），上线 `/api/v1/auth/passkeys/*` 11 个端点（OpenAPI 达 148 路径 / 173 端点）；支持 `RP_ID=furzl.cn`（本地兼容 `localhost`）及 Android 原生 `android:apk-key-hash:...` Origin 校验；Access Token 附带 `amr` 认证方式声明。默认 `ADMIN_REQUIRE_MFA=false` **不强制任何人绑定**，管理员首次绑定自动签发 8 个一次性应急恢复码。
+  - **前端统一适配与手账 UI**：新增 `api/passkeys.ts`、`utils/passkey.ts`（自动分流 Web `navigator.credentials` 与 Android 原生 `PasskeyPlugin`）、个人空间 `PasskeyManagerCard.vue` 设备管理/恢复码弹窗，以及 `Login.vue` 一键免密登录按钮与可选 MFA 二次验证视图。
+  - **Android 14/15 原生桥接与跨端信任**：新增 `PasskeyPlugin.java`（直调系统原生 `android.credentials.CredentialManager`，零 GMS 强依赖、无提供商设备优雅降级）与 `frontend/public/.well-known/assetlinks.json`；同步优化 `PqcIntegrityTool.java` 排除 AAPT2 隐藏目录。后端 195 passed 并无缝上线，2.06 MB 正式签名 Release APK 已在 MuMu 覆盖升级实测通过（Hybrid PQC 校验 97ms）。
 
 - **2026-12-14：后端第一批前沿密码学加固（HKDF-SHA512 域分离 + AES-256-GCM/AAD + 盲索引 + Argon2id 自动重哈希）**：
   - 升级 `backend/app/core/security.py`：引入基于 `HKDF-SHA512` 的多域子密钥派生（隔离 Access JWT、私有相册媒体票据 JWT、Refresh Token HMAC、OTP 验证码、OTP 目标盲索引与 OAuth AEAD 密钥）。

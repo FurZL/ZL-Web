@@ -5,17 +5,26 @@ import { request, setUnauthorizedHandler } from '@/api/client'
 import { clearTokens, getNativeRefreshToken, setAccessToken, setNativeRefreshToken } from '@/api/token'
 
 interface LoginResult {
-  access_token: string
+  mfa_required?: boolean
+  mfa_token?: string
+  user_hint?: string
+  access_token?: string
   refresh_token?: string
-  user: { id: string; username: string; display_name: string; role: string; avatar_url?: string | null; bio?: string }
+  user?: { id: string; username: string; display_name: string; role: string; avatar_url?: string | null; bio?: string }
 }
 
-function toUser(raw: MeResponse | LoginResult['user']): User {
+type SessionUser = NonNullable<LoginResult['user']>
+
+export type LoginOutcome =
+  | { ok: true }
+  | { ok: false; mfaRequired: true; mfaToken: string; userHint?: string }
+
+function toUser(raw: MeResponse | SessionUser): User {
   if ('display_name' in raw) {
     return {
       id: raw.id,
       username: raw.username,
-      displayName: (raw as MeResponse).display_name ?? (raw as LoginResult['user']).display_name,
+      displayName: (raw as MeResponse).display_name ?? (raw as SessionUser).display_name,
       role: (raw.role as Role) ?? 'member',
       avatar: (raw as MeResponse).avatar_url ?? '',
       bio: (raw as MeResponse).bio ?? '',
@@ -40,7 +49,13 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   })
 
-  async function login(account: string, password: string, captchaToken?: string) {
+  async function applySession(accessToken: string, sessionUser: SessionUser, refreshToken?: string | null) {
+    setAccessToken(accessToken)
+    await setNativeRefreshToken(refreshToken)
+    user.value = toUser(sessionUser)
+  }
+
+  async function login(account: string, password: string, captchaToken?: string): Promise<LoginOutcome> {
     loading.value = true
     try {
       const data = await request<LoginResult>({
@@ -48,10 +63,14 @@ export const useAuthStore = defineStore('auth', () => {
         url: '/auth/login',
         data: { account, password, verification_token: captchaToken || undefined },
       })
-      setAccessToken(data.access_token)
-      await setNativeRefreshToken(data.refresh_token)
-      user.value = toUser(data.user)
-      return true
+      if (data.mfa_required && data.mfa_token) {
+        return { ok: false, mfaRequired: true, mfaToken: data.mfa_token, userHint: data.user_hint }
+      }
+      if (!data.access_token || !data.user) {
+        throw new Error('登录响应异常，请重试')
+      }
+      await applySession(data.access_token, data.user, data.refresh_token)
+      return { ok: true }
     } finally {
       loading.value = false
     }
@@ -63,7 +82,7 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value
   }
 
-  function setSession(accessToken: string, sessionUser: LoginResult['user']) {
+  function setSession(accessToken: string, sessionUser: SessionUser) {
     setAccessToken(accessToken)
     user.value = toUser(sessionUser)
   }
@@ -95,6 +114,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAdmin,
     isPhotographer,
     login,
+    applySession,
     fetchMe,
     setSession,
     logout,

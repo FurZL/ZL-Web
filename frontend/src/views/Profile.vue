@@ -8,6 +8,7 @@ import UploadPrivateDialog from '@/components/profile/UploadPrivateDialog.vue'
 import EditProfileDialog from '@/components/profile/EditProfileDialog.vue'
 import ProfileRenderer from '@/components/profile/ProfileRenderer.vue'
 import ProfileMediaPickerDialog from '@/components/profile/ProfileMediaPickerDialog.vue'
+import PasskeyManagerCard from '@/components/PasskeyManagerCard.vue'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import { getMyLayout, getProfilePage, getPublicUserSummary } from '@/api/profile'
 import { deleteMyThirdPartyBinding, getMyThirdPartyBindings, startQqBind, startVdsBind } from '@/api/oauth'
@@ -548,6 +549,8 @@ function goBack() {
           </div>
         </div>
       </div>
+
+      <PasskeyManagerCard />
 
       <div class="mt-10 flex flex-wrap items-center justify-between gap-3">
         <div>

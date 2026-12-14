@@ -42,12 +42,13 @@
 - **离线签名版本与官方源校验**：`GET /api/v1/app/release` 仅分发离线 ML-DSA-65 私钥预先签名的公开清单文件（`/opt/furry-zjut/shared/app-release.json` + `.pqc.sig`），**生产服务器不存放任何签名私钥**；App 启动后经原生 `AppIntegrityPlugin.verifyReleaseManifest()` 验签通过且核对证书指纹一致后才展示官方更新提示与安装包 SHA-256。
 - **网络安全配置与构建加固**：`network_security_config.xml` 全局禁用明文 HTTP（`cleartextTrafficPermitted="false"`）、关闭系统备份（`allowBackup="false"`）、Release 仅信任系统根证书（阻断用户自装 MITM 抓包证书）并启用 Android 原生 **Certificate Transparency（CT）**；Release 启用 R8 代码混淆与资源压缩（`minifyEnabled` / `shrinkResources`）。
 - **私钥隔离**：Release Keystore（`*.p12`）、`mldsa65-private.pkcs8.b64` 与 `frontend/android/keystore.properties` 严格排除在 Git 外，由本地离线备份目录保管；仓库内 `integrity-public.properties` 仅保存公开证书指纹与 ML-DSA-65 公钥。
+- **WebAuthn Passkeys 跨端信任**：`frontend/public/.well-known/assetlinks.json` 声明 `cn.furzl.app` 与正式 ECDSA P-384 证书指纹，后端 `WEBAUTHN_EXTRA_ORIGINS` 白名单同时允许 Web 正式源与 `android:apk-key-hash:...` 原生源；所有挑战均由 Redis 5 分钟 TTL + `GETDEL` 一次性消费，恢复码采用 HKDF `"hmac:recovery_code"` 盲哈希存储。
 
 ## 待完成的安全工作（2026-12-13）
 
 - ~~滑块挑战响应包含用于校验的 `gap_x`~~（已修复：服务端 Pillow 渲染拼图，`gap_x` 仅存 Redis 不下发，并补充 `/captcha/challenge` 限流）。
 - ~~活动报名幂等键未限定活动与用户、停用账号刷新绕过、OAuth 绑定无失败锁定~~（已于 2026-12-03 修复并补齐回归测试）。
-- 管理员 MFA 尚未实现；认证失败与安全事件尚缺完整审计。
+- ~~管理员 MFA 尚未实现~~（已于 2026-12-14 上线 **WebAuthn Passkeys + 一次性应急恢复码**，默认 `ADMIN_REQUIRE_MFA=false` 不强制绑定，支持按需一键启用管理员强 MFA；成员亦可免密登录）；认证失败与安全事件尚缺完整审计。
 - 管理员对用户、设置、图片与举报、公告、活动和动态页面的修改，以及课表运营配置，已写入 PostgreSQL 审计表；管理员可按对象、动作、操作者和时间筛选。登录失败和用户个人课表/群组变更尚未覆盖。
 - 审计与业务数据库修改同事务，敏感字段只记录字段名而不记录内容；记录不是不可篡改账本，数据库管理员仍可修改或删除，需靠独立权限及备份/外部归档增强保护。
 - 图片任务已持久化并有限重试，但对象存储与数据库不是原子事务；需监控失败任务和孤儿文件。加密备份脚本支持外部上传钩子；生产加密密钥、异地存储、告警和恢复演练尚需配置和实测。

@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppIntegrityPlugin.class);
+        registerPlugin(PasskeyPlugin.class);
         AppIntegrityGuard.Result integrity = AppIntegrityGuard.getOrVerify(this);
 
         super.onCreate(savedInstanceState);

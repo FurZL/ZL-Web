@@ -55,6 +55,18 @@ class Settings(BaseSettings):
         default="/opt/furry-zjut/shared/app-release.pqc.sig", alias="APP_RELEASE_SIGNATURE_FILE"
     )
 
+    # WebAuthn / Passkeys（成员免密登录 + 可选管理员 MFA，默认不强制绑定）
+    webauthn_rp_id: str = Field(default="furzl.cn", alias="WEBAUTHN_RP_ID")
+    webauthn_rp_name: str = Field(default="啫喱小站", alias="WEBAUTHN_RP_NAME")
+    webauthn_extra_origins: str = Field(
+        default=(
+            "https://furzl.cn,https://www.furzl.cn,"
+            "android:apk-key-hash:zMaoNYqRtWXaXTeajJjozQ741XNmkiidnp68U13CGxI"
+        ),
+        alias="WEBAUTHN_EXTRA_ORIGINS",
+    )
+    admin_require_mfa: bool = Field(default=False, alias="ADMIN_REQUIRE_MFA")
+
     # 对象存储（本地测试与生产均使用腾讯云 COS；单桶，公开/私有靠前缀隔离）
     storage_provider: str = Field(default="cos", alias="STORAGE_PROVIDER")
     cos_secret_id: str | None = Field(default=None, alias="COS_SECRET_ID")

@@ -105,6 +105,17 @@ public class PqcIntegrityTool {
             List<Path> files = walk.filter(Files::isRegularFile).sorted().toList();
             for (Path file : files) {
                 String rel = publicDir.relativize(file).toString().replace('\\', '/');
+                // AAPT2 ignoreAssetsPattern 默认排除以 "." 开头的隐藏文件/目录（如 .well-known）
+                boolean isHidden = false;
+                for (String seg : rel.split("/")) {
+                    if (seg.startsWith(".")) {
+                        isHidden = true;
+                        break;
+                    }
+                }
+                if (isHidden) {
+                    continue;
+                }
                 byte[] content = Files.readAllBytes(file);
                 fileHashes.put(rel, sha3_512Hex(content));
             }

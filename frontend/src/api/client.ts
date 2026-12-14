@@ -66,7 +66,9 @@ api.interceptors.request.use((config) => {
   const needsBodyRefresh =
     url.includes('/auth/login') ||
     url.includes('/auth/refresh') ||
-    (url.includes('/auth/oauth/') && (url.endsWith('/callback') || url.endsWith('/bind')))
+    (url.includes('/auth/oauth/') && (url.endsWith('/callback') || url.endsWith('/bind'))) ||
+    (url.includes('/auth/passkeys/') &&
+      (url.endsWith('/login/verify') || url.endsWith('/mfa/verify') || url.endsWith('/mfa/recovery')))
   if (isNativeApp() && needsBodyRefresh) {
     config.headers['X-Auth-Transport'] = 'body'
   }

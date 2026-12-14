@@ -41,15 +41,22 @@ class AuthError(Exception):
 
 # ---------- Token ----------
 
-def create_access_token(user_id: uuid.UUID, role: str) -> str:
+def create_access_token(
+    user_id: uuid.UUID,
+    role: str,
+    *,
+    amr: list[str] | None = None,
+) -> str:
     now = datetime.now(timezone.utc)
-    payload = {
+    payload: dict = {
         "sub": str(user_id),
         "role": role,
         "purpose": "access",
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_ttl_minutes),
     }
+    if amr:
+        payload["amr"] = amr
     return jwt.encode(payload, derive_subkey("jwt:access"), algorithm="HS256")
 
 
@@ -249,6 +256,23 @@ async def login(
     if password_needs_rehash(user.hashed_password):
         user.hashed_password = hash_password(password)
 
+    # 仅在显式开启 ADMIN_REQUIRE_MFA=true 且该管理员已绑定 Passkey 时触发二次验证（默认不强制）
+    if settings.admin_require_mfa and user.role in {"admin", "super_admin"}:
+        from app.services import passkey as passkey_service
+
+        if await passkey_service.user_has_passkeys(db, user.id):
+            await db.commit()
+            mfa_token = await passkey_service.create_pending_mfa(
+                user_id=user.id,
+                client_ip=client_ip,
+                user_agent=user_agent,
+            )
+            return {
+                "mfa_required": True,
+                "mfa_token": mfa_token,
+                "user_hint": user.username,
+            }
+
     user.last_login_at = datetime.now(timezone.utc)
     if client_ip is not None:
         user.last_login_ip = client_ip
@@ -256,7 +280,7 @@ async def login(
         from app.utils import mask_ip
         ip_masked = mask_ip(client_ip)
 
-    access_token = create_access_token(user.id, user.role)
+    access_token = create_access_token(user.id, user.role, amr=["pwd"])
     refresh_token = _create_refresh_token()
 
     session = UserSession(

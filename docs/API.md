@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 默认配置的 OpenAPI 注册 **138 个 API 路径（162 个方法端点）**，包含原生 App 版本清单、用户名查重、成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
+> 默认配置的 OpenAPI 注册 **148 个 API 路径（173 个方法端点）**，包含 WebAuthn Passkeys、原生 App 版本清单、用户名查重、成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -45,6 +45,7 @@
 | 健康检查 | `/health` `/ready` | `endpoints/health.py` |
 | 原生 App 发布 | `/app` | `endpoints/app_release.py` |
 | 认证 | `/auth` | `endpoints/auth.py` |
+| 通行密钥（Passkeys） | `/auth/passkeys` | `endpoints/passkeys.py` |
 | 第三方登录 | `/auth/oauth` | `endpoints/oauth.py` |
 | 人机验证 | `/captcha` | `endpoints/captcha.py` |
 | 图片 | `/images` | `endpoints/images.py` |
@@ -146,6 +147,26 @@
 | POST | `/captcha/verify` | 无 | 校验滑块位置 `{token, x}`（30/60s 限流），±6px 容差，通过返回 `{verification_token}`（300s 有效，一次性消耗） |
 
 `LoginRequest`、`OtpRequest` 均新增可选字段 `verification_token`；登录和获取验证码都须先通过人机验证，否则返回 400 `CAPTCHA_REQUIRED`。
+
+---
+
+## 通行密钥（WebAuthn / Passkeys） `/auth/passkeys`
+
+支持 Web 浏览器（`navigator.credentials`）与 Android 14/15 原生 App（`CredentialManager` + `android:apk-key-hash:...` Origin 校验）共用 `RP_ID = furzl.cn`（本地开发兼容 `localhost`）。**默认不强制任何用户或管理员绑定**（`ADMIN_REQUIRE_MFA=false`）；管理员首次绑定自动生成 8 个一次性应急恢复码（盲哈希落库）。
+
+| 方法 | 路径 | 认证 | 说明 |
+|---|---|---|---|
+| GET | `/auth/passkeys` | Bearer | 查询本人已绑定通行密钥列表、`recovery_codes_remaining` 与 `admin_require_mfa` 开关状态 |
+| POST | `/auth/passkeys/register/options` | Bearer + 限流 | 签发 WebAuthn 注册挑战（32B 随机挑战存 Redis 5 分钟，一次性消费） |
+| POST | `/auth/passkeys/register/verify` | Bearer + 限流 | 校验注册回包并入库 `user_passkeys`；管理员首次绑定返回 8 个一次性 `recovery_codes` |
+| PATCH | `/auth/passkeys/{passkey_id}` | Bearer | 重命名本人已绑定的通行密钥设备 |
+| DELETE | `/auth/passkeys/{passkey_id}` | Bearer | 移除本人指定通行密钥（仅在开启 `ADMIN_REQUIRE_MFA=true` 时阻止管理员删光最后一把） |
+| POST | `/auth/passkeys/recovery-codes/regenerate` | Bearer + 当前密码 | 校验当前密码后重新生成 8 个一次性恢复码（旧码立即作废） |
+| POST | `/auth/passkeys/login/options` | 无 + 限流 | 签发免密登录挑战（免滑块验证，支持 Discoverable 一键选号或按可选 `account` 过滤） |
+| POST | `/auth/passkeys/login/verify` | 无 + 限流 | 校验硬件公钥签名与 `sign_count`，签发 `amr=["webauthn"]` 会话（自动兼容 Web Cookie / App Body Refresh） |
+| POST | `/auth/passkeys/mfa/options` | `mfa_token` + 限流 | 可选管理员 MFA：使用登录返回的短时 `mfa_token` 获取二次 Passkey 挑战 |
+| POST | `/auth/passkeys/mfa/verify` | `mfa_token` + 限流 | 完成 Passkey 二次验证并签发 `amr=["pwd","webauthn"]` 会话 |
+| POST | `/auth/passkeys/mfa/recovery` | `mfa_token` + 限流 | 使用一次性应急恢复码完成二次验证并签发 `amr=["pwd","recovery"]` 会话 |
 
 ---
 

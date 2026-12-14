@@ -2,6 +2,7 @@
 
 # Capacitor Bridge & Custom Plugins (reflection-invoked @PluginMethod)
 -keep class cn.furzl.app.AppIntegrityPlugin { *; }
+-keep class cn.furzl.app.PasskeyPlugin { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
 -keepclassmembers class * {
     @com.getcapacitor.annotation.PluginMethod <methods>;

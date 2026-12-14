@@ -221,6 +221,8 @@ async def login(
         )
     except AuthError as exc:
         raise error_to_http(exc)
+    if result.get("mfa_required"):
+        return ok(result)
     if not _wants_body_refresh(request):
         _set_refresh_cookie(response, result.pop("refresh_token"))
     return ok(result)
@@ -247,6 +249,8 @@ async def refresh(
         result = await auth_service.refresh_tokens(db, refresh_token)
     except AuthError as exc:
         raise error_to_http(exc)
+    if result.get("mfa_required"):
+        return ok(result)
     if not _wants_body_refresh(request):
         _set_refresh_cookie(response, result.pop("refresh_token"))
     return ok(result)

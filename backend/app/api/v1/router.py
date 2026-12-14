@@ -24,6 +24,7 @@ from app.api.v1.endpoints import (
     images,
     oauth,
     pages,
+    passkeys,
     profile,
     schedule,
     schedule_groups,
@@ -35,6 +36,7 @@ api_router = APIRouter()
 api_router.include_router(health.router, tags=["health"])
 api_router.include_router(app_release.router)
 api_router.include_router(auth.router)
+api_router.include_router(passkeys.router)
 api_router.include_router(oauth.router)
 api_router.include_router(images.router)
 api_router.include_router(profile.router)
