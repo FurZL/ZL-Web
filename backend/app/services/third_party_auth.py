@@ -22,6 +22,7 @@ from app.services import auth as auth_service
 
 OAUTH_STATE_TTL_SECONDS = 600
 OAUTH_PENDING_TTL_SECONDS = 600
+APP_STATE_PREFIX = "app_"
 SUPPORTED_PROVIDERS = {"qq", "vds"}
 PROVIDER_LABELS = {"qq": "QQ", "vds": "VDS 账户"}
 
@@ -130,6 +131,7 @@ async def build_authorize_url(
     mode: str = "login",
     user: User | None = None,
     return_to: str | None = None,
+    client_type: str = "web",
 ) -> str:
     provider_instance = _get_provider(provider)
     if not provider_instance.configured:
@@ -140,8 +142,14 @@ async def build_authorize_url(
             status_code=503,
         )
 
-    state = _new_opaque_token()
-    payload: dict[str, str | None] = {"mode": mode, "provider": provider, "return_to": return_to}
+    raw_state = _new_opaque_token()
+    state = f"{APP_STATE_PREFIX}{raw_state}" if client_type == "app" else raw_state
+    payload: dict[str, str | None] = {
+        "mode": mode,
+        "provider": provider,
+        "return_to": return_to,
+        "client_type": "app" if client_type == "app" else "web",
+    }
     if user is not None:
         payload["user_id"] = str(user.id)
 
@@ -309,6 +317,7 @@ async def exchange_and_resolve(
         return {
             "bound": True,
             "user": _user_payload(user),
+            "return_to": state_payload.get("return_to"),
             **tokens,
         }
 

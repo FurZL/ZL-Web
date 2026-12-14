@@ -7,15 +7,26 @@
     "dev": "vite",
     "dev:mock": "vite --mode profile-mock",
     "build": "vue-tsc --noEmit && vite build && node scripts/generate-sitemap.mjs",
+    "build:app": "vue-tsc --noEmit && vite build --mode app",
+    "cap:sync": "npm run build:app && cap sync android",
+    "cap:open": "cap open android",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/preferences": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
     "axios": "^1.7.2",
     "pinia": "^2.1.7",
     "vue": "^3.4.27",
     "vue-router": "^4.3.2"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@types/node": "^26.6.6",
     "@vitejs/plugin-vue": "^5.0.4",
     "autoprefixer": "^10.4.19",

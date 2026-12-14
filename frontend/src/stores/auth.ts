@@ -2,10 +2,11 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { MeResponse, Role, User } from '@/types'
 import { request, setUnauthorizedHandler } from '@/api/client'
-import { clearTokens, setAccessToken } from '@/api/token'
+import { clearTokens, getNativeRefreshToken, setAccessToken, setNativeRefreshToken } from '@/api/token'
 
 interface LoginResult {
   access_token: string
+  refresh_token?: string
   user: { id: string; username: string; display_name: string; role: string; avatar_url?: string | null; bio?: string }
 }
 
@@ -48,6 +49,7 @@ export const useAuthStore = defineStore('auth', () => {
         data: { account, password, verification_token: captchaToken || undefined },
       })
       setAccessToken(data.access_token)
+      await setNativeRefreshToken(data.refresh_token)
       user.value = toUser(data.user)
       return true
     } finally {
@@ -68,7 +70,12 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logout() {
     try {
-      await request({ method: 'POST', url: '/auth/logout', data: {} })
+      const nativeRefresh = await getNativeRefreshToken()
+      await request({
+        method: 'POST',
+        url: '/auth/logout',
+        data: nativeRefresh ? { refresh_token: nativeRefresh } : {},
+      })
     } catch {
       // 忽略登出错误，本地登录态仍然清除
     }

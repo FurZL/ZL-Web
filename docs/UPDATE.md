@@ -22,12 +22,19 @@
 | 6 活动系统 | 活动 / 报名 / 候补 / 签到 | ✅ 完成 |
 | 7 动态页面 | Schema 编辑器 / 发布 / 回滚 | ✅ 完成 |
 | 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | 🟡 部分完成，生产备份、告警和压测待验收 |
+| 9 移动客户端 | Capacitor Android App（`ZL-FUR`）+ Hybrid PQC 完整性保护 | ✅ 首个正式签名 Release APK（2.05 MB）已在 Android 15 模拟器实测通过 |
 
 ---
 
 ## 变更记录
 
 ### 2026-12
+
+- **2026-12-14：`ZL-FUR` Capacitor Android 客户端、移动端交互精修与 Hybrid PQC 完整性体系（`appui`）**：
+  - **Capacitor 9 Android 工程与原生壳**：搭建 `frontend/android/`（包名 `cn.furzl.app`、应用名 `ZL-FUR`、`https://app.furzl.cn` 虚拟源、Android 15+ Predictive Back、浅色状态栏、双击返回退出提示、课表离线快照 `offlineSchedule.ts` 与 `EduClient` 桌面扩展提示）。
+  - **移动端与 App 原生体验精修**：新增固定底部 5-Tab 玻璃手账底栏（`AppTabBar.vue`）、仅作用于 `<main>` 的轻弹性回弹手势（`useContentBounce.ts` + 原生关闭 WebView 边缘拉伸）、紧凑双列竖屏侧栏与退出置底、通知面板视口防溢出；重做居中固定视口登录页与 4 步分步注册向导（含 `GET /api/v1/auth/check-username` 实时查重），并收紧 App 端卡片与输入框比例。
+  - **原生持久登录与 OAuth 应用内授权回跳**：后端隔离开放 `NATIVE_APP_ORIGINS` + `X-Auth-Transport: body` 刷新令牌通道（`/auth/login`、`/auth/refresh`、`/auth/oauth/{provider}/callback`、`/auth/oauth/{provider}/bind`），前端持久化至 `@capacitor/preferences`；VDS / QQ 登录与绑定切至 `@capacitor/browser`（Chrome Custom Tabs），由后端自动附加 `app_` state 前缀并经 `main`（`4a3d6a8`）线上 `OAuthCallback.vue` 自动唤回 `furzl://`。
+  - **前沿 Hybrid PQC 完整性保护与官方源校验**：采用 **ECDSA P-384（v2+v3 签名）+ NIST FIPS 204 `ML-DSA-65` + `SHA3-512`** 混合完整性方案（`AppIntegrityGuard.java` + `AppIntegrityPlugin.java` + `PqcIntegrityTool.java` + `build-release.ps1`），启动 78ms 内全量校验证书双指纹、后量子签名与 66 个前端资源哈希；配置 `network_security_config.xml`（禁明文、仅信系统根证书、启用 Certificate Transparency）与 R8 混淆压缩（Release APK 仅 `2.05 MB`）；新增后端 `GET /api/v1/app/release`（离线 ML-DSA-65 签名清单，服务端零私钥）与 `AppUpdateDialog.vue` 验签更新弹窗（OpenAPI 达 138 路径 / 162 端点；后端单测通过并已无缝发布至线上）。
 
 - **2026-12-13：全站 `motion-v2` UI 彻底收尾、弹窗统一、爪子指针与代码异味清理（`feat/motion-v2-ui`）**：
   - 实现桌面端零延迟自定义爪子指针（隐藏系统原生指针，在文本输入、画布、拖拽、iframe 及离开窗口时自动恢复原生指针）。

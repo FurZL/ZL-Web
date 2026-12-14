@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_client_ip, get_current_user
 from app.api.response import error_to_http, ok
+from app.api.v1.endpoints.auth import _set_refresh_cookie, _wants_body_refresh
 from app.api.v1.endpoints.captcha import check_verification_token
 from app.core.config import settings
 from app.core.database import get_db
@@ -42,6 +43,22 @@ def _validate_return_to(value: str | None) -> str | None:
     return value
 
 
+def _resolve_client_type(request: Request) -> str:
+    """仅当 Origin 命中受信任的原生 App 来源时标记为 app，以便网页回调页经 furzl:// 唤回。"""
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    allowed = {o.strip().rstrip("/") for o in settings.native_origins}
+    return "app" if origin and origin in allowed else "web"
+
+
+def _attach_oauth_refresh(request: Request, response: Response, result: dict) -> None:
+    refresh_token = result.pop("refresh_token", None)
+    if not refresh_token:
+        return
+    _set_refresh_cookie(response, refresh_token)
+    if _wants_body_refresh(request):
+        result["refresh_token"] = refresh_token
+
+
 @router.get("/providers")
 async def providers_public(db: AsyncSession = Depends(get_db)):
     cfg = await site_setting.get_oauth_config(db)
@@ -67,6 +84,7 @@ async def providers_public(db: AsyncSession = Depends(get_db)):
 async def oauth_start(
     provider: str,
     body: OauthStartRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     if not await check_verification_token(body.verification_token or ""):
@@ -88,6 +106,7 @@ async def oauth_start(
             mode="login",
             user=None,
             return_to=return_to,
+            client_type=_resolve_client_type(request),
         )
     except OAuthError as exc:
         raise error_to_http(exc)
@@ -98,6 +117,7 @@ async def oauth_start(
 async def oauth_bind_start(
     provider: str,
     body: OauthStartRequest,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -118,6 +138,7 @@ async def oauth_bind_start(
             mode="bind",
             user=user,
             return_to=return_to,
+            client_type=_resolve_client_type(request),
         )
     except OAuthError as exc:
         raise error_to_http(exc)
@@ -148,16 +169,7 @@ async def oauth_callback(
         )
     except OAuthError as exc:
         raise error_to_http(exc)
-    if result.get("refresh_token"):
-        response.set_cookie(
-            value=result.pop("refresh_token"),
-            key=settings.auth_cookie_name,
-            max_age=settings.refresh_token_ttl_days * 24 * 3600,
-            path=f"{settings.api_v1_prefix}/auth",
-            httponly=True,
-            secure=settings.auth_cookie_secure or settings.is_production,
-            samesite=settings.auth_cookie_samesite,
-        )
+    _attach_oauth_refresh(request, response, result)
     return ok(result)
 
 
@@ -190,8 +202,6 @@ async def oauth_bind(
         )
     except OAuthError as exc:
         raise error_to_http(exc)
-    if result.get("refresh_token"):
-        from app.api.v1.endpoints.auth import _set_refresh_cookie
-        _set_refresh_cookie(response, result.pop("refresh_token"))
+    _attach_oauth_refresh(request, response, result)
     return ok(result)
 

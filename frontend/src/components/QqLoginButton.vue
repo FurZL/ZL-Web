@@ -5,6 +5,7 @@ import { startQqLogin } from '@/api/oauth'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import { useDialog } from '@/composables/useDialog'
 import { useSiteConfig } from '@/composables/useSiteConfig'
+import { openOAuthAuthorizeUrl } from '@/utils/native'
 
 const props = withDefaults(
   defineProps<{
@@ -65,7 +66,9 @@ async function onCaptchaVerified(token: string) {
   captchaShow.value = false
   try {
     const data = await startQqLogin(token, resolveReturnTo())
-    window.location.href = data.authorize_url
+    await openOAuthAuthorizeUrl(data.authorize_url, () => {
+      pending.value = false
+    })
   } catch (e) {
     pending.value = false
     const msg = e instanceof Error ? e.message : 'QQ 登录失败'
@@ -89,7 +92,7 @@ async function onCaptchaVerified(token: string) {
           ? 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#12B7F5]/25 bg-[#12B7F5]/[0.08] px-3 py-1.5 text-[13px] font-medium text-[#0b7fb3] transition hover:border-[#12B7F5]/45 hover:bg-[#12B7F5]/[0.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12B7F5]/40 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed'
           : [
               block ? 'w-full' : '',
-              'inline-flex items-center justify-center gap-2.5 rounded-full border border-[#12B7F5]/30 bg-white/80 px-6 py-2.5 text-sm font-medium text-ink shadow-soft transition hover:border-[#12B7F5]/55 hover:bg-[#12B7F5]/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12B7F5]/40 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed',
+              'inline-flex items-center justify-center gap-1.5 sm:gap-2.5 rounded-full border-2 border-[#12B7F5]/45 bg-white px-2.5 sm:px-6 py-1.5 sm:py-2.5 text-[12px] sm:text-sm font-bold text-ink shadow-[2px_3px_0_#D6E1DD] whitespace-nowrap transition hover:border-[#12B7F5] hover:bg-[#12B7F5]/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12B7F5]/40 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed',
             ]
       "
       @click="handleClick"
@@ -99,10 +102,13 @@ async function onCaptchaVerified(token: string) {
         alt=""
         :width="isCompact ? 16 : 20"
         :height="isCompact ? 16 : 20"
-        :class="isCompact ? 'h-4 w-4 shrink-0 object-contain select-none' : 'h-5 w-5 shrink-0 object-contain select-none'"
+        :class="isCompact ? 'h-4 w-4 shrink-0 object-contain select-none' : 'h-4 w-4 sm:h-5 sm:w-5 shrink-0 object-contain select-none'"
       />
       <span v-if="isCompact">{{ pending ? '跳转中…' : 'QQ 登录' }}</span>
-      <span v-else>{{ pending ? '正在跳转…' : '使用 QQ 账号登录' }}</span>
+      <template v-else>
+        <span class="sm:hidden">{{ pending ? '跳转中…' : 'QQ 登录' }}</span>
+        <span class="hidden sm:inline">{{ pending ? '正在跳转…' : '使用 QQ 账号登录' }}</span>
+      </template>
     </button>
 
     <SliderCaptcha :show="captchaShow" @close="closeCaptcha" @verified="onCaptchaVerified" />

@@ -99,6 +99,14 @@ def _send_email_notification(to: str, subject: str, template: str, username: str
 
 # ---------- 注册 ----------
 
+async def is_username_available(db: AsyncSession, username: str) -> bool:
+    """检查用户名是否尚未被注册（用于分步注册第一步预检）。"""
+    cleaned = username.strip()
+    if len(cleaned) < 3 or len(cleaned) > 64:
+        return False
+    return not await _username_exists(db, cleaned)
+
+
 async def register_user(
     db: AsyncSession,
     *,

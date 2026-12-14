@@ -53,7 +53,10 @@ async function doLogin() {
 </script>
 
 <template>
-  <div class="hero-gradient-animated min-h-[calc(100vh-140px)] py-12 px-5 flex items-center">
+  <div
+    data-no-bounce
+    class="hero-gradient-animated h-[calc(100dvh-56px)] lg:h-auto lg:min-h-[calc(100vh-140px)] overflow-y-auto lg:overflow-visible pt-3 pb-[calc(72px+env(safe-area-inset-bottom,0px))] sm:pt-8 lg:py-12 px-4 sm:px-5 flex items-center justify-center"
+  >
     <div class="max-w-[1000px] mx-auto w-full grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
       <!-- 左侧社团导语 -->
       <div class="hidden lg:block lg:col-span-5 space-y-4">
@@ -77,45 +80,50 @@ async function doLogin() {
       </div>
 
       <!-- 右侧登录卡片 -->
-      <div class="lg:col-span-7 max-w-md w-full mx-auto">
-        <div class="glass-card p-7 sm:p-8">
-          <div class="text-center">
+      <div class="lg:col-span-7 max-w-[310px] sm:max-w-md w-full mx-auto">
+        <div class="glass-card !rounded-[20px] sm:!rounded-[24px] p-4 sm:p-7 lg:p-8">
+          <div class="flex items-center justify-center gap-2.5 sm:block sm:text-center">
             <img
               src="/logo-m.png"
               :alt="siteName"
               width="64"
               height="64"
-              class="w-16 h-16 rounded-2xl object-contain bg-white border-2 border-[#C4D6D0] shadow-[3px_4px_0_#D6E1DD] mx-auto -rotate-3"
+              class="w-10 h-10 sm:w-16 sm:h-16 shrink-0 rounded-xl sm:rounded-2xl object-contain bg-white border-2 border-[#C4D6D0] shadow-[2px_3px_0_#D6E1DD] sm:shadow-[3px_4px_0_#D6E1DD] sm:mx-auto -rotate-3"
             />
-            <h2 class="mt-4 font-display text-2xl font-bold text-ink">欢迎回来</h2>
-            <p class="mt-1 text-xs text-faint">登录{{ siteName }}</p>
+            <div class="text-left sm:text-center">
+              <h2 class="sm:mt-4 font-display text-lg sm:text-2xl font-bold text-ink leading-tight">欢迎回来</h2>
+              <p class="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-faint">登录{{ siteName }}</p>
+            </div>
           </div>
 
-          <form class="mt-7 space-y-4" @submit.prevent="triggerLogin">
+          <form class="mt-3.5 sm:mt-7 space-y-2.5 sm:space-y-4" @submit.prevent="triggerLogin">
             <div>
-              <label class="label">用户名 / 邮箱 / 手机号</label>
-              <input v-model="account" class="input" placeholder="请输入账号" autocomplete="username" />
+              <label class="label !text-[11.5px] sm:!text-sm !mb-1 sm:!mb-1.5">用户名 / 邮箱 / 手机号</label>
+              <input v-model="account" class="input !py-1.5 !px-3 !text-[13px] !rounded-[10px] sm:!py-2.5 sm:!px-3.5 sm:!text-sm sm:!rounded-[12px]" placeholder="请输入账号" autocomplete="username" />
             </div>
             <div>
-              <label class="label">密码</label>
-              <input v-model="password" type="password" class="input" placeholder="请输入密码" autocomplete="current-password" />
+              <label class="label !text-[11.5px] sm:!text-sm !mb-1 sm:!mb-1.5">密码</label>
+              <input v-model="password" type="password" class="input !py-1.5 !px-3 !text-[13px] !rounded-[10px] sm:!py-2.5 sm:!px-3.5 sm:!text-sm sm:!rounded-[12px]" placeholder="请输入密码" autocomplete="current-password" />
             </div>
-            <div v-if="error" class="text-xs font-medium text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-xl px-3.5 py-2.5">{{ error }}</div>
-            <button type="submit" class="btn-primary w-full" :disabled="submitting">
+            <div v-if="error" class="text-[11.5px] sm:text-xs font-medium text-[#B34A34] bg-[#FFF4F2] border border-[#C9605A] rounded-xl px-3 py-2">{{ error }}</div>
+            <button type="submit" class="btn-primary w-full !py-2 !text-[13px] sm:!py-2.5 sm:!text-sm" :disabled="submitting">
               {{ submitting ? '登录中…' : '登录' }}
             </button>
           </form>
 
           <div
             v-if="configLoaded && oauthConfig.enabled && (oauthConfig.qq_enabled || oauthConfig.vds_enabled)"
-            class="mt-6 space-y-4"
+            class="mt-3.5 sm:mt-6 space-y-2 sm:space-y-4"
           >
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2.5">
               <div class="h-px flex-1 bg-ink/10" />
-              <span class="text-xs text-faint whitespace-nowrap">使用第三方账号登录</span>
+              <span class="text-[10.5px] sm:text-xs text-faint whitespace-nowrap">使用第三方账号登录</span>
               <div class="h-px flex-1 bg-ink/10" />
             </div>
-            <div class="space-y-3">
+            <div
+              class="grid gap-2 sm:grid-cols-1 sm:gap-3"
+              :class="oauthConfig.qq_enabled && oauthConfig.vds_enabled ? 'grid-cols-2' : 'grid-cols-1'"
+            >
               <QqLoginButton
                 size="large"
                 block
@@ -132,7 +140,7 @@ async function doLogin() {
             </div>
           </div>
 
-          <div class="mt-6 text-center text-xs text-sub space-y-2">
+          <div class="mt-3.5 sm:mt-6 flex items-center justify-between gap-2 text-[11.5px] sm:text-xs text-sub sm:block sm:text-center sm:space-y-2">
             <p><RouterLink to="/forgot-password" class="text-primary-600 font-bold hover:underline">忘记密码？</RouterLink></p>
             <p v-if="registrationConfig.registration_enabled">还没有账号？<RouterLink to="/register" class="text-primary-600 font-bold hover:underline">去注册</RouterLink></p>
           </div>

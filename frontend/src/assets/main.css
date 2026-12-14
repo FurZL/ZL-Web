@@ -48,9 +48,23 @@
     font-family: var(--font-body);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
     overflow-x: clip;
     scrollbar-width: none;
     -ms-overflow-style: none;
+  }
+  html.is-native-app,
+  html.is-native-app body {
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  html.is-native-app input,
+  html.is-native-app textarea,
+  html.is-native-app [contenteditable='true'],
+  html.is-native-app .selectable {
+    user-select: text;
+    -webkit-user-select: text;
   }
   ::selection {
     background: var(--honey);
@@ -291,6 +305,7 @@
   /* 玻璃导航栏 — 24px 模糊 + 顶部白渐变（v2 规范） */
   .topbar {
     @apply sticky top-0 z-40;
+    padding-top: env(safe-area-inset-top, 0px);
     background: rgba(250, 251, 250, 0.55);
     backdrop-filter: blur(24px) saturate(1.3);
     -webkit-backdrop-filter: blur(24px) saturate(1.3);
@@ -640,9 +655,9 @@ html.has-paw-cursor * {
 }
 
 @media (max-width: 767px) {
-  input:not([type='checkbox']):not([type='radio']):not([type='file']),
-  textarea,
-  select {
+  html:not(.is-native-app) input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  html:not(.is-native-app) textarea,
+  html:not(.is-native-app) select {
     font-size: 16px !important;
   }
 }

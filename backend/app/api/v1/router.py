@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     admin_settings,
     admin_users,
     announcements,
+    app_release,
     auth,
     captcha,
     club,
@@ -32,6 +33,7 @@ from app.api.v1.endpoints import (
 api_router = APIRouter()
 
 api_router.include_router(health.router, tags=["health"])
+api_router.include_router(app_release.router)
 api_router.include_router(auth.router)
 api_router.include_router(oauth.router)
 api_router.include_router(images.router)

@@ -41,6 +41,19 @@ class Settings(BaseSettings):
     frontend_origins: str = Field(
         default="http://localhost:5173", alias="FRONTEND_ORIGINS"
     )
+    # Capacitor 原生 App 来源（允许原生壳走显式 body refresh，Web 浏览器仍强制 HttpOnly Cookie）
+    native_app_origins: str = Field(
+        default="https://app.furzl.cn,capacitor://localhost", alias="NATIVE_APP_ORIGINS"
+    )
+    # 原生 App 离线 ML-DSA-65 签名版本清单（服务端仅存放公开清单与签名，绝不保存私钥）
+    app_release_manifest_json: str = Field(default="", alias="APP_RELEASE_MANIFEST_JSON")
+    app_release_signature_b64: str = Field(default="", alias="APP_RELEASE_SIGNATURE_B64")
+    app_release_manifest_file: str = Field(
+        default="/opt/furry-zjut/shared/app-release.json", alias="APP_RELEASE_MANIFEST_FILE"
+    )
+    app_release_signature_file: str = Field(
+        default="/opt/furry-zjut/shared/app-release.pqc.sig", alias="APP_RELEASE_SIGNATURE_FILE"
+    )
 
     # 对象存储（本地测试与生产均使用腾讯云 COS；单桶，公开/私有靠前缀隔离）
     storage_provider: str = Field(default="cos", alias="STORAGE_PROVIDER")
@@ -154,10 +167,20 @@ class Settings(BaseSettings):
         return value
 
     @property
+    def native_origins(self) -> list[str]:
+        return [o.strip() for o in self.native_app_origins.split(",") if o.strip()]
+
+    @property
     def cors_origins(self) -> list[str]:
-        if isinstance(self.frontend_origins, list):
-            return self.frontend_origins
-        return [o.strip() for o in self.frontend_origins.split(",") if o.strip()]
+        base = (
+            list(self.frontend_origins)
+            if isinstance(self.frontend_origins, list)
+            else [o.strip() for o in self.frontend_origins.split(",") if o.strip()]
+        )
+        for origin in self.native_origins:
+            if origin not in base:
+                base.append(origin)
+        return base
 
     @property
     def is_production(self) -> bool:

@@ -34,7 +34,9 @@
 | `env.d.ts` | TypeScript 环境声明（Vite import.meta.env 类型 + *.vue 模块声明） |
 | `.env.development` | 开发环境变量（VITE_API_BASE_URL → http://localhost:8000/api/v1） |
 | `.env.production` | 生产环境变量（VITE_API_BASE_URL） |
-| `.gitignore` | 前端 Git 忽略规则（dist、node_modules 等） |
+| `.env.app` | 原生 App 构建环境变量（`VITE_API_BASE_URL=https://api.furzl.cn/api/v1`、`VITE_APP_MODE=1`） |
+| `capacitor.config.ts` | Capacitor 9 原生工程配置（包名 `cn.furzl.app`、应用名 `ZL-FUR`、`https://app.furzl.cn` 虚拟源与浅色状态栏配置） |
+| `.gitignore` | 前端 Git 忽略规则（dist、node_modules 等；显式放行 `.env.app`） |
 | `scripts/generate-sitemap.mjs` | 构建后生成 `dist/sitemap.xml` 与 `dist/robots.txt`；只收录首页、社团介绍、图片展示、活动和四个法律页面，排除登录、管理后台、个人主页等私密路由 |
 
 ### frontend/public/ — 静态资源（原样输出到 dist/）
@@ -115,6 +117,7 @@
 |---|---|
 | `index.ts` | 组合式函数统一导出入口（预留） |
 | `useDialog.ts` | 全局对话框（`showToast` 轻量提示 3 秒消失 + `showConfirm` 确认弹窗 Promise 化，替代 alert/confirm） |
+| `useContentBounce.ts` | 原生 App / 移动端内容区轻弹性回弹手势（仅作用于 `<main>`，顶栏与底栏固定不拉伸） |
 | `useMotion.ts` | 动效钩子（滚动揭示 `[data-reveal]` / `.reveal-img`、3D 倾斜 `data-tilt`、磁吸 `data-magnetic`、视差与异步 DOM 监听） |
 | `useSiteConfig.ts` | 站点配置 composable（从 /site/public-config 拉取站点名称/副标题/注册门控/第三方登录开关，同步 document.title） |
 
@@ -124,6 +127,9 @@
 |---|---|
 | `index.ts` | 工具函数统一导出入口（预留） |
 | `statusStyles.ts` | 全站状态徽章配色共享常量（MODERATION/EVENT/PAGE/REG/ANNOUNCEMENT_STATUS），替代各组件重复 statusMap 定义 |
+| `native.ts` | Capacitor 原生桥接（状态栏、Android 硬件返回键双击退出、触觉反馈、Chrome Custom Tabs OAuth 授权、`furzl://` 深链路由与 Preferences 存储封装） |
+| `appIntegrity.ts` | 原生 `AppIntegrityPlugin` 前端桥接（读取 Hybrid PQC 启动校验状态、拉取 `/app/release` 并经原生 ML-DSA-65 验签核对官方更新源） |
+| `offlineSchedule.ts` | 课表本地离线快照缓存工具（App 断网或弱网时自动降级展示最近同步课表） |
 
 #### src/layouts/ — 布局组件
 
@@ -137,7 +143,9 @@
 |---|---|
 | `SliderCaptcha.vue` | 滑块拼图人机验证组件（Bing 壁纸背景、自适应窄屏尺寸、Pointer Events + 触摸拖拽、打开时收起软键盘、CSS background-image 拼图块） |
 | `AppDialog.vue` | 全局对话框 UI（Toast 滑入提示 + Confirm 玻璃卡片弹窗，挂载于 App.vue） |
-| `AppHeader.vue` | 顶部导航栏（桌面横向导航与账号下拉菜单；`lg` 以下右侧抽屉导航，含主导航、账号入口、登录/注册/退出，支持遮罩/Esc/路由切换关闭与滚动锁定）；头像旁消息铃铛，公告/待处理邀请未读红点与通知面板 |
+| `AppTabBar.vue` | 移动端 / 原生 App 固定底部 5-Tab 玻璃手账导航栏（首页 / 课表 / 活动 / 图库 / 我的或登录，支持触觉反馈） |
+| `AppUpdateDialog.vue` | 原生 App 经 ML-DSA-65 验签的官方版本更新提示弹窗（支持可选更新与最低版本强制升级，展示官方安装包 SHA-256） |
+| `AppHeader.vue` | 顶部导航栏（桌面横向导航与账号下拉菜单；`lg` 以下右侧紧凑双列手账玻璃抽屉，退出按钮置底，消息铃铛与通知面板视口边界防溢出） |
 | `AppFooter.vue` | 页脚（从 /site/footer API 拉取版权/备案/协议链接；请求失败或链接为空时回退到四个法律页面） |
 | `UserAvatar.vue` | 用户头像组件（支持真实头像图片 + 首字母圆形回退、可调尺寸、渐变背景、加载失败自动回退） |
 | `ImageLightbox.vue` | 图片详情弹窗（大图展示、描述、拍摄者、下载按钮，Gallery 与私有相册共用） |
@@ -248,6 +256,21 @@
 | `StatsBlock.vue` | 入圈天数、公开图库图片数模块 |
 | `SandboxBlock.vue` | 点击加载自定义 HTML，使用 iframe sandbox 与 CSP 隔离 |
 
+### frontend/android/ — Capacitor Android 原生工程（`ZL-FUR` / `cn.furzl.app`）
+
+| 文件 | 用途 |
+|---|---|
+| `frontend/android/app/build.gradle` | Android 应用模块构建配置（compileSdk 37、v2+v3 Release 签名、R8 混淆压缩、Bouncy Castle 1.87 依赖与 `BuildConfig` 公开安全锚点注入） |
+| `frontend/android/app/proguard-rules.pro` | R8 / ProGuard 规则（保留 Capacitor 插件注解与 Bouncy Castle ML-DSA-65 / SHA3-512 轻量类，裁切未用算法） |
+| `frontend/android/integrity-public.properties` | 公开完整性锚点（ECDSA P-384 证书 SHA-256/512 指纹与 ML-DSA-65 公钥 SPKI，不含任何私钥） |
+| `frontend/android/app/src/main/AndroidManifest.xml` | Android 清单（`furzl://` 深链 Intent Filter、Android 15+ Predictive Back、禁明文、禁备份与网络安全配置引用） |
+| `frontend/android/app/src/main/res/xml/network_security_config.xml` | 网络安全配置（全局禁 HTTP 明文、Release 仅信任系统根证书并启用 Certificate Transparency，Debug 允许抓包调试） |
+| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin`、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
+| `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityGuard.java` | Hybrid PQC 原生完整性守护（`SigningInfo` ECDSA P-384 双指纹常量时间校验 + NIST FIPS 204 ML-DSA-65 验签 + `assets/public` 全量 SHA3-512 校验） |
+| `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` ML-DSA-65 验签能力） |
+| `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 构建与离线签名工具（生成 ML-DSA-65 密钥对、对 `assets/public` 生成 SHA3-512 清单并签发 `integrity.pqc.sig`、离线签发与校验 `release-manifest`） |
+| `frontend/android/scripts/build-release.ps1` | 一键打包脚本（自动同步前端、ML-DSA-65 签发资源清单、构建 ECDSA P-384 v2+v3 Release APK、`apksigner` 验签并生成后端签名发布清单） |
+
 #### src/components/profile/editor/ — 主页编辑器面板
 
 | 文件 | 用途 |
@@ -335,8 +358,9 @@
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
 | `health.py` | 存活检查及 PostgreSQL/Redis 就绪检查（失败或超时返回 503） |
-| `auth.py` | 认证端点（POST /auth/register[注册门控+密码强度+协议同意]、verify/email、verify/phone、login/refresh/logout 写入或清除 HttpOnly Refresh Cookie、logout-all、password/forgot、password/reset、password/change、GET /me） |
-| `oauth.py` | QQ OAuth 端点（providers、start、bind-start、callback、bind；state/临时凭证存 Redis，callback 可写 Refresh Cookie） |
+| `app_release.py` | 原生 App 官方版本清单端点（`GET /app/release`，返回离线 ML-DSA-65 签名的最新版本元数据与安装包 SHA-256，服务端零私钥） |
+| `auth.py` | 认证端点（`GET /auth/check-username` 实时查重、POST /auth/register[注册门控+密码强度+协议同意]、verify/email、verify/phone、login/refresh/logout 写入或清除 HttpOnly Refresh Cookie 且对受信任原生 App 来源支持 `X-Auth-Transport: body`、logout-all、password/forgot、password/reset、password/change、GET /me） |
+| `oauth.py` | QQ / VDS OAuth 端点（providers、start/bind-start 按原生来源附加 `app_` state 前缀、callback/bind 写入 Refresh Cookie 并对受信任原生 App 来源支持 `X-Auth-Transport: body`） |
 | `images.py` | 公开图片端点（GET /images 列表、GET /images/{id} 详情、POST upload-intent、upload-complete、DELETE 删除、POST 举报、GET 下载） |
 | `profile.py` | 个人空间端点（资料/相册/头像、布局 GET/PUT/publish/discard、主题 PUT、素材 GET、图片展示授权 PATCH、匿名公开主页 GET、本人第三方绑定 GET/DELETE） |
 | `schedule.py` | 课表、约饭与日期日程端点（手工创建、本人编辑保存、上传、读取、按周对比、可见性、公开查询、删除）；课表架重命名/存档/排序（PATCH、PUT /order）；PDF/HTML/CSV 预览（POST /pdf-preview、POST /text-preview，内存解析、不落库） |
@@ -558,6 +582,7 @@
 | `test_bugfixes_batch1.py` | 异常与并发稳定性回归测试（`parse_weeks` 上限、SMTP HTML 转义、`busy_intervals` 越界保护、QQ OAuth 502 包装、OTP 发送失败不误锁冷却） |
 | `test_change_password.py` | 修改密码测试（当前密码校验、强度/一致性检查及仅撤销本人其他会话） |
 | `test_image_delete.py` | 图片删除权限与对象存储清理测试（本人可删、他人禁止越权删除） |
+| `test_native_auth.py` | 原生 App 认证与安全测试（`NATIVE_APP_ORIGINS` + `X-Auth-Transport: body` 隔离、`/auth/check-username`、OAuth `app_` state 标记与刷新令牌隔离、`/app/release` 离线签名清单读取） |
 
 ### furry_zjut_backend.egg-info/ — pip 安装元数据（自动生成）
 
@@ -588,7 +613,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 默认 OpenAPI 的 136 个路径 / 160 个方法端点及函数索引，包括社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
+| `API.md` | 默认 OpenAPI 的 138 个路径 / 162 个方法端点及函数索引，包括原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
 | `SECURITY.md` | 安全基线（上线前 15 项检查清单、日志脱敏规则、HttpOnly Cookie 会话、OAuth/代理域注意事项） |
 | `UPDATE.md` | 开发进度与历史版本更新记录 |

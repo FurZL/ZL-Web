@@ -3,8 +3,11 @@ import type { ApiResponse } from '@/types'
 import {
   clearTokens,
   getAccessToken,
+  getNativeRefreshToken,
   setAccessToken,
+  setNativeRefreshToken,
 } from './token'
+import { isNativeApp } from '@/utils/native'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
@@ -53,11 +56,19 @@ function formatValidationDetail(detail: unknown): string | null {
   return label ? `${label}：${message}` : message
 }
 
-// 请求拦截：注入 access token
+// 请求拦截：注入 access token（原生 App 仅在登录/刷新端点声明显式 body 刷新通道，避免 GET 额外预检）
 api.interceptors.request.use((config) => {
   const token = getAccessToken()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const url = config.url ?? ''
+  const needsBodyRefresh =
+    url.includes('/auth/login') ||
+    url.includes('/auth/refresh') ||
+    (url.includes('/auth/oauth/') && (url.endsWith('/callback') || url.endsWith('/bind')))
+  if (isNativeApp() && needsBodyRefresh) {
+    config.headers['X-Auth-Transport'] = 'body'
   }
   return config
 })
@@ -80,10 +91,15 @@ async function doRefresh(): Promise<string | null> {
 
 async function performRefresh(): Promise<string | null> {
   try {
-    const res = await api.post('/auth/refresh', {})
-    const data = res.data as ApiResponse<{ access_token: string }>
+    const nativeRefresh = await getNativeRefreshToken()
+    const payload = nativeRefresh ? { refresh_token: nativeRefresh } : {}
+    const res = await api.post('/auth/refresh', payload)
+    const data = res.data as ApiResponse<{ access_token: string; refresh_token?: string }>
     if (data.success && data.data) {
       setAccessToken(data.data.access_token)
+      if (data.data.refresh_token) {
+        await setNativeRefreshToken(data.data.refresh_token)
+      }
       return data.data.access_token
     }
     return null

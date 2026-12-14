@@ -205,10 +205,16 @@ function updateNoticeMenuPos() {
   if (!button) return
   const buttonRect = button.getBoundingClientRect()
   const headerBottom = headerRef.value?.getBoundingClientRect().bottom ?? buttonRect.bottom
+  const vw = window.innerWidth
+  const margin = 12
+  const panelWidth = Math.min(320, vw - margin * 2)
+  const desiredRight = Math.max(margin, vw - buttonRect.right - 12)
+  const clampedRight = vw - desiredRight - panelWidth < margin ? margin : desiredRight
   noticeMenuStyle.value = {
     position: 'fixed',
-    top: `${headerBottom}px`,
-    right: `${Math.max(12, window.innerWidth - buttonRect.right - 12)}px`,
+    top: `${headerBottom + 8}px`,
+    right: `${clampedRight}px`,
+    width: `${panelWidth}px`,
     zIndex: '210',
   }
 }
@@ -218,10 +224,15 @@ function updateAccountMenuPos() {
   if (!button) return
   const buttonRect = button.getBoundingClientRect()
   const headerBottom = headerRef.value?.getBoundingClientRect().bottom ?? buttonRect.bottom
+  const vw = window.innerWidth
+  const margin = 12
+  const panelWidth = 192
+  const desiredRight = Math.max(margin, vw - buttonRect.right - 12)
+  const clampedRight = vw - desiredRight - panelWidth < margin ? margin : desiredRight
   accountMenuStyle.value = {
     position: 'fixed',
-    top: `${headerBottom}px`,
-    right: `${window.innerWidth - buttonRect.right - 12}px`,
+    top: `${headerBottom + 8}px`,
+    right: `${clampedRight}px`,
     zIndex: '210',
   }
 }
@@ -327,9 +338,9 @@ onBeforeUnmount(() => {
             class="w-full h-full object-contain"
           />
         </span>
-        <span class="hidden sm:flex flex-col leading-tight">
-          <span class="font-display font-bold text-[17px] text-ink tracking-wide">{{ siteName }}</span>
-          <span class="text-[10px] text-sub whitespace-nowrap">{{ siteSubtitle }}</span>
+        <span class="flex flex-col leading-tight min-w-0">
+          <span class="font-display font-bold text-[16px] sm:text-[17px] text-ink tracking-wide truncate">{{ siteName }}</span>
+          <span class="hidden sm:block text-[10px] text-sub whitespace-nowrap">{{ siteSubtitle }}</span>
         </span>
       </RouterLink>
 
@@ -506,31 +517,28 @@ onBeforeUnmount(() => {
         <div class="drawer-backdrop absolute inset-0 bg-ink/30 backdrop-blur-[4px]" @click="closeMobileMenu"></div>
         <aside
           id="mobile-navigation"
-          class="drawer-panel absolute inset-y-0 right-0 flex w-[min(86vw,21rem)] flex-col border-l-2 border-ink"
+          class="drawer-panel absolute inset-y-0 right-0 flex w-[min(74vw,17.5rem)] flex-col border-l-2 border-ink"
           role="dialog"
           aria-modal="true"
           aria-label="移动导航菜单"
         >
-          <div class="relative flex items-center justify-between border-b border-dashed border-ink/20 px-5 py-4">
-            <RouterLink to="/" class="group flex min-w-0 items-center gap-2.5" @click="closeMobileMenu">
-              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-[#C4D6D0] bg-white p-1 shadow-[2px_3px_0_#D6E1DD] -rotate-3 transition-transform duration-300 group-hover:rotate-6">
+          <div class="relative flex items-center justify-between border-b border-dashed border-ink/20 px-4 py-3">
+            <RouterLink to="/" class="group flex min-w-0 items-center gap-2" @click="closeMobileMenu">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-[#C4D6D0] bg-white p-1 shadow-[2px_2px_0_#D6E1DD] -rotate-3 transition-transform duration-300 group-hover:rotate-6">
                 <img
                   src="/logo-m-96.png"
                   :alt="siteName"
-                  width="32"
-                  height="32"
+                  width="28"
+                  height="28"
                   class="h-full w-full object-contain"
                 />
               </span>
-              <span class="flex min-w-0 flex-col leading-tight">
-                <span class="truncate font-display text-[17px] font-bold tracking-wide text-ink">{{ siteName }}</span>
-                <span class="truncate text-[10px] text-sub">{{ siteSubtitle }}</span>
-              </span>
+              <span class="truncate font-display text-[15.5px] font-bold tracking-wide text-ink">{{ siteName }}</span>
             </RouterLink>
             <button
               ref="mobileCloseRef"
               type="button"
-              class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-white/90 text-lg font-bold leading-none text-ink shadow-[2px_3px_0_#D6E1DD] transition hover:-translate-y-0.5 hover:bg-honey-soft active:translate-y-0.5"
+              class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-white/90 text-base font-bold leading-none text-ink shadow-[2px_2px_0_#D6E1DD] transition hover:-translate-y-0.5 hover:bg-honey-soft active:translate-y-0.5"
               aria-label="关闭导航菜单"
               @click="closeMobileMenu"
             >
@@ -538,91 +546,96 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <div class="drawer-scroll relative min-h-0 flex-1 overflow-y-auto px-5 py-5">
+          <div class="drawer-scroll relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3.5">
             <RouterLink
               v-if="auth.isLoggedIn"
               to="/profile"
-              class="group relative block rounded-[18px] border-2 border-ink bg-white/85 p-3.5 shadow-[4px_5px_0_#D6E1DD] transition hover:-translate-y-0.5 hover:bg-white"
+              class="group relative block rounded-[16px] border-2 border-ink bg-white/85 px-3 py-2.5 shadow-[3px_4px_0_#D6E1DD] transition hover:-translate-y-0.5 hover:bg-white"
               @click="closeMobileMenu"
             >
-              <span class="pointer-events-none absolute -top-2.5 right-4 rounded-full border border-ink bg-mint-soft px-2 py-0.5 text-[10px] font-bold text-ink shadow-[1px_2px_0_#D6E1DD] rotate-2">
+              <span class="pointer-events-none absolute -top-2 right-3 rounded-full border border-ink bg-mint-soft px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-ink shadow-[1px_1px_0_#D6E1DD] rotate-2">
                 已登录
               </span>
-              <div class="flex items-center gap-3">
+              <div class="flex items-center gap-2.5">
                 <div class="shrink-0 rounded-full border-2 border-ink p-0.5 bg-white">
-                  <UserAvatar :name="auth.user!.displayName" :size="42" :src="auth.user!.avatar || null" />
+                  <UserAvatar :name="auth.user!.displayName" :size="34" :src="auth.user!.avatar || null" />
                 </div>
                 <div class="min-w-0 flex-1">
-                  <p class="truncate font-display text-[15px] font-bold text-ink">{{ auth.user!.displayName }}</p>
-                  <p class="truncate text-xs text-sub">@{{ auth.user!.username }}</p>
+                  <p class="truncate font-display text-[14px] font-bold text-ink">{{ auth.user!.displayName }}</p>
+                  <p class="truncate text-[11px] text-sub">@{{ auth.user!.username }}</p>
                 </div>
                 <span class="shrink-0 text-xs font-bold text-sub transition-transform group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden="true">→</span>
               </div>
             </RouterLink>
-            <div v-else class="relative rounded-[18px] border-2 border-ink bg-honey-soft/90 p-4 shadow-[4px_5px_0_#D6E1DD]">
-              <p class="font-display text-[15px] font-bold text-ink">欢迎来到{{ siteName }}</p>
-              <p class="mt-1 text-xs leading-5 text-sub">{{ siteSubtitle }}</p>
+            <div v-else class="relative rounded-[16px] border-2 border-ink bg-honey-soft/90 px-3.5 py-3 shadow-[3px_4px_0_#D6E1DD]">
+              <p class="font-display text-[14px] font-bold text-ink">欢迎来到{{ siteName }}</p>
+              <p class="mt-0.5 text-[11px] leading-4 text-sub line-clamp-2">{{ siteSubtitle }}</p>
             </div>
 
-            <nav class="mt-5 space-y-1.5" aria-label="主导航">
-              <RouterLink
-                v-for="link in navLinks"
-                :key="link.to"
-                :to="link.to"
-                class="drawer-nav-link flex items-center justify-between rounded-full border-2 border-transparent px-4 py-2.5 text-[14px] font-bold text-sub transition hover:border-ink/20 hover:bg-honey-soft/85 hover:text-ink"
-                active-class="drawer-nav-active !border-ink !bg-honey !text-ink shadow-[3px_3px_0_#263531] -rotate-[0.6deg]"
-                @click="closeMobileMenu"
-              >
-                <span>{{ link.label }}</span>
-                <span class="drawer-nav-dot h-2 w-2 rounded-full border border-ink bg-mint opacity-0 transition-opacity" aria-hidden="true"></span>
-              </RouterLink>
-
-              <template v-if="mobileAccountLinks.length">
-                <div class="flex items-center gap-2 px-2 pt-3 pb-1">
-                  <span class="text-[11px] font-bold tracking-[0.12em] text-faint">个人与账号</span>
-                  <span class="h-px flex-1 border-t border-dashed border-ink/20"></span>
-                </div>
+            <nav class="mt-3.5" aria-label="主导航">
+              <div class="grid grid-cols-2 gap-1.5">
                 <RouterLink
-                  v-for="link in mobileAccountLinks"
+                  v-for="link in navLinks"
                   :key="link.to"
                   :to="link.to"
-                  class="drawer-nav-link flex items-center justify-between rounded-full border-2 border-transparent px-4 py-2.5 text-[14px] font-bold text-sub transition hover:border-ink/20 hover:bg-honey-soft/85 hover:text-ink"
-                  active-class="drawer-nav-active !border-ink !bg-honey !text-ink shadow-[3px_3px_0_#263531] -rotate-[0.6deg]"
+                  class="drawer-nav-link flex items-center justify-center gap-1.5 rounded-[14px] border-2 border-ink/15 bg-white/75 px-2.5 py-2 text-[13px] font-bold text-sub shadow-[2px_2px_0_rgba(214,225,221,0.75)] transition hover:border-ink/35 hover:bg-honey-soft/85 hover:text-ink"
+                  active-class="drawer-nav-active !border-ink !bg-honey !text-ink !shadow-[2px_3px_0_#263531] -rotate-[0.6deg]"
                   @click="closeMobileMenu"
                 >
-                  <span>{{ link.label }}</span>
-                  <span class="drawer-nav-dot h-2 w-2 rounded-full border border-ink bg-mint opacity-0 transition-opacity" aria-hidden="true"></span>
+                  <span class="drawer-nav-dot h-1.5 w-1.5 shrink-0 rounded-full border border-ink bg-mint opacity-0 transition-opacity" aria-hidden="true"></span>
+                  <span class="truncate">{{ link.label }}</span>
                 </RouterLink>
+              </div>
+
+              <template v-if="mobileAccountLinks.length">
+                <div class="flex items-center gap-2 px-1 pt-3 pb-1.5">
+                  <span class="text-[10.5px] font-bold tracking-[0.12em] text-faint">个人与账号</span>
+                  <span class="h-px flex-1 border-t border-dashed border-ink/20"></span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <RouterLink
+                    v-for="link in mobileAccountLinks"
+                    :key="link.to"
+                    :to="link.to"
+                    class="drawer-nav-link flex items-center justify-center gap-1.5 rounded-[14px] border-2 border-ink/15 bg-white/75 px-2.5 py-2 text-[13px] font-bold text-sub shadow-[2px_2px_0_rgba(214,225,221,0.75)] transition hover:border-ink/35 hover:bg-honey-soft/85 hover:text-ink"
+                    active-class="drawer-nav-active !border-ink !bg-honey !text-ink !shadow-[2px_3px_0_#263531] -rotate-[0.6deg]"
+                    @click="closeMobileMenu"
+                  >
+                    <span class="drawer-nav-dot h-1.5 w-1.5 shrink-0 rounded-full border border-ink bg-mint opacity-0 transition-opacity" aria-hidden="true"></span>
+                    <span class="truncate">{{ link.label }}</span>
+                  </RouterLink>
+                </div>
               </template>
             </nav>
 
-            <div v-if="!auth.isLoggedIn" class="mt-6 grid gap-2.5">
-              <RouterLink to="/login" class="btn-primary w-full" @click="closeMobileMenu">
+            <div v-if="!auth.isLoggedIn" class="mt-auto pt-4 grid grid-cols-2 gap-2">
+              <RouterLink to="/login" class="btn-primary !px-3 !py-2 !text-[13px] w-full" @click="closeMobileMenu">
                 登录
               </RouterLink>
               <RouterLink
                 v-if="registrationConfig.registration_enabled"
                 to="/register"
-                class="btn-ghost w-full"
+                class="btn-ghost !px-3 !py-2 !text-[13px] w-full"
                 @click="closeMobileMenu"
               >
                 注册
               </RouterLink>
             </div>
 
-            <button
-              v-else
-              type="button"
-              class="mt-6 w-full rounded-full border-2 border-ink/25 bg-white/80 px-4 py-2.5 text-center text-[13.5px] font-bold text-sub shadow-[2px_3px_0_#D6E1DD] transition hover:-translate-y-0.5 hover:border-blush hover:bg-red-50/90 hover:text-blush"
-              @click="logoutAndRedirect"
-            >
-              退出登录
-            </button>
+            <div v-else class="mt-auto pt-4">
+              <button
+                type="button"
+                class="w-full rounded-full border-2 border-ink/25 bg-white/80 px-4 py-2 text-center text-[13px] font-bold text-sub shadow-[2px_2px_0_#D6E1DD] transition hover:-translate-y-0.5 hover:border-blush hover:bg-red-50/90 hover:text-blush"
+                @click="logoutAndRedirect"
+              >
+                退出登录
+              </button>
+            </div>
           </div>
 
-          <div class="relative flex items-center justify-between border-t border-dashed border-ink/20 px-5 py-3.5">
-            <span class="font-hand text-[13px] text-sub">{{ siteName }} · 温暖、可爱、有社群感</span>
-            <span class="inline-block h-2 w-2 rounded-full border border-ink bg-orange" aria-hidden="true"></span>
+          <div class="relative flex items-center justify-between border-t border-dashed border-ink/20 px-4 py-2.5">
+            <span class="font-hand text-[12px] text-sub truncate">{{ siteName }} · 温暖、可爱、有社群感</span>
+            <span class="inline-block h-2 w-2 shrink-0 rounded-full border border-ink bg-orange" aria-hidden="true"></span>
           </div>
         </aside>
       </div>
@@ -641,6 +654,8 @@ onBeforeUnmount(() => {
 }
 
 .drawer-panel {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   background: rgba(250, 251, 250, 0.72);
   backdrop-filter: blur(24px) saturate(1.3);
   -webkit-backdrop-filter: blur(24px) saturate(1.3);
@@ -660,7 +675,11 @@ onBeforeUnmount(() => {
 .drawer-scroll::-webkit-scrollbar {
   display: none;
 }
+.drawer-nav-dot {
+  display: none;
+}
 .drawer-nav-active .drawer-nav-dot {
+  display: inline-block;
   opacity: 1;
 }
 

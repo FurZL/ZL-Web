@@ -4,7 +4,7 @@
  * 只执行一次：并发调用共享同一个 Promise。
  */
 import { ensureAccessToken } from './client'
-import { hasSessionMarker } from './token'
+import { getNativeRefreshToken, hasSessionMarker } from './token'
 import { useAuthStore } from '@/stores/auth'
 
 let pending: Promise<void> | null = null
@@ -15,7 +15,8 @@ export function bootstrapAuth(): Promise<void> {
   if (pending) return pending
 
   pending = (async () => {
-    if (!hasSessionMarker()) return
+    const hasNative = !!(await getNativeRefreshToken())
+    if (!hasSessionMarker() && !hasNative) return
     try {
       const token = await ensureAccessToken()
       if (!token) return
