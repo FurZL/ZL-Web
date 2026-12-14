@@ -32,6 +32,7 @@ ZL-Web/
 ├── deploy/              # Nginx / EdgeOne / systemd / 备份与验收脚本模板
 ├── docs/                # API.md / SECURITY.md / WHATFILE.md / UPDATE.md
 ├── AGENTS.md            # AI 网页设计与工程实施规范（含文档导航）
+├── PAYLOAD.md           # Android App 编译、Hybrid PQC 签名与发版手册（AI 协作专用）
 ├── DESIGN-BRIEF.md      # 页面功能与交互设计说明书
 ├── .env.example         # 环境变量模板
 ├── docker-compose.yml   # 仅用于本地开发启动 PostgreSQL + Redis
@@ -118,6 +119,7 @@ powershell -ExecutionPolicy Bypass -File frontend/android/scripts/build-release.
 ## 其他文档导航
 
 - **AI 网页设计规范与项目总入口**：[AGENTS.md](AGENTS.md)
+- **Android App 编译与发版手册**：[PAYLOAD.md](PAYLOAD.md)
 - **页面功能与设计说明**：[DESIGN-BRIEF.md](DESIGN-BRIEF.md)
 - **接口与函数契约**：[docs/API.md](docs/API.md)
 - **安全基线与风险台账**：[docs/SECURITY.md](docs/SECURITY.md)

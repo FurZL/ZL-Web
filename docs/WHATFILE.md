@@ -11,8 +11,9 @@
 |---|---|
 | `README.md` | 项目总览：核心功能、技术栈与部署边界、本地开发与生产部署指南 |
 | `AGENTS.md` | AI 网页设计与工程规范（视觉令牌、组件/框规范、页面清单与文档地图） |
+| `PAYLOAD.md` | Android App 编译、Hybrid PQC 签名、MuMu 验收与线上发布清单同步手册（面向 AI 与开发者） |
 | `DESIGN-BRIEF.md` | 页面设计说明书（各页面布局、用户角色、导航规则、色彩语义、移动端要求） |
-| `.env.example` | 环境变量模板（DATABASE_URL、REDIS_URL、COS_*、SMTP_*、OTP_*、认证 Cookie、QQ OAuth、COS_DEV_PREFIX、SECRET_KEY、PROFILE_LAYOUT_MAX_BLOCKS 等占位值，不含真实密钥） |
+| `.env.example` | 环境变量模板（DATABASE_URL、REDIS_URL、COS_*、SMTP_*、OTP_*、认证 Cookie、QQ/VDS OAuth、`NATIVE_APP_ORIGINS`、`APP_RELEASE_*`、`WEBAUTHN_*`、`ADMIN_REQUIRE_MFA`、`COS_DEV_PREFIX`、`SECRET_KEY`、`PROFILE_LAYOUT_MAX_BLOCKS` 等占位值，不含真实密钥） |
 | `.gitignore` | 项目根 Git 忽略规则（.env、__pycache__、node_modules、venv 等） |
 | `LICENSE` | 开源许可协议文件 |
 | `docker-compose.yml` | 本地开发用 PostgreSQL 16 + Redis 7 容器编排（生产不使用 Docker） |
@@ -80,9 +81,9 @@
 
 | 文件 | 用途 |
 |---|---|
-| `client.ts` | Axios 实例封装（Bearer Token、`withCredentials` Cookie、原生 App 受限端点自动附带 `X-Auth-Transport: body`、401 刷新重试、响应解包与 FastAPI 422 中文化） |
+| `client.ts` | Axios 实例封装（Bearer Token、`withCredentials` Cookie、原生 App 受限端点附带 `X-Auth-Transport: body`、安全只读 GET 离线缓存回退、区分真 401 与断网防误踢、响应解包与 FastAPI 422 中文化） |
 | `token.ts` | Token 管理（access_token 仅存内存；Web 端 refresh_token 由后端 HttpOnly Cookie 承载，原生 App 通过 Android Keystore `AES-256-GCM + AAD` 加密持久化并自动迁移清理旧明文） |
-| `bootstrap.ts` | 登录态初始化（bootstrapAuth 共享 Promise，供 App 和路由守卫等待会话恢复） |
+| `bootstrap.ts` | 登录态初始化与离线无缝回连（`bootstrapAuth` 共享 Promise 支持飞行模式 0ms 离线恢复，`resumeOnlineSession` 联网后静默换取真实 JWT 并广播页面刷新） |
 | `oauth.ts` | QQ / VDS 登录与绑定（含通用 `startOauthLogin`/`startOauthBind`/`exchangeOauthCallback`/`bindOauthWithAccount` 与 Provider 快捷封装）、本人第三方绑定查询/解绑 API 封装 |
 | `passkeys.ts` | WebAuthn / Passkeys API 封装（绑定、列举、重命名、移除、免密登录、恢复码重置与可选管理员 MFA 二次验证） |
 | `profile.ts` | 个人主页 API 封装（布局读写、发布/丢弃、主题、素材清单、匿名公开页、图片展示授权） |
@@ -105,7 +106,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `auth.ts` | 认证状态（login 支持可选 captchaToken 与可选管理员 MFA 状态返回 / applySession 同步原生刷新令牌 / setSession / logout / fetchMe、角色判断 isAdmin/isPhotographer、401 登出回调注册） |
+| `auth.ts` | 认证状态（login 支持可选 captchaToken 与可选管理员 MFA / applySession 同步原生加密刷新令牌与离线用户快照 / restoreOfflineSession / setSession / logout 清理离线缓存 / fetchMe、角色判断与真 401 登出回调） |
 | `profileLayout.ts` | 主页编辑器状态（模块/主题/素材、撤销重做、草稿读写、发布/丢弃；页面可见且数据过期时刷新统计和代理域素材，不覆盖未保存布局） |
 
 #### src/router/ — 路由
@@ -303,14 +304,14 @@
 | `ProfileEditor.vue` | 个人主页编辑页（/profile/me/edit，模块库/画布/属性/主题/预览、快捷键、离开前未保存提示、统计在前台每分钟刷新） |
 | `AccountSettings.vue` | 账号设置页（`/account/settings`，集中管理 QQ / VDS 第三方账号绑定解绑与 `PasskeyManagerCard.vue` 通行密钥/应急恢复码，由顶栏账号菜单与移动端抽屉进入） |
 | `Login.vue` | 登录页（居中紧凑手账卡片，桌面与 App 均不溢出视口；支持密码登录[滑块人机验证]、Passkey 一键免密登录、可选管理员 MFA 二次验证/应急恢复码，以及第三方登录开关下的 `QqLoginButton` / `VdsLoginButton`；注册关闭时隐藏去注册链接） |
-| `Register.vue` | 4 步分步注册向导（① 用户名实时查重 `/auth/check-username` + 昵称 + 用户协议/隐私政策独立勾选[版本 `2026-12-01`] → ② 邮箱/手机 OTP 验证[120s 冷却，随后台注册配置动态显隐] → ③ 密码设置与强度确认 → ④ 普通成员/摄影师身份与作品集提交） |
+| `Register.vue` | 4 步分步注册向导（① 用户名实时查重 `/auth/check-username` + 昵称 + 用户协议/隐私政策独立勾选[版本 `2026-12-10`] → ② 邮箱/手机 OTP 验证[120s 冷却，随后台注册配置动态显隐] → ③ 密码设置与强度确认 → ④ 普通成员/摄影师身份与作品集提交） |
 | `RegisterPending.vue` | 注册成功等待审批提示页 |
 | `ForgotPassword.vue` | 找回密码页（邮箱/手机验证、密码确认+强度校验、验证码倒计时、重置密码） |
 | `ChangePassword.vue` | 登录后修改密码页（验证当前密码、新密码强度与确认；成功后清除本地登录态） |
 | `Events.vue` | 活动页（活动列表、筛选 Tab、报名/取消/签到、候补状态显示） |
 | `DynamicPage.vue` | 动态页面渲染器（白名单 Schema 组件：hero/rich_text/image/countdown/button/notice/event_info/card/divider，未知组件忽略） |
 | `LegalPage.vue` | 法律页面（`/legal/:slug`：用户协议、隐私政策、版权声明、联系我们；含 EdgeOne/COS/QQ/VDS Account（`account.vds.pub`）/阿里云短信/飞书/Bing/Google Fonts 服务清单与官方链接、依法配合条款；联系邮箱 contact@furzl.cn） |
-| `OAuthCallback.vue` | 第三方 OAuth 回调页（`/oauth/qq` 与 `/oauth/vds`；若回调 `state` 含 `app_` 且处于网页浏览器，则自动中转唤回 `furzl://oauth/{provider}` 交回原生 App；登录/绑定模式在原生 App 下写入 `setNativeRefreshToken`，未绑定账号走滑块验证与密码绑定） |
+| `OAuthCallback.vue` | 第三方 OAuth 回调页（`/oauth/qq` 与 `/oauth/vds`；若回调 `state` 含 `app_` 且处于网页浏览器，则自动中转唤回 `furzl://oauth/{provider}` 交回原生 App；已登录绑定完成后默认回跳 `/account/settings`，登录/绑定在原生 App 下写入硬件加密 `setNativeRefreshToken`，未绑定账号走滑块验证与密码绑定） |
 | `NotFound.vue` | 404 页面 |
 
 #### src/views/admin/ — 管理后台页面
@@ -609,7 +610,7 @@
 | `test_passkeys.py` | WebAuthn / Passkeys 与可选管理员 MFA 单元测试（RP ID / Android APK Hash Origin、注册/免密登录/防重放、一次性恢复码消费与原生刷新令牌隔离） |
 | `test_audit_chain.py` | 审计日志 `SHA3-256` 哈希链单元测试（正常验链、字段篡改检出、中间删行序号断裂检出、未入链行告警） |
 
-### furry_zjut_backend.egg-info/ — pip 安装元数据（自动生成）
+### furry_zjut_backend.egg-info/ — 本地 pip 可编辑安装元数据（自动生成，已 gitignore）
 
 | 文件 | 用途 |
 |---|---|
@@ -651,7 +652,7 @@
 
 | 目录 | 用途 |
 |---|---|
-| `design/motion-v1/` | 初版动效与交互原型静态 HTML/CSS 参考稿及说明（已由 `motion-v2` 替代，仅作归档参考） |
+| `design/motion-v1/` | 初版动效与交互原型静态 HTML/CSS 参考稿及 `动效与落地说明.md`（已由 `motion-v2` 替代，仅作归档参考） |
 | `design/motion-v2/` | 纸感手账 × 薄荷暖橙视觉系统静态高保真参考稿与 `设计说明-v2.md`（不参与 `frontend` 构建） |
 
 ### docs/ 文档变更记录（2026-11-19，历史）

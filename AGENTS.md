@@ -9,6 +9,7 @@
 | 文档 | 用途 | 何时读取 / 更新 |
 |---|---|---|
 | [README.md](README.md) | **项目介绍与部署启动手册**（核心功能、技术栈、本地 Docker/前后端启动、生产部署概览） | 环境搭建、启动服务、查看端口与部署边界时读取 |
+| [PAYLOAD.md](PAYLOAD.md) | **Android App 编译、签名与发版手册**（Capacitor 9、Hybrid PQC 签发、`build-release.ps1`、MuMu 验收与防踩雷清单） | 编译、调试、重打或发版 Android APK 时必读 |
 | [DESIGN-BRIEF.md](DESIGN-BRIEF.md) | **页面功能与交互说明书**（非技术视角：各角色权限、页面清单与用户操作流程） | 设计新页面或梳理业务交互流程时必读 |
 | [docs/API.md](docs/API.md) | **前后端接口与内部函数契约**（全部 `/api/v1` 端点、错误码、`src/api/*` 与 `services/*` 索引） | 联调或修改接口前必读；新增/变更端点或字段时**必须同步更新** |
 | [docs/SECURITY.md](docs/SECURITY.md) | **安全基线与现网风险台账**（15 项基线、Cookie/OAuth 会话、代理域风险、脱敏与留存） | 涉及认证、上传、隐私、权限或安全加固时必读与同步 |

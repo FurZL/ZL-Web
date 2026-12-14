@@ -1,8 +1,6 @@
 # 安全基线
 
-上线前至少完成以下检查（对应架构文档「十二、安全基线」）：
-
-以下是目标基线，不表示均已实现或通过生产验收。当前已确认的缺口见「待完成的安全工作」。
+以下为上线与持续运维安全基线检查清单（当前已落地项与剩余待办见「待完成的安全工作」）：
 
 1. 全站 HTTPS，HSTS 按部署情况启用。
 2. CORS 只允许正式前端来源，生产禁用 `*` 搭配凭证。
@@ -44,15 +42,17 @@
 - **私钥隔离**：Release Keystore（`*.p12`）、`mldsa65-private.pkcs8.b64` 与 `frontend/android/keystore.properties` 严格排除在 Git 外，由本地离线备份目录保管；仓库内 `integrity-public.properties` 仅保存公开证书指纹与 ML-DSA-65 公钥。
 - **WebAuthn Passkeys 跨端信任**：`frontend/public/.well-known/assetlinks.json` 声明 `cn.furzl.app` 与正式 ECDSA P-384 证书指纹，后端 `WEBAUTHN_EXTRA_ORIGINS` 白名单同时允许 Web 正式源与 `android:apk-key-hash:...` 原生源；所有挑战均由 Redis 5 分钟 TTL + `GETDEL` 一次性消费，恢复码采用 HKDF `"hmac:recovery_code"` 盲哈希存储。
 
-## 待完成的安全工作（2026-12-13）
+## 待完成的安全工作（2026-12-14）
 
 - ~~滑块挑战响应包含用于校验的 `gap_x`~~（已修复：服务端 Pillow 渲染拼图，`gap_x` 仅存 Redis 不下发，并补充 `/captcha/challenge` 限流）。
 - ~~活动报名幂等键未限定活动与用户、停用账号刷新绕过、OAuth 绑定无失败锁定~~（已于 2026-12-03 修复并补齐回归测试）。
-- ~~管理员 MFA 尚未实现~~（已于 2026-12-14 上线 **WebAuthn Passkeys + 一次性应急恢复码**，默认 `ADMIN_REQUIRE_MFA=false` 不强制绑定，支持按需一键启用管理员强 MFA；成员亦可免密登录）；认证失败与安全事件尚缺完整审计。
-- 管理员对用户、设置、图片与举报、公告、活动和动态页面的修改，以及课表运营配置，已写入 PostgreSQL 审计表；管理员可按对象、动作、操作者和时间筛选。登录失败和用户个人课表/群组变更尚未覆盖。
-- 审计与业务数据库修改同事务，敏感字段只记录字段名而不记录内容；2026-12-14 起新增 **`SHA3-256` 防篡改哈希链**（`chain_seq`、`prev_hash`、`entry_hash`，写入时经 PostgreSQL 咨询锁串行封签，并提供 `GET /api/v1/admin/audit/verify` 一键验链），任何删改历史行都会断链暴露；如需抵抗数据库超管整链重算，可配合定时外部链头锚定。
-- **后量子加密定时备份（2026-12-14）**：线上已部署 `age v1.4.0` **`MLKEM768-X25519`** 后量子混合加密每日自动备份（`furry-zjut-backup.timer`，保留 14 天滚动清理）；服务器仅存公开接收者 `age1pq1...`，解密私钥仅离线保管在本地备份目录，已实测通过离线解密与 `PGDMP` 校验。
-- 图片任务已持久化并有限重试，但对象存储与数据库不是原子事务；需监控失败任务和孤儿文件；异地备份上传钩子与告警可按需接入。
+- ~~管理员 MFA 尚未实现~~（已于 2026-12-14 上线 **WebAuthn Passkeys + 一次性应急恢复码**，默认 `ADMIN_REQUIRE_MFA=false` 不强制绑定，支持管理员绑好设备后按需开启；成员亦可免密登录）。
+- ~~Android App 本地刷新令牌明文存储 / 本机 Redis 无认证 / 教务成绩快照明文落库~~（均已于 2026-12-14 加固：原生 `SecureStoragePlugin` Keystore `AES-256-GCM + AAD`、Redis 8.8.4 48 位高熵 `requirepass`、成绩单独立域 `aead:edu_grades:v1` 加密落库）。
+- **前端站点（`https://www.furzl.cn`，EdgeOne）HTTP 安全响应头**：需在 EdgeOne 控制台为前端域名补齐 `Strict-Transport-Security`、`Content-Security-Policy`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy` 与 `Permissions-Policy`（`api.furzl.cn` 已在源站 Nginx 全部补齐）。
+- **用户级安全事件审计与通知**：管理员操作已完整写入带 `SHA3-256` 哈希链的 PostgreSQL 审计表（支持 `GET /api/v1/admin/audit/verify` 一键验链）；连续登录失败锁定、改密、Passkey 增删与 OAuth 绑定解绑尚未纳入审计日志与本人邮件提醒。
+- **对象存储与原图隐私**：派生展示图/缩略图（WebP）会自动丢弃 EXIF，但公开图库直传原图仍保留拍摄 EXIF；需在 COS 控制台复核默认 **SSE-COS 服务端加密** 与 `private/` 前缀禁止匿名公开读，并按需增加原图 GPS EXIF 清洗。
+- **异地容灾与链头锚定**：线上已部署 `age v1.4.0` **`MLKEM768-X25519`** 后量子混合加密每日自动备份（`furry-zjut-backup.timer`，保留 14 天滚动清理，私钥仅离线保管），后续可接入脚本异地上传钩子，并每日归档审计链头 `head_seq + head_hash` 抵御极端情况下的整链重算。
+- 图片任务已持久化并有限重试，但对象存储与数据库不是原子事务；需持续监控失败任务和孤儿文件。
 
 ## 图片代理域风险
 
@@ -66,7 +66,7 @@
 - 注册必须分别同意《用户协议》和《隐私政策》，后端记录 `terms_version`、`privacy_version` 与 `legal_accepted_at`，不能只依赖前端勾选。
 - 涉嫌违法、侵权、危害网络安全或社区安全的内容，可依法删除、下架、限制功能或封禁账号，并保存必要记录。
 - 公安机关、检察院、法院、网信、市场监管等有权机关依法定程序提出要求时，依法保存并提供必要的账号信息、联系方式、登录日志、发布记录和文件元数据；无关第三方不得获取。
-- 第三方服务（EdgeOne、腾讯云 COS、QQ 互联、阿里云短信、飞书企业邮箱、Microsoft Bing、Google Fonts）的处理目的和官方隐私政策链接必须与实际接入保持一致，服务变更时同步更新法律页面。
+- 第三方服务（EdgeOne、腾讯云 COS、QQ 互联、VDS Account `account.vds.pub`、阿里云短信、飞书企业邮箱、Microsoft Bing、Google Fonts）的处理目的和官方隐私政策链接必须与实际接入保持一致，服务变更时同步更新法律页面。
 
 ## 敏感信息脱敏
 
@@ -77,8 +77,7 @@
 
 - 登录用户修改密码需验证当前密码；密码更新与撤销其所有刷新会话在同一数据库事务中完成，接口按 IP 限流。已签发的 Access Token 不会立即撤销，在剩余有效期内仍可使用。
 
-默认采用「短时 Access Token + HttpOnly Refresh Cookie」组合；纯 Bearer 方案作为备选。
-详见架构文档附录 B5。
+默认采用「短时 Access Token + HttpOnly Refresh Cookie」组合（原生 App 经受限白名单来源头走硬件加密 `refresh_token` 通道），接口契约详见 [API.md](API.md)。
 
 ## 信任代理与传输层加固（2026-12-14）
 

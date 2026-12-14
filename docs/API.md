@@ -552,7 +552,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | GET | `/site/footer` | 无 | 页脚配置（版权/链接/备案号） |
 | GET | `/site/legal` | 无 | 法律信息（协议/隐私/版权/联系方式） |
 
-法律页面前端路由：`/legal/terms`（用户协议）、`/legal/privacy`（隐私政策）、`/legal/copyright`（版权声明）、`/legal/contact`（联系我们）；当前版本 `2026-12-01`。隐私政策列出 EdgeOne、腾讯云 COS、QQ 互联、VDS Account（`account.vds.pub`）、阿里云短信、飞书企业邮箱、Microsoft Bing、Google Fonts 的处理目的与官方说明/隐私政策链接；用户协议包含第三方登录（含 VDS Account 身份验证与公开账号信息）、违法违规信息处置和依法配合有权机关的条款。
+法律页面前端路由：`/legal/terms`（用户协议）、`/legal/privacy`（隐私政策）、`/legal/copyright`（版权声明）、`/legal/contact`（联系我们）；当前版本 `2026-12-10`。隐私政策列出 EdgeOne、腾讯云 COS、QQ 互联、VDS Account（`account.vds.pub`）、阿里云短信、飞书企业邮箱、Microsoft Bing、Google Fonts 的处理目的与官方说明/隐私政策链接；用户协议包含第三方登录（含 VDS Account 身份验证与公开账号信息）、违法违规信息处置和依法配合有权机关的条款。
 
 `GET /site/public-config` 的 `registration_config` 结构：
 
@@ -662,12 +662,14 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | 函数/变量 | 签名 | 说明 |
 |---|---|---|
 | `api` | `axios.AxiosInstance` | 默认导出的 Axios 实例（baseURL、超时 15s、Content-Type: JSON） |
-| `request<T>(config)` | `async function(request: AxiosRequestConfig): Promise<T>` | 统一请求封装：注入 Bearer Token、自动解包 `{success, data, error}`、HTTP 异常提取后端错误消息 |
+| `request<T>(config)` | `async function(request: AxiosRequestConfig): Promise<T>` | 统一请求封装：注入 Bearer Token、自动解包 `{success, data, error}`、安全只读 GET 响应自动离线缓存与断网回退、HTTP 异常提取后端错误消息 |
+| `requestForm<T>(url, form)` | `function(url: string, form: FormData): Promise<T>` | 以 `multipart/form-data` 提交固定路径（如 PDF 课表预览），复用统一响应解包与错误处理 |
 | `formatValidationDetail(detail)` | 内部函数，`unknown -> string \| null` | 将 FastAPI 422 `detail` 校验错误数组转换为中文字段提示；不是对外 API |
+| `ensureAccessTokenDetailed()` | `async function(): Promise<RefreshOutcome>` | 静默刷新 access token 并区分 `'ok' \| 'unauthorized' \| 'network-error'`，供离线冷启动与重连判断 |
 | `ensureAccessToken()` | `async function(): Promise<string \| null>` | 确保内存有有效 access token；页面刷新后用 refresh token 静默换取新 token，避免首个 401 |
 | `setUnauthorizedHandler(fn)` | `function(fn: (() => void) \| null): void` | 注册 401 登出回调（由 auth store 注册，避免循环依赖） |
 
-**内部流程**：请求拦截器注入 `Authorization: Bearer <token>` → 响应拦截器检测 401 → 自动调 `/auth/refresh` 换新 token → 重试一次 → 失败则 `clearTokens()` + 触发 `onUnauthorized`。
+**内部流程**：请求拦截器注入 `Authorization: Bearer <token>`（原生 App 在受限认证端点附带 `X-Auth-Transport: body`） → 响应拦截器检测 401 → 自动调 `/auth/refresh` 换新 token → 重试一次 → 仅当服务端明确返回未授权时 `clearTokens()` + 触发 `onUnauthorized`（纯断网保留本地令牌与离线缓存）。
 
 错误提取优先读取响应信封 `error.message`，再读取 `detail.message` 或字符串 `detail`；FastAPI 字段校验错误数组由 `formatValidationDetail()` 映射字段名与校验提示，供页面显示可读的 422 原因。
 
@@ -688,7 +690,8 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 | 函数 | 签名 | 说明 |
 |---|---|---|
-| `bootstrapAuth()` | `(): Promise<void>` | 同一次页面生命周期仅初始化一次，并发调用共享 Promise；存在 Refresh Token 时先 ensureAccessToken 再 fetchMe，失败保持未登录。App 首屏与 requiresAuth 守卫共用 |
+| `bootstrapAuth()` | `(): Promise<void>` | 同一次页面生命周期仅初始化一次，并发调用共享 Promise；存在 Refresh Token 时先 `ensureAccessTokenDetailed` 再 `fetchMe`；飞行模式或纯断网且存在本地档案快照时 0ms 恢复离线只读态，绝不误清本地令牌 |
+| `resumeOnlineSession()` | `(): Promise<boolean>` | 网络恢复或 App 切回前台时静默换取真实 JWT、刷新站点配置并广播 `furzl-online-resumed` 原地更新页面数据，无刷新割裂感 |
 
 ## 前端 `src/api/oauth.ts` — QQ / VDS 第三方登录与绑定
 
@@ -774,6 +777,8 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `updateScheduleGroup(groupId, data)` | `(groupId: string, data: {name?: string; join_mode?: 'open' \| 'approval'}): Promise<ScheduleGroupSummary>` | `PATCH /schedule/groups/{id}` |
 | `deleteScheduleGroup(groupId)` | `(groupId: string): Promise<{message: string}>` | `DELETE /schedule/groups/{id}` |
 | `setScheduleGroupSchedule(groupId, scheduleId)` | `(groupId: string, scheduleId: string \| null): Promise<ScheduleGroupSummary>` | `PUT /schedule/groups/{id}/schedule` |
+| `getGroupAvailability(groupId, week, memberIds)` | `(string, number, string[]): Promise<GroupAvailability>` | `POST /schedule/groups/{id}/availability` |
+| `createGroupAppointment(groupId, data)` | `(string, { week, member_ids, weekday, lesson_start, title, location? }): Promise<AppointmentDetail>` | `POST /schedule/groups/{id}/appointments` |
 | `approveScheduleGroupMember(groupId, userId)` | `(groupId: string, userId: string): Promise<ScheduleGroupSummary>` | `POST /schedule/groups/{id}/members/{uid}/approve` |
 | `rejectScheduleGroupMember(groupId, userId)` | `(groupId: string, userId: string): Promise<{message: string}>` | `POST /schedule/groups/{id}/members/{uid}/reject` |
 | `removeScheduleGroupMember(groupId, userId)` | `(groupId: string, userId: string): Promise<{message: string}>` | `DELETE /schedule/groups/{id}/members/{uid}` |
@@ -1146,6 +1151,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `services/schedule_appointment.py` | 固定时间/多候选约定流转、冲突复核、日程写入与站内提醒 |
 | `services/schedule_group.py` | 课表对比群组 CRUD、邀请码加入审批、共享课表与逐人忙闲统计 |
 | `services/schedule_group_meeting.py` | 群组多人共同空闲查询与群组固定时间邀约 |
+| `services/edu_grades.py` | 教务成绩快照字段级 AEAD 加解密（`is_encrypted_grade_payload` / `encrypt_grade_rows` / `decrypt_grade_rows`，独立域 `aead:edu_grades:v1` + AAD `user_id + school_binding`，双轨兼容存量明文列表） |
 
 ### `core/security.py` — 密码学与安全核心
 

@@ -11,7 +11,7 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 1 基础工程 | Vue + FastAPI + PostgreSQL + Alembic + Redis + COS | ✅ 完成 |
-| 2 认证安全 | 注册 / 登录 / 审批 / 刷新令牌 / 权限 / 服务端滑块人机验证 / 阿里云短信 / Passkeys | ✅ 已加入 HKDF-SHA512 域分离、OAuth AEAD 加密、WebAuthn Passkeys 免密登录与可选管理员 MFA/恢复码 |
+| 2 认证安全 | 注册 / 登录 / 审批 / 刷新令牌 / 权限 / 服务端滑块人机验证 / 阿里云短信 / Passkeys | ✅ 已落地 HKDF-SHA512 域分离、OAuth 与教务成绩 AEAD 加密、WebAuthn Passkeys、可选管理员 MFA/恢复码与 Redis 强认证 |
 | 3 对象存储 | 预签名直传 + 公开读 + 图片处理（缩略图/展示图） | ✅ 完成 |
 | 4 核心业务 | Gallery 公开相册 | ✅ 完成 |
 | 4 核心业务 | 个人空间私有相册 | ✅ 完成 |
@@ -22,7 +22,7 @@
 | 6 活动系统 | 活动 / 报名 / 候补 / 签到 | ✅ 完成 |
 | 7 动态页面 | Schema 编辑器 / 发布 / 回滚 | ✅ 完成 |
 | 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | ✅ 已完成 TLS 1.3 `X25519MLKEM768` 源站加固、`age MLKEM768-X25519` 每日自动加密备份与审计日志 `SHA3-256` 防篡改哈希链 |
-| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC 完整性保护 | ✅ 首个正式签名 Release APK（2.06 MB）已在 Android 15 模拟器实测通过 |
+| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC + Keystore + 全站离线优先 | ✅ 正式签名 Release APK（2.07 MB，含 Keystore 硬件加密与飞行模式离线课表）已在 Android 15 模拟器实测通过 |
 
 ---
 
