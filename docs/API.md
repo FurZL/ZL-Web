@@ -368,7 +368,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | PUT | `/schedule/{schedule_id}/slots` | Bearer，本人 | 保存课程及个人日程；版本冲突返回 409 |
 | PUT | `/schedule/{schedule_id}/timing` | Bearer，本人 | 保存当前课表的节次作息；与 slots 共用 revision |
 | POST | `/schedule/upload-intent` | Bearer | 课表上传凭证 |
-| POST | `/schedule/upload-complete` | Bearer | 上传完成（后端下载+解析 ICS/TXT） |
+| POST | `/schedule/upload-complete` | Bearer | 提交 `bucket`、`object_key`、`original_name` 三个字符串，后端解析 ICS/TXT。首次成功返回 200 和 `ScheduleRecord`，重复提交同一对象返回 409 |
 | GET | `/schedule/{schedule_id}` | Bearer | 课表详情（含解析后的课程列表） |
 | POST | `/schedule/compare` | Bearer | 两人课表对比（空闲/同教室/冲突） |
 | GET | `/schedule/shared/{username}` | Bearer | 获取对方公开的课表 |
@@ -376,10 +376,11 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | PATCH | `/schedule/{schedule_id}` | Bearer，本人 | 课表架：重命名，或存档/恢复到历史 |
 | DELETE | `/schedule/{schedule_id}` | Bearer | 删除课表 |
 
-**编辑与日程（2026-11-18）**：
+### 课表创建、导入、编辑与日程
 
-- `POST /schedule/manual` 接受 `{ "name": "我的学期课表", "slots": [], "timing": null }`；名称去首尾空白后 1–255 字符，slots 和 timing 可省略。提供 timing 时按完整作息规则校验，并确认其节数覆盖所有课程；省略时根据课程节次生成默认作息。返回完整 `ScheduleRecord`，`format="manual"`、`is_public=false`、`is_archived=false`、`revision=0`，无需上传文件。
-- 同一个导入草稿的每次提交使用同一随机 `Idempotency-Key`（1–128 个字符）。不同用户相互独立。服务端按用户与请求标识生成课表主键，在 `parsed_json` 内保存校验后的创建请求摘要。并发及重试返回同一张表的当前内容和 201，不回滚后续编辑。相同标识更改创建内容会收到 409 `IMPORT_CONFLICT`。省略请求头仍按次创建。删除课表后去重记录一并消失。重新选择同一文件属于新的导入。
+- `POST /schedule/manual` 接受 JSON `{ "name": "我的学期课表", "slots": [], "timing": null }`。名称去首尾空白后 1–255 字符。`slots` 最多 500 条，默认空数组。`timing` 省略或为 `null` 时按课程节次生成默认作息，显式提供时必须覆盖所有课程。首次成功返回 201 和完整的 `ScheduleRecord`，初始值为 `format="manual"`、`is_public=false`、`is_archived=false`、`revision=0`。
+- 可选 HTTP 请求头 `Idempotency-Key` 为 1–128 个字符的字符串，长度不符返回 422。省略时每次新建。客户端为每份新草稿生成随机标识，重试须复用原标识和请求体。该标识不写入 JSON，也不用于 `/schedule/upload-complete`。
+- 同账号、同标识、相同校验后内容的并发提交或重试返回 201 和原表的**当前状态**，保留后续编辑。相同标识更改创建内容返回 409 `IMPORT_CONFLICT`。服务端按账号和标识生成主键，在 `parsed_json` 中保存创建请求摘要。不同账号独立，删除课表同时清除该去重记录。重新选择同一文件属于新导入。
 - 安卓在个人课表页点击读取时，可确认将校方导出的完整 PDF 发到既有 `POST /schedule/pdf-preview`。此路径受 `file_import_enabled` 控制，不传递校方会话、链接或请求参数。识别到学期不符、仅一周或解析警告时停止。若没有可核对的 PDF 学期标题，在预览中提示本人核对查询学期。安卓“只读页面”和电脑扩展在本机整理课程。
 - 网页与 App 共用预览，确认保存前不调用建表接口。可核对逐段周次、改动条目和作息。缺周次必须补齐或移除，时间重叠需确认。CSV 无法识别周次时保留该行，返回空 `weeks` 和对应行号的 `warnings`。
 - CSV 周次列含越界周、反向区间或无法识别的片段时，整行周次均需核对，避免只导入部分周。节次超出 1–24 或结束早于开始时返回 422 `CSV_INVALID_LESSON`。多余的非空列返回 422 `CSV_EXTRA_FIELDS`，含英文逗号的字段请用双引号括起。CSV 解码后遇到格式错误或单字段过长时返回 422 `CSV_INVALID`。
@@ -668,7 +669,9 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | 函数/变量 | 签名 | 说明 |
 |---|---|---|
 | `api` | `axios.AxiosInstance` | 默认导出的 Axios 实例（baseURL、超时 15s、Content-Type: JSON） |
-| `request<T>(config)` | `async function(request: AxiosRequestConfig): Promise<T>` | 统一请求封装：注入 Bearer Token、自动解包 `{success, data, error}`、安全只读 GET 响应自动离线缓存与断网回退、HTTP 异常提取后端错误消息 |
+| `request<T>(config, options?)` | `(config: AxiosRequestConfig, options?: { networkOnly?: boolean; verifyCommit?: boolean }): Promise<T>` | 注入 Bearer、解包响应、提取异常信息。两个选项默认关闭，仅供客户端使用。`networkOnly` 跳过本地 GET 缓存的写入和回退，`verifyCommit` 启用写入结果核对 |
+| `CommitUnknownError` | `class CommitUnknownError extends Error` | 开启 `verifyCommit` 后，Axios 未获响应、HTTP 408、5xx 或 409 `DUPLICATE_UPLOAD` 时抛出。调用方用 `getMySchedules(true)` 在线核对。409 `IMPORT_CONFLICT` 按普通业务错误处理 |
+| `getOfflineCacheUserId()` | `(): string \| null`，来自 `utils/offlineCache.ts` | 课表导入与列表请求用当前用户 ID 绑定 Axios 内部字段 `scheduleOwner`，发送和 401 重试时检查账号一致性。该字段不随 HTTP 请求发送 |
 | `requestForm<T>(url, form)` | `function(url: string, form: FormData): Promise<T>` | 以 `multipart/form-data` 提交固定路径（如 PDF 课表预览），复用统一响应解包与错误处理 |
 | `formatValidationDetail(detail)` | 内部函数，`unknown -> string \| null` | 将 FastAPI 422 `detail` 校验错误数组转换为中文字段提示；不是对外 API |
 | `ensureAccessTokenDetailed()` | `async function(): Promise<RefreshOutcome>` | 静默刷新 access token 并区分 `'ok' \| 'unauthorized' \| 'network-error'`，供离线冷启动与重连判断 |
@@ -767,12 +770,12 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 | 函数 | 签名 | 对应接口 |
 |---|---|---|
-| `getMySchedules(networkOnly?)` | `(networkOnly?: boolean): Promise<{items: ScheduleRecord[]}>` | `GET /schedule/mine`，传 true 时不走本地回退 |
+| `getMySchedules(networkOnly?)` | `(networkOnly?: boolean): Promise<{items: ScheduleRecord[]}>` | `GET /schedule/mine`，默认 `false`。传 `true` 时强制联网，不增加查询参数 |
 | `createScheduleUploadIntent(filename, sizeBytes)` | `(filename: string, sizeBytes: number): Promise<ScheduleUploadIntent>` | `POST /schedule/upload-intent` |
-| `completeScheduleUpload(intent, originalName)` | `intent` 只需提供 `bucket` 与 `object_key`，返回 `Promise<ScheduleRecord>` | `POST /schedule/upload-complete` |
+| `completeScheduleUpload(intent, originalName)` | `(intent: Pick<ScheduleUploadIntent, 'bucket' \| 'object_key'>, originalName: string): Promise<ScheduleRecord>` | `POST /schedule/upload-complete`，将 `originalName` 映射到 `original_name`，开启 `verifyCommit` |
 | `getSharedSchedule(username)` | `(username: string): Promise<ScheduleRecord>` | `GET /schedule/shared/{username}` |
 | `compareSchedules(slotsA, slotsB, week?)` | `week: number \| null = null`，返回 `Promise<ScheduleCompareResult>` | `POST /schedule/compare` |
-| `createManualSchedule(name, slots?, timing?, requestId?)` | `(name: string, slots?: ScheduleSlot[], timing?: ScheduleTiming, requestId?: string): Promise<ScheduleRecord>` | `POST /schedule/manual`，将 requestId 写入可选请求头 |
+| `createManualSchedule(name, slots?, timing?, requestId?)` | `(name: string, slots?: ScheduleSlot[], timing?: ScheduleTiming, requestId?: string): Promise<ScheduleRecord>` | `POST /schedule/manual`，非空 `requestId` 写入 `Idempotency-Key` 请求头，开启 `verifyCommit` |
 | `previewSchedulePdf(file)` | `(file: File): Promise<{ suggested_name: string; slots: ScheduleSlot[]; warnings: string[] }>` | `POST /schedule/pdf-preview` |
 | `previewScheduleText(file)` | `(file: File): Promise<{ suggested_name: string; slots: ScheduleSlot[]; warnings: string[]; format: 'html' \| 'csv' }>` | `POST /schedule/text-preview` |
 | `createFixedAppointment(data)` | `(data: FixedMeetupInvite): Promise<AppointmentDetail>`；`FixedMeetupInvite` 含 schedule_id、invitee_username、title、location?、week、weekday、lesson_start、lesson_end | `POST /schedule/appointments/fixed` |
@@ -871,7 +874,37 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `summarizeCurriculum(plan, rows)` | 汇总各栏目必修、选修目标和已获学分 |
 | `recommendCourses(rows, groups, term)` | 按计划学期排序未完成的必修与选修备选 |
 | `termLabel(term, startYear?)` | 展示建议修读学期。传入学年时显示学年及上下学期 |
-| `mergeScheduleSlots(slots)` | 合并现有课表课程的重复周次，保留其他独立条目 |
+| `mergeScheduleSlots(slots)` | 对每条记录的周次去重排序。仅去除类型、名称、星期、节次、地点、校区和周次都相同的重复记录，保留跨周换教室与不同周次的独立条目 |
+| `describeWeeks(weeks: number[]): string` | 去重排序并显示连续区间或单双周，空数组显示“待补周次” |
+| `conflictingWeeks(slots: ScheduleSlot[]): number[][]` | 按输入顺序返回各条目发生冲突的周次，星期、节次与实际周次同时重叠才算冲突 |
+
+### Android 教务导入
+
+Android 9 及以上通过 `frontend/src/utils/schoolSchedule.ts` 调用 Capacitor 插件 `ScheduleImport`。当 `schoolImportAvailable` 为真时，前端路由 `/schedule?import=school` 打开导入选项。该查询参数只控制弹窗，仍需本人选择入口并登录。
+
+**调用** `schoolImport.open({ id, route, allowPdf }): Promise<SchoolResult>`
+
+| 参数 | 类型 | 约束 |
+|---|---|---|
+| `id` | `string` | 每次打开生成 32 位小写十六进制随机串。仅用于校验本次回调和交接 PDF，保存时另生成草稿标识 |
+| `route` | `'webvpn' \| 'campus'` | 分别选择校外 WebVPN 和校内直连，校方入口由插件固定 |
+| `allowPdf` | `boolean` | 客户端在文件导入开启且课表架加载结束时传 `true`。原生层缺省为 `false`。此参数仅控制是否提供 PDF 选项，本人还需点击“发送并预览” |
+
+仅允许来自 `https://app.furzl.cn` 的一个活动请求。取消返回 `{ cancelled: true }`，只读页面返回 `{ id, term, slots }`，PDF 就绪返回 `{ id, term, pdf: true }`。其中 `term` 为学期文字，页面读取时可为空。系统版本不支持时插件可拒绝并返回 `UNSUPPORTED`，原生窗口中止并附原因时返回 `STOPPED`。账号或会话变化后丢弃旧结果。
+
+- `schoolSlots(value: unknown): ScheduleSlot[] | null` 校验 1–500 个条目。名称、星期（周一为 0，周日为 6）、起止节次（1–24）和周次（1–53，非空）必填，可携带地点、校区。只保留课程字段并去重排序周次，任一条不合格则整批返回 `null`。
+- `takeSchoolPdf(id: string): Promise<File>` 从主 WebView 的本机地址 `GET https://app.furzl.cn/_schedule/export.pdf` 取文件，必须带 `X-Schedule-Import: <id>`。本机拦截仅提供一次，最长 30 秒。成功返回 200、`application/pdf` 和 `Cache-Control: no-store`，标识不符、过期或再次读取返回 404。此地址不经过小站后端，无需配置代理或新增 OpenAPI 路由。
+- 读取成功后以固定文件名 `schedule.pdf`、multipart 字段 `file` 调用 [课表预览接口](#六课表-schedule)。完整文件可能含个人信息。仅在本人同意后发送，文件上限 10 MB、5 页，需要文字层。解析警告、仅一周、学期不符或条目不完整时停止，确认预览前不创建课表。详见 [教务窗口与数据边界](SECURITY.md#浙江理工大学课表导入)。
+
+### 课表导入组件与事件
+
+| 组件 | 参数与事件 |
+|---|---|
+| `SchoolImportDialog.vue` | 接收布尔值 `busy`、`offline`、`allowFile`、`readingPdf` 和错误文本 `error`。发出 `open(route: SchoolRoute)`、`file()` 或 `close()` |
+| `Step1Upload.vue` | `pendingCreation` 取 `'check'`、`'retry'` 或 `null`。布尔值 `checkingCreation` 表示正在核对。发出 `school()`、`verifyCreation()`、`discardCreation()`，对父组件暴露 `openFile()` |
+| `ScheduleImportDialog.vue` | `existingNames: string[]` 用于提示同名课表。`checking?: boolean` 为真时允许发出 `check()` 核对保存结果。`save` 携带 `{ importId, name, slots, timing }`，其中 `slots` 来自编辑后的预览 |
+| `ScheduleSlotEditor.vue`、`ScheduleShelf.vue` | 编辑器的 `importing?: boolean` 控制应用到预览，课表架的 `createDisabled?: boolean` 控制是否禁用新建按钮 |
+| `utils/native.ts` | 原生返回键派发可取消的 `window` 事件 `furzl:native-back`，弹窗调用 `preventDefault()` 后停止默认返回处理 |
 
 ## 后端核心服务函数
 
@@ -996,7 +1029,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | 函数/类 | 说明 |
 |---|---|
 | `CourseSlot`（dataclass） | 统一课程数据结构（name/location/weekday/lesson_start/lesson_end/weeks/campus） |
-| `parse_weeks(text, *, week_column=False) -> list[int]` | 按区间分别解析周次与单双周。独立周次列可用裸数字或区间 |
+| `parse_weeks(text, *, week_column=False) -> list[int]` | 分段解析单双周。`week_column=True` 用于独立周次列，允许裸数字或区间。含越界、反向区间或未识别片段时返回空列表供核对 |
 | `parse_zjut_cell(cell, weekday) -> list[CourseSlot]` | 解析 ZJUT 课表单元格 |
 | `compare(slots_a, slots_b, week=None) -> dict` | 后端按周对比课程+日程 → `{same_classroom, both_free, overlaps, week}` |
 | `parse_schedule(data, filename) -> dict` | 按文件名识别格式解析（ICS/TXT）；PDF 请使用 `schedule_pdf.py` 的预览导入，HTML/CSV 请使用 `schedule_text_import.py`，均不经上传接口保存 |
@@ -1016,7 +1049,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 
 | 函数/类 | 说明 |
 |---|---|
-| `parse_pdf_schedule(data) -> PdfParseResult` | 解析教务文字层 PDF 表格；支持同格多课、合并节次、跨页课程名拼接；返回课程、警告与建议名称 |
+| `parse_pdf_schedule(data) -> PdfParseResult` | 解析教务 PDF 文字层，支持折行星期、全角括号、同格多课、合并节次、跨页续接与“上课地点”字段。返回课程、警告与建议名称 |
 | `PdfParseResult` | `slots`、`warnings`、`suggested_name` |
 | `PdfParseError` | `code` + `message`（如 `PDF_NO_TEXT` 扫描件、`PDF_LAYOUT_UNSUPPORTED`、`PDF_NO_COURSE`） |
 
@@ -1027,6 +1060,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `parse_text_schedule(data, filename) -> TextImportResult` | 按扩展名解析 `.html/.htm/.csv`；失败抛 `ScheduleParseError` |
 | `_parse_html` | 识别「星期 × 节次」表格，展开 rowspan/colspan，解析课程名、周次、教室/校区与单双周 |
 | `_parse_csv` | 支持课程名称/星期/开始节次/结束节次/周次/地点等中英文表头别名 |
+| `_lesson_range(text, *, whole=False) -> tuple[int, int] \| None` | 默认从单元格中提取节次。CSV 使用 `whole=True` 匹配整个字段，拒绝超出 1–24 或倒置的区间 |
 | `TextImportResult` | `slots`、`warnings`、`suggested_name`、`format` |
 | `MAX_TEXT_BYTES` | 2 MB 内存解析上限 |
 
@@ -1035,9 +1069,10 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | 函数 | 说明 |
 |---|---|
 | `create_schedule_upload_intent(...) -> dict` | 课表上传凭证 |
-| `complete_schedule_upload(db, ...) -> Schedule` | 上传完成（下载文件 + 解析 + 落库） |
+| `complete_schedule_upload(db, *, user, object_key, bucket, original_name) -> Schedule` | 验证本人上传的对象，下载、解析并保存。重复和并发完成同一对象均报 `DUPLICATE_UPLOAD` |
 | `get_my_schedules(db, user) -> dict` | 我的课表列表 |
-| `create_manual_schedule(db, user, body) -> dict` | 创建私有手工课表 |
+| `create_manual_schedule(db, user, body, *, idempotency_key: str \| None = None) -> dict` | 创建私有课表。提供标识时，按用户和标识去重并核对创建内容 |
+| `_verify_import(existing, owner_id, fingerprint) -> None` | 核对原表所有者和校验后创建请求的 SHA-256 摘要，任一不符报 `IMPORT_CONFLICT` |
 | `update_schedule_slots(db, schedule_id, user, body) -> dict` | 本人编辑、行锁/版本校验和 JSONB 保存 |
 | `_schedule_to_dict(s, include_event_details=True) -> dict` | 序列化及历史字段默认值；公开读调用传 false 脱敏个人日程 |
 | `get_schedule(db, schedule_id, user) -> dict` | 课表详情（私有仅本人，公开任何人） |

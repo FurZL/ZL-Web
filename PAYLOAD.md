@@ -117,6 +117,15 @@ Set-Location android
 - Debug 包在 `AppIntegrityGuard.java` 中会检测到 `FLAG_DEBUGGABLE` 自动放行完整性校验；
 - `network_security_config.xml` 在 Debug 下允许信任用户抓包证书，但仍保持禁止明文 HTTP。
 
+### 教务导入回归
+
+Android 9（API 28）起注册 `ScheduleImport`。Gradle 以 `browser-extension/portal-parser.js` 为输入，构建时复制到 APK 的 assets。保留该文件与 `frontend/` 在仓库内的相对位置，修改共享解析器后重新构建 APK 并同步电脑扩展分发包。
+
+1. 在仓库根目录运行 `node --test frontend/tests/school-page.browser.mjs`。需安装 Chrome 和 Playwright，后者可通过 `PLAYWRIGHT_PATH` 指向本地模块。测试用合成课表覆盖网格、列表、导出和拒绝异常响应。
+2. 同步 App 资源后，在 `frontend/android/` 运行 `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`。仅调试时无需发布签名清单。
+3. 按下节选择隔离设备。验证“课表 → 从教务导入”及教务助手入口，覆盖校外 WebVPN、校内直连、取消与返回。选择“只读页面”不会触发 PDF 请求。文件导入关闭时不提供 PDF 选项。
+4. 用测试数据验证“发送并预览”、学期不符、单周、解析警告及回执丢失后的重复提交。确认保存前课表架应保持不变。真实教务登录由本人完成，验收记录中不保留个人课表、凭据或校方页面截图。详见 [教务导入安全说明](docs/SECURITY.md#浙江理工大学课表导入)。
+
 ---
 
 ## 五、构建后必做的 3 项收尾与验收
