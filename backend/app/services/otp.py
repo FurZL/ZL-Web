@@ -14,7 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.security import constant_time_equal, hash_code, hash_token
+from app.core.security import (
+    hash_code,
+    hash_target,
+    target_hash_candidates,
+    verify_code_hash,
+)
 
 
 def _normalize_target(target: str) -> str:
@@ -54,12 +59,13 @@ async def send_otp(
     now = datetime.now(timezone.utc)
 
 
-    # 发送冷却：同一 target+purpose 两次发送之间至少间隔 otp_cooldown_seconds
+    # 发送冷却：同一 target+purpose 两次发送之间至少间隔 otp_cooldown_seconds（双轨匹配新旧盲索引）
+    target_candidates = target_hash_candidates(target)
     latest = (
         await db.scalars(
             select(VerificationChallenge)
             .where(
-                VerificationChallenge.target_hash == hash_token(target),
+                VerificationChallenge.target_hash.in_(target_candidates),
                 VerificationChallenge.purpose == purpose,
             )
             .order_by(VerificationChallenge.created_at.desc())
@@ -94,7 +100,7 @@ async def send_otp(
     # 作废该 target+purpose 下未消费的旧验证码
     pending = await db.scalars(
         select(VerificationChallenge).where(
-            VerificationChallenge.target_hash == hash_token(target),
+            VerificationChallenge.target_hash.in_(target_candidates),
             VerificationChallenge.purpose == purpose,
             VerificationChallenge.status == "pending",
         )
@@ -103,7 +109,7 @@ async def send_otp(
         old.status = "expired"
 
     challenge = VerificationChallenge(
-        target_hash=hash_token(target),
+        target_hash=hash_target(target),
         purpose=purpose,
         channel=channel,
         code_hash=hash_code(code),
@@ -133,12 +139,12 @@ async def verify_otp(
     target = _normalize_target(target)
     now = datetime.now(timezone.utc)
 
-    # 取最新的 pending 挑战并加行锁，防并发重放
+    # 取最新的 pending 挑战并加行锁，防并发重放（兼容新盲索引与发布过渡期旧哈希）
     challenge = (
         await db.scalars(
             select(VerificationChallenge)
             .where(
-                VerificationChallenge.target_hash == hash_token(target),
+                VerificationChallenge.target_hash.in_(target_hash_candidates(target)),
                 VerificationChallenge.purpose == purpose,
                 VerificationChallenge.status == "pending",
             )
@@ -161,7 +167,7 @@ async def verify_otp(
         await db.commit()
         raise OtpError("TOO_MANY_ATTEMPTS", "尝试次数过多，请重新发送验证码")
 
-    if not constant_time_equal(challenge.code_hash, hash_code(code)):
+    if not verify_code_hash(challenge.code_hash, code):
         challenge.attempts += 1
         await db.commit()
         raise OtpError("CODE_INVALID", "验证码错误")

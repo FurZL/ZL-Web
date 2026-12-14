@@ -11,6 +11,7 @@ from app.api.deps import get_current_user
 from app.api.v1.endpoints.profile import router as profile_router
 from app.api.v1.endpoints import profile as profile_endpoint
 from app.core.config import settings
+from app.core.security import derive_subkey
 from app.core.database import get_db
 from app.models.image import ProfileImage, StoredObject
 from app.models.profile_layout import ProfileLayout
@@ -290,13 +291,14 @@ def test_private_media_capability_and_public_revocation(profile_api, seed_blocks
         decode_access_token(ticket)
     assert client.get(private_url.replace("thumb?", "original?")).status_code == 404
     assert client.get(private_url + "bad").status_code == 404
-    claims = jwt.decode(ticket, settings.secret_key, algorithms=["HS256"])
+    media_key = derive_subkey("jwt:profile_media")
+    claims = jwt.decode(ticket, media_key, algorithms=["HS256"])
     claims["exp"] = datetime.now(UTC) - timedelta(seconds=1)
-    expired = jwt.encode(claims, settings.secret_key, algorithm="HS256")
+    expired = jwt.encode(claims, media_key, algorithm="HS256")
     assert client.get(private_url.replace(ticket, expired)).status_code == 404
     claims["exp"] = datetime.now(UTC) + timedelta(minutes=1)
     claims["sub"] = "other"
-    wrong_owner = jwt.encode(claims, settings.secret_key, algorithm="HS256")
+    wrong_owner = jwt.encode(claims, media_key, algorithm="HS256")
     assert client.get(private_url.replace(ticket, wrong_owner)).status_code == 404
 
     client.put("/api/v1/profile/me/layout", json={"blocks": seed_blocks})

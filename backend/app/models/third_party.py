@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,8 +25,8 @@ class UserThirdParty(Base):
     provider_type: Mapped[str] = mapped_column(String(32), default="oauth")
     provider_user_id: Mapped[str] = mapped_column(String(128), index=True)
     unionid: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
-    access_token: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    refresh_token: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    access_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

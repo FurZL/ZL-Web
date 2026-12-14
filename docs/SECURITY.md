@@ -23,6 +23,8 @@
 ## 当前会话与 OAuth 实现
 
 - Access Token 默认 15 分钟，仅保存在前端内存；Refresh Token 默认 7 天，由后端写入 `HttpOnly` Cookie（`Path=/api/v1/auth`，生产 `Secure`，默认 `SameSite=Lax`），前端不读取、不持久化令牌。
+- **HKDF-SHA512 域分离与盲索引（2026-12-14）**：主密钥 `SECRET_KEY` 通过 `HKDF-SHA512` 派生彼此隔离的独立业务子密钥，分别用于 Access Token JWT（`jwt:access`）、私有相册媒体票据 JWT（`jwt:profile_media`）、刷新令牌哈希（`hmac:refresh_token`）、OTP 验证码哈希（`hmac:otp_code`）、OTP 目标盲索引（`hmac:otp_target`）及 OAuth 令牌字段加密（`aead:oauth_token:v1`）；各链路支持新旧双轨平滑校验，确保发版零掉线、零裂图、零在途验证码失效。
+- **第三方 OAuth 令牌字段级 AEAD 加密（2026-12-14）**：`user_third_parties` 表的 `access_token` / `refresh_token` 扩列为 `TEXT` 并使用 **`AES-256-GCM` + AAD（绑定 `user_id + provider + field`）** 加密落库（带版本前缀 `enc:v1:`），防止数据库泄露后令牌明文外泄或跨账号密文替换；登录与凭据绑定成功后同时检测 `Argon2id` 参数并透明重哈希升级旧密码哈希。
 - 前端只保存 `localStorage.auth_session=1` 作为“可能已登录”的标记；退出登录、刷新失败或服务端撤销会话后清除。
 - Cookie 刷新和登出按 `FRONTEND_ORIGINS` 严格校验 Origin，缺失时检查 Referer；登录请求带 Origin 时也校验。无 Cookie 的显式 refresh body 客户端不依赖此校验。CORS 必须限定来源并允许凭据，禁止 `* + credentials`。
 - 每次刷新轮换令牌；重放已撤销令牌会撤销同一会话族，PostgreSQL 事务锁串行化同族刷新。浏览器支持 Web Locks 时跨标签页串行刷新；不支持时并发可能触发重放保护，需要重新登录。已签发 Access Token 在过期前仍有效。

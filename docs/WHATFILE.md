@@ -389,7 +389,7 @@
 | `config.py` | Pydantic Settings 配置（环境变量、连接与第三方服务；含认证 Cookie、QQ OAuth 与 VDS OAuth 配置项、COS_DEV_PREFIX、SMTP_*、OTP_*；PROFILE_LAYOUT_MAX_BLOCKS 默认 16） |
 | `database.py` | SQLAlchemy 2.x 异步引擎 / Base / get_db 依赖（AsyncSession 工厂） |
 | `redis.py` | Redis 连接池（异步 redis.asyncio，限流/缓存用，含 close_redis） |
-| `security.py` | 密码哈希（Argon2id）与 JWT 生成/验证（Access Token 签发与解码） |
+| `security.py` | 密码学核心：HKDF-SHA512 域分离、AES-256-GCM + AAD 字段级加解密、Argon2id 密码哈希与透明重哈希、带域密钥 HMAC 刷新令牌哈希与 OTP 盲索引（含双轨平滑兼容） |
 | `permissions.py` | RBAC 权限定义与校验（角色 → 权限映射、逐请求校验函数） |
 | `logging.py` | 结构化日志配置（日志格式、脱敏过滤器：密码/OTP/Cookie/Token 等） |
 
@@ -531,7 +531,8 @@
 | `versions/f28c7d34a901_legacy_session_default.py` | 旧版实例写入会话时提供数据库端会话族默认值 |
 | `versions/a8c4e2f19b03_add_user_uid.py` | 为用户表新增按创建时间递增的唯一短编号 `uid`（序列 `users_uid_seq`，从 1 开始） |
 | `versions/b9d5f3a21c04_add_user_ip_fields.py` | 为用户表新增 `register_ip`（注册 IP）与 `last_login_ip`（最后登录 IP） |
-| `versions/88e5c3214afd_private_grade_snapshots.py` | 当前 head，新增按用户唯一的 `edu_grade_snapshots` |
+| `versions/88e5c3214afd_private_grade_snapshots.py` | 新增按用户唯一的 `edu_grade_snapshots` |
+| `versions/c7a1e9b42d18_widen_third_party_tokens_to_text.py` | 当前 head，将 `user_third_parties.access_token` 与 `refresh_token` 由 `VARCHAR(512)` 无锁扩列为 `TEXT` 以承载 AES-256-GCM AEAD 密文 |
 
 ### scripts/ — 运维/测试脚本
 
@@ -539,6 +540,7 @@
 |---|---|
 | `create_admin.py` | 管理员初始化脚本：账号不存在时创建；账号已存在时确保 `admin` 角色、`active` 状态和 `is_active=true`；仅传入 `--reset-password` 时重置密码 |
 | `reconcile_image_jobs.py` | 默认只统计未入队图片；旧 Worker 完全停止后可显式执行幂等补偿 |
+| `encrypt_third_party_tokens.py` | 幂等回填脚本：将存量 `user_third_parties` 中的明文 OAuth 令牌加密升级为 `enc:v1:`（AES-256-GCM + AAD） |
 | `cos_smoke_test.py` | COS 连通性冒烟测试（验证 SecretId/SecretKey/Bucket 配置正确） |
 | `setup_cos_cors.py` | 配置 COS 桶 CORS 规则（允许前端直传 PUT/POST，前端上传必需） |
 | `setup_cos_public_read.py` | 配置 COS public/ 前缀公有读策略（公开图片可匿名访问） |
@@ -583,6 +585,7 @@
 | `test_change_password.py` | 修改密码测试（当前密码校验、强度/一致性检查及仅撤销本人其他会话） |
 | `test_image_delete.py` | 图片删除权限与对象存储清理测试（本人可删、他人禁止越权删除） |
 | `test_native_auth.py` | 原生 App 认证与安全测试（`NATIVE_APP_ORIGINS` + `X-Auth-Transport: body` 隔离、`/auth/check-username`、OAuth `app_` state 标记与刷新令牌隔离、`/app/release` 离线签名清单读取） |
+| `test_crypto_hardening.py` | 后端密码学加固单元测试（HKDF-SHA512 域分离、AES-256-GCM + AAD 防替换/防篡改、盲索引与刷新/OTP/JWT 双轨平滑兼容、Argon2id 重哈希检测） |
 
 ### furry_zjut_backend.egg-info/ — pip 安装元数据（自动生成）
 

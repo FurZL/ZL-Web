@@ -13,7 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.redis import redis
-from app.core.security import hash_token
+from app.core.security import (
+    decrypt_secret,
+    encrypt_secret,
+    hash_password,
+    hash_token,
+    password_needs_rehash,
+)
 from app.models.third_party import UserThirdParty
 from app.models.user import User, UserSession
 from app.providers.qq import OAuthError, QqOAuthProvider
@@ -25,6 +31,23 @@ OAUTH_PENDING_TTL_SECONDS = 600
 APP_STATE_PREFIX = "app_"
 SUPPORTED_PROVIDERS = {"qq", "vds"}
 PROVIDER_LABELS = {"qq": "QQ", "vds": "VDS 账户"}
+
+
+def _oauth_token_aad(user_id: uuid.UUID, provider: str, field: str) -> bytes:
+    """将第三方令牌密文与归属用户、渠道与字段名强绑定，防止跨行密文替换攻击。"""
+    return f"third_party:{user_id}:{provider}:{field}".encode()
+
+
+def encrypt_third_party_token(
+    value: str | None, *, user_id: uuid.UUID, provider: str, field: str
+) -> str | None:
+    return encrypt_secret(value, aad=_oauth_token_aad(user_id, provider, field))
+
+
+def decrypt_third_party_token(
+    value: str | None, *, user_id: uuid.UUID, provider: str, field: str
+) -> str | None:
+    return decrypt_secret(value, aad=_oauth_token_aad(user_id, provider, field))
 
 
 def _state_key(token: str) -> str:
@@ -267,6 +290,18 @@ async def exchange_and_resolve(
                 f"该 {label} 已绑定其他账号",
                 status_code=409,
             )
+        enc_access = encrypt_third_party_token(
+            oauth_profile.get("access_token"),
+            user_id=user.id,
+            provider=provider,
+            field="access_token",
+        )
+        enc_refresh = encrypt_third_party_token(
+            oauth_profile.get("refresh_token"),
+            user_id=user.id,
+            provider=provider,
+            field="refresh_token",
+        )
         if existing is None:
             token_expires_at = _expires_at(oauth_profile.get("expires_in"))
             db.add(
@@ -275,16 +310,16 @@ async def exchange_and_resolve(
                     provider=provider,
                     provider_user_id=provider_user_id,
                     unionid=unionid,
-                    access_token=oauth_profile.get("access_token"),
-                    refresh_token=oauth_profile.get("refresh_token"),
+                    access_token=enc_access,
+                    refresh_token=enc_refresh,
                     expires_at=token_expires_at,
                     raw_profile=oauth_profile.get("raw_profile") or {},
                 )
             )
         else:
             existing.unionid = unionid
-            existing.access_token = oauth_profile.get("access_token")
-            existing.refresh_token = oauth_profile.get("refresh_token")
+            existing.access_token = enc_access
+            existing.refresh_token = enc_refresh
             existing.expires_at = _expires_at(oauth_profile.get("expires_in"))
             existing.raw_profile = oauth_profile.get("raw_profile") or {}
             existing.updated_at = _now()
@@ -408,6 +443,9 @@ async def bind_with_credentials(
                 raw_profile={},
             )
         )
+
+    if password_needs_rehash(user.hashed_password):
+        user.hashed_password = hash_password(password)
 
     user.last_login_at = _now()
     if client_ip is not None:

@@ -30,6 +30,11 @@
 
 ### 2026-12
 
+- **2026-12-14：后端第一批前沿密码学加固（HKDF-SHA512 域分离 + AES-256-GCM/AAD + 盲索引 + Argon2id 自动重哈希）**：
+  - 升级 `backend/app/core/security.py`：引入基于 `HKDF-SHA512` 的多域子密钥派生（隔离 Access JWT、私有相册媒体票据 JWT、Refresh Token HMAC、OTP 验证码、OTP 目标盲索引与 OAuth AEAD 密钥）。
+  - 为 `UserThirdParty.access_token` / `refresh_token` 落地字段级 **`AES-256-GCM` + AAD（绑定 `user_id + provider + field`）** 加密落库（前缀 `enc:v1:`），新增 PostgreSQL 零锁扩列迁移 `c7a1e9b42d18_widen_third_party_tokens_to_text.py` 与幂等存量加密脚本 `scripts/encrypt_third_party_tokens.py`。
+  - 全链路采用“新轨写入 + 双轨平滑校验”确保在线用户零掉线、私有相册零裂图、在途 OTP 零中断，并在密码登录与凭据绑定成功时自动执行 `Argon2id` 透明重哈希升级；新增 `tests/test_crypto_hardening.py`（全套单测 191 passed），已无缝发布至线上并完成存量加密迁移。
+
 - **2026-12-14：`ZL-FUR` Capacitor Android 客户端、移动端交互精修与 Hybrid PQC 完整性体系（`appui`）**：
   - **Capacitor 9 Android 工程与原生壳**：搭建 `frontend/android/`（包名 `cn.furzl.app`、应用名 `ZL-FUR`、`https://app.furzl.cn` 虚拟源、Android 15+ Predictive Back、浅色状态栏、双击返回退出提示、课表离线快照 `offlineSchedule.ts` 与 `EduClient` 桌面扩展提示）。
   - **移动端与 App 原生体验精修**：新增固定底部 5-Tab 玻璃手账底栏（`AppTabBar.vue`）、仅作用于 `<main>` 的轻弹性回弹手势（`useContentBounce.ts` + 原生关闭 WebView 边缘拉伸）、紧凑双列竖屏侧栏与退出置底、通知面板视口防溢出；重做居中固定视口登录页与 4 步分步注册向导（含 `GET /api/v1/auth/check-username` 实时查重），并收紧 App 端卡片与输入框比例。

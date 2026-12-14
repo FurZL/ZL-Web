@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 from app.api.deps import rate_limit
 from app.api.v1.endpoints import auth as auth_endpoints
 from app.core.config import Settings, settings
-from app.core.security import hash_code, hash_token, verify_password
+from app.core.security import hash_code, hash_target, hash_token, verify_password
 from app.models.event import Event
 from app.models.user import User, UserSession, VerificationChallenge
 from app.services import audit as audit_service
@@ -216,7 +216,7 @@ def test_third_party_auth_uses_atomic_getdel(monkeypatch):
 def test_verify_otp_locks_challenge_with_for_update():
     captured_stmts = []
     challenge = VerificationChallenge(
-        target_hash=hash_token("user@example.com"),
+        target_hash=hash_target("user@example.com"),
         purpose="reset",
         channel="email",
         code_hash=hash_code("123456"),
