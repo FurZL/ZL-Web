@@ -12,7 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import settings
-from app.core.security import hash_token
+from app.core.security import hash_target
 from app.models.user import VerificationChallenge
 from app.providers.email.smtp import _build_html
 from app.providers.qq import QqOAuthError, QqOAuthProvider
@@ -85,7 +85,7 @@ def test_send_otp_failure_does_not_leave_cooldown(monkeypatch):
 
                         row = await db.scalar(
                             select(VerificationChallenge).where(
-                                VerificationChallenge.target_hash == hash_token(target)
+                                VerificationChallenge.target_hash == hash_target(target)
                             )
                         )
                         assert row is None

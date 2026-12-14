@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.security import derive_subkey
 from app.models.image import ProfileImage, StoredObject
 from app.models.profile_layout import ProfileLayout
 from app.models.user import User
@@ -33,7 +34,7 @@ def media_url(
         "sub": str(image.owner_id), "image": str(image.id), "variant": variant,
         "scope": scope, "purpose": "profile_media", "iat": now,
         "exp": now + timedelta(seconds=settings.private_url_ttl_seconds),
-    }, settings.secret_key, algorithm="HS256")
+    }, derive_subkey("jwt:profile_media"), algorithm="HS256")
     base = settings.public_api_base_url.rstrip("/")
     return f"{base}{settings.api_v1_prefix}/profile/media/{image.id}/{variant}?ticket={token}"
 
@@ -41,7 +42,21 @@ def media_url(
 async def resolve_media(db: AsyncSession, image_id: uuid.UUID, variant: str, ticket: str):
     not_found = HTTPException(status_code=404, detail="图片不存在或链接已失效")
     try:
-        claims = jwt.decode(ticket, settings.secret_key, algorithms=["HS256"], options={"require": ["exp", "iat", "sub"]})
+        try:
+            claims = jwt.decode(
+                ticket,
+                derive_subkey("jwt:profile_media"),
+                algorithms=["HS256"],
+                options={"require": ["exp", "iat", "sub"]},
+            )
+        except jwt.InvalidSignatureError:
+            # 双轨兼容：平滑承接发布过渡期尚未过期的旧媒体票据（最长 15 分钟）
+            claims = jwt.decode(
+                ticket,
+                settings.secret_key,
+                algorithms=["HS256"],
+                options={"require": ["exp", "iat", "sub"]},
+            )
     except jwt.PyJWTError:
         raise not_found
     if (claims.get("purpose") != "profile_media" or claims.get("image") != str(image_id)

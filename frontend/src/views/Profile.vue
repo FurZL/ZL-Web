@@ -8,6 +8,7 @@ import UploadPrivateDialog from '@/components/profile/UploadPrivateDialog.vue'
 import EditProfileDialog from '@/components/profile/EditProfileDialog.vue'
 import ProfileRenderer from '@/components/profile/ProfileRenderer.vue'
 import ProfileMediaPickerDialog from '@/components/profile/ProfileMediaPickerDialog.vue'
+import PasskeyManagerCard from '@/components/PasskeyManagerCard.vue'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import { getMyLayout, getProfilePage, getPublicUserSummary } from '@/api/profile'
 import { deleteMyThirdPartyBinding, getMyThirdPartyBindings, startQqBind, startVdsBind } from '@/api/oauth'
@@ -15,6 +16,7 @@ import { request } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { useDialog } from '@/composables/useDialog'
 import { useSiteConfig } from '@/composables/useSiteConfig'
+import { openOAuthAuthorizeUrl } from '@/utils/native'
 import type {
   OauthProviderId,
   ProfileBlock,
@@ -234,7 +236,10 @@ async function onBindCaptchaVerified(token: string) {
   }
   try {
     const data = await BIND_STARTERS[provider](token, '/profile')
-    window.location.href = data.authorize_url
+    await openOAuthAuthorizeUrl(data.authorize_url, () => {
+      bindingPending.value = null
+      activeBindProvider.value = null
+    })
   } catch (e) {
     showToast(e instanceof Error ? e.message : `绑定 ${PROVIDER_LABELS[provider]} 失败`)
     bindingPending.value = null
@@ -544,6 +549,8 @@ function goBack() {
           </div>
         </div>
       </div>
+
+      <PasskeyManagerCard />
 
       <div class="mt-10 flex flex-wrap items-center justify-between gap-3">
         <div>

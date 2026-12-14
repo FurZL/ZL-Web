@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
             "X-CSRF-Token",
             "X-Request-ID",
             "Idempotency-Key",
+            "X-Auth-Transport",
         ],
         expose_headers=["X-Request-ID", "Retry-After"],
         max_age=600,

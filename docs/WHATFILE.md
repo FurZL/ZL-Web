@@ -34,7 +34,9 @@
 | `env.d.ts` | TypeScript 环境声明（Vite import.meta.env 类型 + *.vue 模块声明） |
 | `.env.development` | 开发环境变量（VITE_API_BASE_URL → http://localhost:8000/api/v1） |
 | `.env.production` | 生产环境变量（VITE_API_BASE_URL） |
-| `.gitignore` | 前端 Git 忽略规则（dist、node_modules 等） |
+| `.env.app` | 原生 App 构建环境变量（`VITE_API_BASE_URL=https://api.furzl.cn/api/v1`、`VITE_APP_MODE=1`） |
+| `capacitor.config.ts` | Capacitor 9 原生工程配置（包名 `cn.furzl.app`、应用名 `ZL-FUR`、`https://app.furzl.cn` 虚拟源与浅色状态栏配置） |
+| `.gitignore` | 前端 Git 忽略规则（dist、node_modules 等；显式放行 `.env.app`） |
 | `scripts/generate-sitemap.mjs` | 构建后生成 `dist/sitemap.xml` 与 `dist/robots.txt`；只收录首页、社团介绍、图片展示、活动和四个法律页面，排除登录、管理后台、个人主页等私密路由 |
 
 ### frontend/public/ — 静态资源（原样输出到 dist/）
@@ -55,6 +57,7 @@
 | `fonts/HarmonyOS_Sans_SC_Regular.woff2` | 鸿蒙简体中文 Regular（子集化 295KB / 1,258 字形，覆盖项目前后端文案字符） |
 | `fonts/HarmonyOS_Sans_SC_Bold.woff2` | 鸿蒙简体中文 Bold（子集化 292KB / 1,258 字形） |
 | `oauth/qq-symbol.png` | QQ 互联官方透明扁平企鹅图标（250×300 RGBA，用于登录页与个人空间绑定按钮） |
+| `.well-known/assetlinks.json` | Android Digital Asset Links 声明（绑定 `cn.furzl.app` 与正式 ECDSA P-384 签名指纹，用于网页与 App 共享 Passkeys 及 App Links） |
 
 ### dev/ — 开发演示
 
@@ -80,6 +83,7 @@
 | `token.ts` | Token 管理（access_token 仅存内存；refresh_token 由后端 HttpOnly Cookie 承载，前端只维护本地会话标记） |
 | `bootstrap.ts` | 登录态初始化（bootstrapAuth 共享 Promise，供 App 和路由守卫等待会话恢复） |
 | `oauth.ts` | QQ / VDS 登录与绑定（含通用 `startOauthLogin`/`startOauthBind`/`exchangeOauthCallback`/`bindOauthWithAccount` 与 Provider 快捷封装）、本人第三方绑定查询/解绑 API 封装 |
+| `passkeys.ts` | WebAuthn / Passkeys API 封装（绑定、列举、重命名、移除、免密登录、恢复码重置与可选管理员 MFA 二次验证） |
 | `profile.ts` | 个人主页 API 封装（布局读写、发布/丢弃、主题、素材清单、匿名公开页、图片展示授权） |
 | `schedule.ts` | 课表 API（上传、手工创建、编辑保存、课表架命名/存档/排序、PDF/HTML/CSV 预览、群组创建/加入/审批/共享/对比、对比页固定时间约定、读取、按周对比、可见性、删除） |
 | `site.ts` | 站点/公告 API（公开配置/页脚/法律/社团介绍/公告 CRUD/管理设置读写） |
@@ -115,6 +119,7 @@
 |---|---|
 | `index.ts` | 组合式函数统一导出入口（预留） |
 | `useDialog.ts` | 全局对话框（`showToast` 轻量提示 3 秒消失 + `showConfirm` 确认弹窗 Promise 化，替代 alert/confirm） |
+| `useContentBounce.ts` | 原生 App / 移动端内容区轻弹性回弹手势（仅作用于 `<main>`，顶栏与底栏固定不拉伸） |
 | `useMotion.ts` | 动效钩子（滚动揭示 `[data-reveal]` / `.reveal-img`、3D 倾斜 `data-tilt`、磁吸 `data-magnetic`、视差与异步 DOM 监听） |
 | `useSiteConfig.ts` | 站点配置 composable（从 /site/public-config 拉取站点名称/副标题/注册门控/第三方登录开关，同步 document.title） |
 
@@ -124,6 +129,10 @@
 |---|---|
 | `index.ts` | 工具函数统一导出入口（预留） |
 | `statusStyles.ts` | 全站状态徽章配色共享常量（MODERATION/EVENT/PAGE/REG/ANNOUNCEMENT_STATUS），替代各组件重复 statusMap 定义 |
+| `native.ts` | Capacitor 原生桥接（状态栏、Android 硬件返回键双击退出、触觉反馈、Chrome Custom Tabs OAuth 授权、`furzl://` 深链路由与 Preferences 存储封装） |
+| `appIntegrity.ts` | 原生 `AppIntegrityPlugin` 前端桥接（读取 Hybrid PQC 启动校验状态、拉取 `/app/release` 并经原生 ML-DSA-65 验签核对官方更新源） |
+| `offlineSchedule.ts` | 课表本地离线快照缓存工具（App 断网或弱网时自动降级展示最近同步课表） |
+| `passkey.ts` | 统一 Passkey 适配层（Web 端调用 `navigator.credentials`，Android App 端桥接原生 `PasskeyPlugin` / Credential Manager） |
 
 #### src/layouts/ — 布局组件
 
@@ -137,7 +146,10 @@
 |---|---|
 | `SliderCaptcha.vue` | 滑块拼图人机验证组件（Bing 壁纸背景、自适应窄屏尺寸、Pointer Events + 触摸拖拽、打开时收起软键盘、CSS background-image 拼图块） |
 | `AppDialog.vue` | 全局对话框 UI（Toast 滑入提示 + Confirm 玻璃卡片弹窗，挂载于 App.vue） |
-| `AppHeader.vue` | 顶部导航栏（桌面横向导航与账号下拉菜单；`lg` 以下右侧抽屉导航，含主导航、账号入口、登录/注册/退出，支持遮罩/Esc/路由切换关闭与滚动锁定）；头像旁消息铃铛，公告/待处理邀请未读红点与通知面板 |
+| `AppTabBar.vue` | 移动端 / 原生 App 固定底部 5-Tab 玻璃手账导航栏（首页 / 课表 / 活动 / 图库 / 我的或登录，支持触觉反馈） |
+| `AppUpdateDialog.vue` | 原生 App 经 ML-DSA-65 验签的官方版本更新提示弹窗（支持可选更新与最低版本强制升级，展示官方安装包 SHA-256） |
+| `PasskeyManagerCard.vue` | 个人空间通行密钥（Passkeys）手账管理卡片（添加设备、重命名、移除及管理员一次性应急恢复码查看/重置） |
+| `AppHeader.vue` | 顶部导航栏（桌面横向导航与账号下拉菜单；`lg` 以下右侧紧凑双列手账玻璃抽屉，退出按钮置底，消息铃铛与通知面板视口边界防溢出） |
 | `AppFooter.vue` | 页脚（从 /site/footer API 拉取版权/备案/协议链接；请求失败或链接为空时回退到四个法律页面） |
 | `UserAvatar.vue` | 用户头像组件（支持真实头像图片 + 首字母圆形回退、可调尺寸、渐变背景、加载失败自动回退） |
 | `ImageLightbox.vue` | 图片详情弹窗（大图展示、描述、拍摄者、下载按钮，Gallery 与私有相册共用） |
@@ -248,6 +260,22 @@
 | `StatsBlock.vue` | 入圈天数、公开图库图片数模块 |
 | `SandboxBlock.vue` | 点击加载自定义 HTML，使用 iframe sandbox 与 CSP 隔离 |
 
+### frontend/android/ — Capacitor Android 原生工程（`ZL-FUR` / `cn.furzl.app`）
+
+| 文件 | 用途 |
+|---|---|
+| `frontend/android/app/build.gradle` | Android 应用模块构建配置（compileSdk 37、v2+v3 Release 签名、R8 混淆压缩、Bouncy Castle 1.87 依赖与 `BuildConfig` 公开安全锚点注入） |
+| `frontend/android/app/proguard-rules.pro` | R8 / ProGuard 规则（保留 Capacitor 插件注解与 Bouncy Castle ML-DSA-65 / SHA3-512 轻量类，裁切未用算法） |
+| `frontend/android/integrity-public.properties` | 公开完整性锚点（ECDSA P-384 证书 SHA-256/512 指纹与 ML-DSA-65 公钥 SPKI，不含任何私钥） |
+| `frontend/android/app/src/main/AndroidManifest.xml` | Android 清单（`furzl://` 深链 Intent Filter、Android 15+ Predictive Back、禁明文、禁备份与网络安全配置引用） |
+| `frontend/android/app/src/main/res/xml/network_security_config.xml` | 网络安全配置（全局禁 HTTP 明文、Release 仅信任系统根证书并启用 Certificate Transparency，Debug 允许抓包调试） |
+| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin`、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
+| `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityGuard.java` | Hybrid PQC 原生完整性守护（`SigningInfo` ECDSA P-384 双指纹常量时间校验 + NIST FIPS 204 ML-DSA-65 验签 + `assets/public` 全量 SHA3-512 校验） |
+| `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` ML-DSA-65 验签能力） |
+| `frontend/android/app/src/main/java/cn/furzl/app/PasskeyPlugin.java` | Capacitor 自定义原生插件（直接调用 Android 14/15 原生 `android.credentials.CredentialManager`，零 GMS 强依赖支持系统/第三方 Passkey 提供商） |
+| `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 构建与离线签名工具（生成 ML-DSA-65 密钥对、对 `assets/public` 生成 SHA3-512 清单并签发 `integrity.pqc.sig`、离线签发与校验 `release-manifest`） |
+| `frontend/android/scripts/build-release.ps1` | 一键打包脚本（自动同步前端、ML-DSA-65 签发资源清单、构建 ECDSA P-384 v2+v3 Release APK、`apksigner` 验签并生成后端签名发布清单） |
+
 #### src/components/profile/editor/ — 主页编辑器面板
 
 | 文件 | 用途 |
@@ -335,8 +363,10 @@
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
 | `health.py` | 存活检查及 PostgreSQL/Redis 就绪检查（失败或超时返回 503） |
-| `auth.py` | 认证端点（POST /auth/register[注册门控+密码强度+协议同意]、verify/email、verify/phone、login/refresh/logout 写入或清除 HttpOnly Refresh Cookie、logout-all、password/forgot、password/reset、password/change、GET /me） |
-| `oauth.py` | QQ OAuth 端点（providers、start、bind-start、callback、bind；state/临时凭证存 Redis，callback 可写 Refresh Cookie） |
+| `app_release.py` | 原生 App 官方版本清单端点（`GET /app/release`，返回离线 ML-DSA-65 签名的最新版本元数据与安装包 SHA-256，服务端零私钥） |
+| `auth.py` | 认证端点（`GET /auth/check-username` 实时查重、POST /auth/register[注册门控+密码强度+协议同意]、verify/email、verify/phone、login/refresh/logout 写入或清除 HttpOnly Refresh Cookie 且对受信任原生 App 来源支持 `X-Auth-Transport: body`、logout-all、password/forgot、password/reset、password/change、GET /me） |
+| `passkeys.py` | WebAuthn / Passkeys 端点（设备绑定/列举/重命名/移除、成员免密登录、可选管理员 MFA 二次验证与一次性应急恢复码） |
+| `oauth.py` | QQ / VDS OAuth 端点（providers、start/bind-start 按原生来源附加 `app_` state 前缀、callback/bind 写入 Refresh Cookie 并对受信任原生 App 来源支持 `X-Auth-Transport: body`） |
 | `images.py` | 公开图片端点（GET /images 列表、GET /images/{id} 详情、POST upload-intent、upload-complete、DELETE 删除、POST 举报、GET 下载） |
 | `profile.py` | 个人空间端点（资料/相册/头像、布局 GET/PUT/publish/discard、主题 PUT、素材 GET、图片展示授权 PATCH、匿名公开主页 GET、本人第三方绑定 GET/DELETE） |
 | `schedule.py` | 课表、约饭与日期日程端点（手工创建、本人编辑保存、上传、读取、按周对比、可见性、公开查询、删除）；课表架重命名/存档/排序（PATCH、PUT /order）；PDF/HTML/CSV 预览（POST /pdf-preview、POST /text-preview，内存解析、不落库） |
@@ -365,7 +395,7 @@
 | `config.py` | Pydantic Settings 配置（环境变量、连接与第三方服务；含认证 Cookie、QQ OAuth 与 VDS OAuth 配置项、COS_DEV_PREFIX、SMTP_*、OTP_*；PROFILE_LAYOUT_MAX_BLOCKS 默认 16） |
 | `database.py` | SQLAlchemy 2.x 异步引擎 / Base / get_db 依赖（AsyncSession 工厂） |
 | `redis.py` | Redis 连接池（异步 redis.asyncio，限流/缓存用，含 close_redis） |
-| `security.py` | 密码哈希（Argon2id）与 JWT 生成/验证（Access Token 签发与解码） |
+| `security.py` | 密码学核心：HKDF-SHA512 域分离、AES-256-GCM + AAD 字段级加解密、Argon2id 密码哈希与透明重哈希、带域密钥 HMAC 刷新令牌哈希与 OTP 盲索引（含双轨平滑兼容） |
 | `permissions.py` | RBAC 权限定义与校验（角色 → 权限映射、逐请求校验函数） |
 | `logging.py` | 结构化日志配置（日志格式、脱敏过滤器：密码/OTP/Cookie/Token 等） |
 
@@ -384,6 +414,7 @@
 | `base.py` | 通用字段混入（TimestampMixin：created_at / updated_at） |
 | `user.py` | User（用户名/邮箱/手机/密码/bio/avatar/角色/状态/摄影师申请、terms_version/privacy_version/legal_accepted_at）、UserSession（刷新令牌会话）、VerificationChallenge（验证码挑战） |
 | `third_party.py` | UserThirdParty（用户与 QQ / VDS 等第三方账号的绑定关系、OpenID/UnionID/sub、第三方令牌与原始资料、时间戳） |
+| `passkey.py` | UserPasskey（WebAuthn 公钥凭证、`sign_count`、`aaguid`、同步标志与设备名）与 UserRecoveryCode（一次性应急恢复码盲哈希） |
 | `image.py` | StoredObject（对象存储元数据）、Image（公开图片）、ProfileImage（私有相册图片，新增默认 false 的 is_displayable 展示授权） |
 | `image_job.py` | 图片处理任务、重试状态与租约 |
 | `edu_grades.py` | 每个小站账号唯一的私有成绩快照、学校绑定摘要和修订版本 |
@@ -419,6 +450,7 @@
 | `audit.py` | 管理操作的同事务审计，白名单记录状态变化并隐藏正文与敏感值 |
 | `reports.py` | 图片举报分页查询、处理与下架，同事务更新状态并记录审计 |
 | `third_party_auth.py` | QQ / VDS 第三方登录与绑定服务（Redis state / PKCE code_verifier 与 pending 凭证、身份解析、绑定关系查询/解绑、OAuth 开关校验、会话签发） |
+| `passkey.py` | WebAuthn / Passkeys 业务服务（`py_webauthn` 注册/登录验签、Redis 一次性挑战、Android `apk-key-hash` Origin 校验、可选管理员 MFA 与恢复码管理） |
 | `otp.py` | OTP 验证码服务（生成/发送/校验；哈希存储、短时效、单次使用、用途隔离、OTP_DEV_MODE 开发模式） |
 | `image.py` | 图片服务（上传意图：MIME 白名单/随机 Object Key/预签名 URL；上传完成：HEAD 复核/落库；列表/删除） |
 | `image_processing.py` | 图片处理服务（下载原图 → 解码校验/防解压炸弹 → 生成 2000px 展示图 + 800px 缩略图 WebP → 上传派生图） |
@@ -507,7 +539,9 @@
 | `versions/f28c7d34a901_legacy_session_default.py` | 旧版实例写入会话时提供数据库端会话族默认值 |
 | `versions/a8c4e2f19b03_add_user_uid.py` | 为用户表新增按创建时间递增的唯一短编号 `uid`（序列 `users_uid_seq`，从 1 开始） |
 | `versions/b9d5f3a21c04_add_user_ip_fields.py` | 为用户表新增 `register_ip`（注册 IP）与 `last_login_ip`（最后登录 IP） |
-| `versions/88e5c3214afd_private_grade_snapshots.py` | 当前 head，新增按用户唯一的 `edu_grade_snapshots` |
+| `versions/88e5c3214afd_private_grade_snapshots.py` | 新增按用户唯一的 `edu_grade_snapshots` |
+| `versions/c7a1e9b42d18_widen_third_party_tokens_to_text.py` | 将 `user_third_parties.access_token` 与 `refresh_token` 由 `VARCHAR(512)` 无锁扩列为 `TEXT` 以承载 AES-256-GCM AEAD 密文 |
+| `versions/d4f8c2a19e30_add_passkeys_and_recovery_codes.py` | 当前 head，新建 `user_passkeys` 与 `user_recovery_codes` 表支撑 WebAuthn Passkeys 与可选管理员 MFA |
 
 ### scripts/ — 运维/测试脚本
 
@@ -515,6 +549,7 @@
 |---|---|
 | `create_admin.py` | 管理员初始化脚本：账号不存在时创建；账号已存在时确保 `admin` 角色、`active` 状态和 `is_active=true`；仅传入 `--reset-password` 时重置密码 |
 | `reconcile_image_jobs.py` | 默认只统计未入队图片；旧 Worker 完全停止后可显式执行幂等补偿 |
+| `encrypt_third_party_tokens.py` | 幂等回填脚本：将存量 `user_third_parties` 中的明文 OAuth 令牌加密升级为 `enc:v1:`（AES-256-GCM + AAD） |
 | `cos_smoke_test.py` | COS 连通性冒烟测试（验证 SecretId/SecretKey/Bucket 配置正确） |
 | `setup_cos_cors.py` | 配置 COS 桶 CORS 规则（允许前端直传 PUT/POST，前端上传必需） |
 | `setup_cos_public_read.py` | 配置 COS public/ 前缀公有读策略（公开图片可匿名访问） |
@@ -558,6 +593,9 @@
 | `test_bugfixes_batch1.py` | 异常与并发稳定性回归测试（`parse_weeks` 上限、SMTP HTML 转义、`busy_intervals` 越界保护、QQ OAuth 502 包装、OTP 发送失败不误锁冷却） |
 | `test_change_password.py` | 修改密码测试（当前密码校验、强度/一致性检查及仅撤销本人其他会话） |
 | `test_image_delete.py` | 图片删除权限与对象存储清理测试（本人可删、他人禁止越权删除） |
+| `test_native_auth.py` | 原生 App 认证与安全测试（`NATIVE_APP_ORIGINS` + `X-Auth-Transport: body` 隔离、`/auth/check-username`、OAuth `app_` state 标记与刷新令牌隔离、`/app/release` 离线签名清单读取） |
+| `test_crypto_hardening.py` | 后端密码学加固单元测试（HKDF-SHA512 域分离、AES-256-GCM + AAD 防替换/防篡改、盲索引与刷新/OTP/JWT 双轨平滑兼容、Argon2id 重哈希检测） |
+| `test_passkeys.py` | WebAuthn / Passkeys 与可选管理员 MFA 单元测试（RP ID / Android APK Hash Origin、注册/免密登录/防重放、一次性恢复码消费与原生刷新令牌隔离） |
 
 ### furry_zjut_backend.egg-info/ — pip 安装元数据（自动生成）
 
@@ -588,7 +626,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 默认 OpenAPI 的 136 个路径 / 160 个方法端点及函数索引，包括社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
+| `API.md` | 默认 OpenAPI 的 148 个路径 / 173 个方法端点及函数索引，包括 WebAuthn Passkeys、原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
 | `SECURITY.md` | 安全基线（上线前 15 项检查清单、日志脱敏规则、HttpOnly Cookie 会话、OAuth/代理域注意事项） |
 | `UPDATE.md` | 开发进度与历史版本更新记录 |

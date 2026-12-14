@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "cn.furzl.app",
+      "sha256_cert_fingerprints": [
+        "CC:C6:A8:35:8A:91:B5:65:DA:5D:37:A9:8C:98:E8:CD:0E:F8:D5:73:66:92:28:DD:9E:9E:BC:53:5D:C2:1B:12"
+      ]
+    }
+  }
+]

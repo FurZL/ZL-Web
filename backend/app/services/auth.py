@@ -20,9 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import (
+    derive_subkey,
     generate_token,
     hash_password,
     hash_token,
+    password_needs_rehash,
+    token_hash_candidates,
     verify_password,
 )
 from app.models.user import User, UserSession
@@ -38,20 +41,41 @@ class AuthError(Exception):
 
 # ---------- Token ----------
 
-def create_access_token(user_id: uuid.UUID, role: str) -> str:
+def create_access_token(
+    user_id: uuid.UUID,
+    role: str,
+    *,
+    amr: list[str] | None = None,
+) -> str:
     now = datetime.now(timezone.utc)
-    payload = {
+    payload: dict = {
         "sub": str(user_id),
         "role": role,
         "purpose": "access",
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_ttl_minutes),
     }
-    return jwt.encode(payload, settings.secret_key, algorithm="HS256")
+    if amr:
+        payload["amr"] = amr
+    return jwt.encode(payload, derive_subkey("jwt:access"), algorithm="HS256")
 
 
 def decode_access_token(token: str) -> dict:
-    payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"], options={"require": ["exp", "sub"]})
+    try:
+        payload = jwt.decode(
+            token,
+            derive_subkey("jwt:access"),
+            algorithms=["HS256"],
+            options={"require": ["exp", "sub"]},
+        )
+    except jwt.InvalidSignatureError:
+        # 双轨兼容：允许发布过渡期尚未过期的旧主密钥签发 Access Token（最长 15 分钟自然清空）
+        payload = jwt.decode(
+            token,
+            settings.secret_key,
+            algorithms=["HS256"],
+            options={"require": ["exp", "sub"]},
+        )
     if payload.get("purpose") != "access":
         cutoff = settings.legacy_access_token_issued_before
         issued = payload.get("iat")
@@ -98,6 +122,14 @@ def _send_email_notification(to: str, subject: str, template: str, username: str
 
 
 # ---------- 注册 ----------
+
+async def is_username_available(db: AsyncSession, username: str) -> bool:
+    """检查用户名是否尚未被注册（用于分步注册第一步预检）。"""
+    cleaned = username.strip()
+    if len(cleaned) < 3 or len(cleaned) > 64:
+        return False
+    return not await _username_exists(db, cleaned)
+
 
 async def register_user(
     db: AsyncSession,
@@ -221,6 +253,26 @@ async def login(
             raise AuthError("PENDING_APPROVAL", "账号尚未通过审批，请耐心等待", 403)
         raise AuthError("ACCOUNT_DISABLED", "账号已被禁用", 403)
 
+    if password_needs_rehash(user.hashed_password):
+        user.hashed_password = hash_password(password)
+
+    # 仅在显式开启 ADMIN_REQUIRE_MFA=true 且该管理员已绑定 Passkey 时触发二次验证（默认不强制）
+    if settings.admin_require_mfa and user.role in {"admin", "super_admin"}:
+        from app.services import passkey as passkey_service
+
+        if await passkey_service.user_has_passkeys(db, user.id):
+            await db.commit()
+            mfa_token = await passkey_service.create_pending_mfa(
+                user_id=user.id,
+                client_ip=client_ip,
+                user_agent=user_agent,
+            )
+            return {
+                "mfa_required": True,
+                "mfa_token": mfa_token,
+                "user_hint": user.username,
+            }
+
     user.last_login_at = datetime.now(timezone.utc)
     if client_ip is not None:
         user.last_login_ip = client_ip
@@ -228,7 +280,7 @@ async def login(
         from app.utils import mask_ip
         ip_masked = mask_ip(client_ip)
 
-    access_token = create_access_token(user.id, user.role)
+    access_token = create_access_token(user.id, user.role, amr=["pwd"])
     refresh_token = _create_refresh_token()
 
     session = UserSession(
@@ -272,9 +324,9 @@ async def _find_by_account(db: AsyncSession, account: str) -> User | None:
 # ---------- 刷新令牌轮换 ----------
 
 async def refresh_tokens(db: AsyncSession, refresh_token: str) -> dict:
-    token_hash = hash_token(refresh_token)
+    candidates = token_hash_candidates(refresh_token)
     session = await db.scalar(
-        select(UserSession).where(UserSession.refresh_token_hash == token_hash)
+        select(UserSession).where(UserSession.refresh_token_hash.in_(candidates))
     )
 
     if session is None:
@@ -283,7 +335,7 @@ async def refresh_tokens(db: AsyncSession, refresh_token: str) -> dict:
     # Serialize all generations in the family, including replay of an older token.
     await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(session.family_id), 0))))
     session = await db.scalar(
-        select(UserSession).where(UserSession.refresh_token_hash == token_hash)
+        select(UserSession).where(UserSession.id == session.id)
         .with_for_update().execution_options(populate_existing=True)
     )
 
@@ -332,7 +384,7 @@ async def refresh_tokens(db: AsyncSession, refresh_token: str) -> dict:
 async def revoke_session(db: AsyncSession, refresh_token: str) -> None:
     session = await db.scalar(
         select(UserSession).where(
-            UserSession.refresh_token_hash == hash_token(refresh_token)
+            UserSession.refresh_token_hash.in_(token_hash_candidates(refresh_token))
         )
     )
     if session and session.revoked_at is None:

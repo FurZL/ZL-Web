@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useDialog } from '@/composables/useDialog'
 import { fetchSiteConfig, useSiteConfig } from '@/composables/useSiteConfig'
+import { useAuthStore } from '@/stores/auth'
+import { loadOfflineSchedules, saveOfflineSchedules } from '@/utils/offlineSchedule'
 import Step1Upload from '@/components/schedule/Step1Upload.vue'
 import Step2Partner from '@/components/schedule/Step2Partner.vue'
 import Step3Result from '@/components/schedule/Step3Result.vue'
@@ -36,6 +38,7 @@ import type { CalendarEntry, AppointmentDetail, CompareFreeSlot, ScheduleCompare
 
 const step = ref(1)
 const route = useRoute()
+const auth = useAuthStore()
 const { showToast, showConfirm } = useDialog()
 const { scheduleConfig } = useSiteConfig()
 
@@ -43,6 +46,7 @@ const { scheduleConfig } = useSiteConfig()
 const mySchedules = ref<ScheduleRecord[]>([])
 const activeSchedule = ref<ScheduleRecord | null>(null)
 const loadingMine = ref(true)
+const offlineBannerAt = ref<string | null>(null)
 const browserScheduleImport = ref<{ id: string; schedule: { name: string; slots: ScheduleSlot[] } } | null>(null)
 const browserScheduleImportSaving = ref(false)
 const browserScheduleImportError = ref('')
@@ -69,6 +73,10 @@ async function loadMine() {
     const data = await getMySchedules()
     const schedules = data.items.map(normalizeSchedule)
     mySchedules.value = schedules
+    offlineBannerAt.value = null
+    if (auth.user?.id) {
+      void saveOfflineSchedules(auth.user.id, data.items)
+    }
     const firstCurrent = schedules.find(item => !item.is_archived) ?? null
     if (activeSchedule.value) {
       const fresh = schedules.find(item => item.id === activeSchedule.value!.id)
@@ -77,7 +85,20 @@ async function loadMine() {
       activeSchedule.value = firstCurrent
     }
   } catch (e) {
-    showToast(e instanceof Error ? e.message : '课表加载失败')
+    const cached = auth.user?.id ? await loadOfflineSchedules(auth.user.id) : null
+    if (cached && cached.items.length) {
+      const schedules = cached.items.map(normalizeSchedule)
+      mySchedules.value = schedules
+      activeSchedule.value = schedules.find(item => !item.is_archived) ?? schedules[0] ?? null
+      offlineBannerAt.value = new Date(cached.savedAt).toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    } else {
+      showToast(e instanceof Error ? e.message : '课表加载失败')
+    }
   } finally {
     loadingMine.value = false
   }
@@ -861,6 +882,15 @@ async function compareGroupMember(payload: GroupComparePayload) {
         </div>
         <span v-if="i < 2" class="h-0 min-w-6 flex-1 border-t-2 border-dashed border-[#C4D6D0] sm:min-w-12"></span>
       </template>
+    </div>
+
+    <!-- 离线缓存提示 -->
+    <div v-if="offlineBannerAt" class="note-card pinned mb-5 flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+      <div class="min-w-0">
+        <p class="font-bold text-ink">离线模式 · 正在展示本机缓存课表</p>
+        <p class="text-xs text-sub mt-0.5">上次同步于 {{ offlineBannerAt }}，恢复网络后可随时重新拉取。</p>
+      </div>
+      <button type="button" class="btn-sm-primary shrink-0" :disabled="loadingMine" @click="loadMine">重新同步</button>
     </div>
 
     <!-- Step 1 -->

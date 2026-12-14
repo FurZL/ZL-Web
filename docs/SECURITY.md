@@ -23,6 +23,8 @@
 ## 当前会话与 OAuth 实现
 
 - Access Token 默认 15 分钟，仅保存在前端内存；Refresh Token 默认 7 天，由后端写入 `HttpOnly` Cookie（`Path=/api/v1/auth`，生产 `Secure`，默认 `SameSite=Lax`），前端不读取、不持久化令牌。
+- **HKDF-SHA512 域分离与盲索引（2026-12-14）**：主密钥 `SECRET_KEY` 通过 `HKDF-SHA512` 派生彼此隔离的独立业务子密钥，分别用于 Access Token JWT（`jwt:access`）、私有相册媒体票据 JWT（`jwt:profile_media`）、刷新令牌哈希（`hmac:refresh_token`）、OTP 验证码哈希（`hmac:otp_code`）、OTP 目标盲索引（`hmac:otp_target`）及 OAuth 令牌字段加密（`aead:oauth_token:v1`）；各链路支持新旧双轨平滑校验，确保发版零掉线、零裂图、零在途验证码失效。
+- **第三方 OAuth 令牌字段级 AEAD 加密（2026-12-14）**：`user_third_parties` 表的 `access_token` / `refresh_token` 扩列为 `TEXT` 并使用 **`AES-256-GCM` + AAD（绑定 `user_id + provider + field`）** 加密落库（带版本前缀 `enc:v1:`），防止数据库泄露后令牌明文外泄或跨账号密文替换；登录与凭据绑定成功后同时检测 `Argon2id` 参数并透明重哈希升级旧密码哈希。
 - 前端只保存 `localStorage.auth_session=1` 作为“可能已登录”的标记；退出登录、刷新失败或服务端撤销会话后清除。
 - Cookie 刷新和登出按 `FRONTEND_ORIGINS` 严格校验 Origin，缺失时检查 Referer；登录请求带 Origin 时也校验。无 Cookie 的显式 refresh body 客户端不依赖此校验。CORS 必须限定来源并允许凭据，禁止 `* + credentials`。
 - 每次刷新轮换令牌；重放已撤销令牌会撤销同一会话族，PostgreSQL 事务锁串行化同族刷新。浏览器支持 Web Locks 时跨标签页串行刷新；不支持时并发可能触发重放保护，需要重新登录。已签发 Access Token 在过期前仍有效。
@@ -31,11 +33,22 @@
 - `QQ_APP_ID` / `QQ_APP_KEY` 与 `VDS_APP_ID` / `VDS_APP_SECRET` 只从环境变量或 Secret 注入，不写入 `site_settings`、不返回前端；后台 Provider 测试只返回是否配置与回调地址。
 - 登录、刷新令牌（校验 `status == "active" and is_active`）、绑定、解绑和 OAuth 开始/完成均校验账号状态；未审批/禁用账号不能绕过审批。
 
+## 原生 Android App（ZL-FUR）安全基线（2026-12-14）
+
+- **原生刷新令牌严格隔离**：仅当请求 `Origin` 命中后端白名单 `NATIVE_APP_ORIGINS`（默认 `https://app.furzl.cn,capacitor://localhost`）且显式携带请求头 `X-Auth-Transport: body` 时，`/auth/login`、`/auth/refresh`、`/auth/oauth/{provider}/callback` 与 `/auth/oauth/{provider}/bind` 才在响应体下发 `refresh_token`，由 Capacitor 原生 `@capacitor/preferences` 持久化；普通 Web 浏览器（`www.furzl.cn`）无论是否伪造请求头均强制保持 HttpOnly Cookie 模式，JSON 永不暴露 `refresh_token`。
+- **Hybrid PQC 启动完整性自检（ECDSA P-384 + NIST FIPS 204 ML-DSA-65 + SHA3-512）**：
+  - 正式 APK 使用高熵随机生成的 **ECDSA P-384（`secp384r1`）** 密钥签名，启用 **APK Signature Scheme v2 + v3**（禁用陈旧 v1 JAR 签名）；构建期同时使用离线 **ML-DSA-65** 私钥对全量 `assets/public` Web 产物的 **SHA3-512** 清单（含包名、版本号、APK 证书双指纹与根摘要）签发 `assets/integrity.pqc.sig`。
+  - 原生启动守护（`AppIntegrityGuard.java`）在 Release 构建下强制执行常量时间双指纹校验（`SigningInfo` SHA-256 + SHA-512）、ML-DSA-65 后量子验签与全量 Web 文件哈希/注入校验；任一失败立即阻断 WebView 加载并提示从官网重新下载（Debug 构建自动放行便于开发）。
+- **离线签名版本与官方源校验**：`GET /api/v1/app/release` 仅分发离线 ML-DSA-65 私钥预先签名的公开清单文件（`/opt/furry-zjut/shared/app-release.json` + `.pqc.sig`），**生产服务器不存放任何签名私钥**；App 启动后经原生 `AppIntegrityPlugin.verifyReleaseManifest()` 验签通过且核对证书指纹一致后才展示官方更新提示与安装包 SHA-256。
+- **网络安全配置与构建加固**：`network_security_config.xml` 全局禁用明文 HTTP（`cleartextTrafficPermitted="false"`）、关闭系统备份（`allowBackup="false"`）、Release 仅信任系统根证书（阻断用户自装 MITM 抓包证书）并启用 Android 原生 **Certificate Transparency（CT）**；Release 启用 R8 代码混淆与资源压缩（`minifyEnabled` / `shrinkResources`）。
+- **私钥隔离**：Release Keystore（`*.p12`）、`mldsa65-private.pkcs8.b64` 与 `frontend/android/keystore.properties` 严格排除在 Git 外，由本地离线备份目录保管；仓库内 `integrity-public.properties` 仅保存公开证书指纹与 ML-DSA-65 公钥。
+- **WebAuthn Passkeys 跨端信任**：`frontend/public/.well-known/assetlinks.json` 声明 `cn.furzl.app` 与正式 ECDSA P-384 证书指纹，后端 `WEBAUTHN_EXTRA_ORIGINS` 白名单同时允许 Web 正式源与 `android:apk-key-hash:...` 原生源；所有挑战均由 Redis 5 分钟 TTL + `GETDEL` 一次性消费，恢复码采用 HKDF `"hmac:recovery_code"` 盲哈希存储。
+
 ## 待完成的安全工作（2026-12-13）
 
 - ~~滑块挑战响应包含用于校验的 `gap_x`~~（已修复：服务端 Pillow 渲染拼图，`gap_x` 仅存 Redis 不下发，并补充 `/captcha/challenge` 限流）。
 - ~~活动报名幂等键未限定活动与用户、停用账号刷新绕过、OAuth 绑定无失败锁定~~（已于 2026-12-03 修复并补齐回归测试）。
-- 管理员 MFA 尚未实现；认证失败与安全事件尚缺完整审计。
+- ~~管理员 MFA 尚未实现~~（已于 2026-12-14 上线 **WebAuthn Passkeys + 一次性应急恢复码**，默认 `ADMIN_REQUIRE_MFA=false` 不强制绑定，支持按需一键启用管理员强 MFA；成员亦可免密登录）；认证失败与安全事件尚缺完整审计。
 - 管理员对用户、设置、图片与举报、公告、活动和动态页面的修改，以及课表运营配置，已写入 PostgreSQL 审计表；管理员可按对象、动作、操作者和时间筛选。登录失败和用户个人课表/群组变更尚未覆盖。
 - 审计与业务数据库修改同事务，敏感字段只记录字段名而不记录内容；记录不是不可篡改账本，数据库管理员仍可修改或删除，需靠独立权限及备份/外部归档增强保护。
 - 图片任务已持久化并有限重试，但对象存储与数据库不是原子事务；需监控失败任务和孤儿文件。加密备份脚本支持外部上传钩子；生产加密密钥、异地存储、告警和恢复演练尚需配置和实测。

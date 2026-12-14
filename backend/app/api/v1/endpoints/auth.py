@@ -10,7 +10,7 @@ import logging
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -59,6 +59,15 @@ def _refresh_cookie_opts() -> dict:
         "secure": settings.auth_cookie_secure or settings.is_production,
         "samesite": settings.auth_cookie_samesite,
     }
+
+
+def _wants_body_refresh(request: Request) -> bool:
+    """仅允许受信任的原生 App 来源（如 Capacitor https://app.furzl.cn）使用显式 body 刷新令牌。"""
+    if request.headers.get("x-auth-transport", "").strip().lower() != "body":
+        return False
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    allowed = {o.strip().rstrip("/") for o in settings.native_origins}
+    return bool(origin and origin in allowed)
 
 
 def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
@@ -110,6 +119,22 @@ async def send_phone_code(
         logger.exception("发送重置验证码失败")
         raise HTTPException(status_code=500, detail={"code": "SEND_FAILED", "message": "验证码发送失败"})
     return ok(result)
+
+
+@router.get("/check-username")
+async def check_username(
+    username: str = Query(..., min_length=3, max_length=64),
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(rate_limit("check_username", 20, 60)),
+):
+    cleaned = username.strip()
+    if len(cleaned) < 3:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "USERNAME_INVALID", "message": "用户名至少需要 3 个字符"},
+        )
+    available = await auth_service.is_username_available(db, cleaned)
+    return ok({"available": available, "message": "用户名可用" if available else "用户名已被占用"})
 
 
 @router.post("/register")
@@ -196,7 +221,10 @@ async def login(
         )
     except AuthError as exc:
         raise error_to_http(exc)
-    _set_refresh_cookie(response, result.pop("refresh_token"))
+    if result.get("mfa_required"):
+        return ok(result)
+    if not _wants_body_refresh(request):
+        _set_refresh_cookie(response, result.pop("refresh_token"))
     return ok(result)
 
 
@@ -221,7 +249,10 @@ async def refresh(
         result = await auth_service.refresh_tokens(db, refresh_token)
     except AuthError as exc:
         raise error_to_http(exc)
-    _set_refresh_cookie(response, result.pop("refresh_token"))
+    if result.get("mfa_required"):
+        return ok(result)
+    if not _wants_body_refresh(request):
+        _set_refresh_cookie(response, result.pop("refresh_token"))
     return ok(result)
 
 

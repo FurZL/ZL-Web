@@ -1,40 +1,53 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterView, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import AppFooter from '@/components/AppFooter.vue'
 import AppHeader from '@/components/AppHeader.vue'
+import AppTabBar from '@/components/AppTabBar.vue'
 import AppDialog from '@/components/AppDialog.vue'
+import AppUpdateDialog from '@/components/AppUpdateDialog.vue'
 import { bootstrapAuth } from '@/api/bootstrap'
+import { attachContentBounce } from '@/composables/useContentBounce'
 import { useGradeSync } from '@/stores/gradeSync'
+import { ROOT_TAB_PATHS, initNativeShell, isNativeApp } from '@/utils/native'
 
+const route = useRoute()
 const router = useRouter()
 const gradeSync = useGradeSync()
 const detachGrades = gradeSync.attach()
+const nativeApp = isNativeApp()
+const showTabBarSpace = computed(() => !route.path.startsWith('/admin') && route.path !== '/profile/me/edit')
+const isFixedViewportPage = computed(() => route.path === '/login' || route.path === '/register')
 
 const wipeCovering = ref(false)
 const showToTop = ref(false)
 const toTopBottom = ref(22)
 const pawWalkTransform = ref('translateY(0px) rotate(-10deg)')
 const pawCursorRef = ref<HTMLElement | null>(null)
+const mainRef = ref<HTMLElement | null>(null)
 const pawCursorVisible = ref(false)
 const pawCursorGrow = ref(false)
 const pawCursorPressed = ref(false)
 let wipeTimer: ReturnType<typeof setTimeout> | null = null
 let scrollAnimId: number | null = null
 let cursorCleanup: (() => void) | null = null
+let nativeCleanup: (() => void) | null = null
+let bounceCleanup: (() => void) | null = null
 
 function updateToTopVisibility() {
   const maxScroll = document.documentElement.scrollHeight - window.innerHeight
   const progress = maxScroll > 0 ? Math.max(0, Math.min(1, window.scrollY / maxScroll)) : 0
   showToTop.value = maxScroll > 0 && progress >= 0.3
   pawWalkTransform.value = `translateY(${(progress * 54).toFixed(1)}px) rotate(${(progress * 20 - 10).toFixed(1)}deg)`
+  const isMobileViewport = window.innerWidth < 1024 && showTabBarSpace.value
+  const baseBottom = isMobileViewport ? 84 : 22
   const footer = document.querySelector('footer')
   if (footer) {
     const rect = footer.getBoundingClientRect()
     const visibleFooter = Math.max(0, window.innerHeight - rect.top)
-    toTopBottom.value = 22 + visibleFooter
+    toTopBottom.value = baseBottom + visibleFooter
   } else {
-    toTopBottom.value = 22
+    toTopBottom.value = baseBottom
   }
 }
 
@@ -72,7 +85,8 @@ function scrollSlowlyToTop() {
 const removeBeforeEach = router.beforeEach((to, from, next) => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const inAdminTabs = to.path.startsWith('/admin') && from.path.startsWith('/admin')
-  if (reduce || !from.name || to.path === from.path || inAdminTabs) {
+  const isMobileTabSwitch = window.innerWidth < 1024 && ROOT_TAB_PATHS.has(to.path) && ROOT_TAB_PATHS.has(from.path)
+  if (reduce || nativeApp || isMobileTabSwitch || !from.name || to.path === from.path || inAdminTabs) {
     next()
     return
   }
@@ -102,10 +116,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('touchstart', cancelSmoothScroll)
   cancelSmoothScroll()
   cursorCleanup?.()
+  nativeCleanup?.()
+  bounceCleanup?.()
   if (wipeTimer) clearTimeout(wipeTimer)
 })
 
 onMounted(() => {
+  nativeCleanup = initNativeShell(router)
+  bounceCleanup = attachContentBounce(mainRef)
   void bootstrapAuth()
   updateToTopVisibility()
   window.addEventListener('scroll', updateToTopVisibility, { passive: true })
@@ -113,10 +131,10 @@ onMounted(() => {
   window.addEventListener('wheel', cancelSmoothScroll, { passive: true })
   window.addEventListener('touchstart', cancelSmoothScroll, { passive: true })
 
-  // 全局零延迟爪印光标（隐藏原生光标，输入/拖拽/画布/iframe 自动恢复原生光标）
+  // 全局零延迟爪印光标（仅非原生 App 的桌面精细指针启用）
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  if (finePointer.matches && !reduceMotion.matches) {
+  if (!nativeApp && finePointer.matches && !reduceMotion.matches) {
     const NATIVE_CURSOR_SELECTOR =
       'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]), textarea, select, [contenteditable="true"], iframe, canvas, [draggable="true"]'
     let x = -100, y = -100, prevX = -100
@@ -227,11 +245,13 @@ onMounted(() => {
       </svg>
     </div>
     <AppHeader />
-    <main class="flex-1">
+    <main ref="mainRef" class="flex-1" :class="{ 'pb-20 lg:pb-0': showTabBarSpace && !isFixedViewportPage }">
       <RouterView />
     </main>
-    <AppFooter />
+    <AppFooter v-if="!nativeApp" :class="{ 'pb-20 lg:pb-0': showTabBarSpace }" />
+    <AppTabBar />
     <AppDialog />
+    <AppUpdateDialog v-if="nativeApp" />
     <div
       ref="pawCursorRef"
       class="paw-cursor"

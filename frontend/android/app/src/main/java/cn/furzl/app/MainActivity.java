@@ -1,0 +1,50 @@
+package cn.furzl.app;
+
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.view.View;
+import android.webkit.WebView;
+import androidx.activity.EdgeToEdge;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AppIntegrityPlugin.class);
+        registerPlugin(PasskeyPlugin.class);
+        AppIntegrityGuard.Result integrity = AppIntegrityGuard.getOrVerify(this);
+
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            WebView webView = this.bridge.getWebView();
+            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            webView.setVerticalScrollBarEnabled(false);
+            webView.setHorizontalScrollBarEnabled(false);
+
+            if (!integrity.isDebug && !integrity.verified) {
+                webView.stopLoading();
+                webView.loadUrl("about:blank");
+                webView.setVisibility(View.GONE);
+                showIntegrityBlockedDialog(integrity.reason);
+            }
+        }
+    }
+
+    private void showIntegrityBlockedDialog(String reason) {
+        new AlertDialog.Builder(this)
+            .setTitle("安全完整性校验未通过")
+            .setMessage(
+                "检测到当前安装包签名或资源完整性异常（" + reason + "），可能经过非官方重打包或篡改。\n\n"
+                + "为保护您的账号安全，请卸载当前应用并前往官网 www.furzl.cn 重新下载正版 ZL-FUR。"
+            )
+            .setCancelable(false)
+            .setPositiveButton("退出应用", (dialog, which) -> {
+                finishAffinity();
+                System.exit(0);
+            })
+            .show();
+    }
+}

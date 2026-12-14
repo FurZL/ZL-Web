@@ -106,8 +106,8 @@
 | `/events` | `Events.vue` | 公开 | 活动卡片（报名/候补/取消/签到，含幂等键）与置顶/历史公告列表 |
 | `/schedule` | `Schedule.vue` | 成员 | 课表架（命名/存档/拖拽排序）、周网格拖拽编辑、作息设置、ICS/TXT/PDF/HTML/CSV/扩展导入、群组逐人对比与固定时间邀约 |
 | `/educlient` | `EduClient.vue` | 成员 | 浙理教务助手扩展联机（成绩快照、培养计划 PDF 预览、选课工具） |
-| `/login` `/register` `/register/pending` `/forgot-password` | 认证页组 | 公开（已登录访问登录/注册自动跳 `/profile`） | 居中贴纸表单卡片；滑块拼图验证；注册含普通成员/摄影师申请、独立协议勾选与 OTP 冷却；OAuth 入口仅在登录页与个人空间展示 |
-| `/profile` `/profile/:username` `/profile/me/edit` | 个人空间组 | 成员 / 公开主页 | 本人资料编辑与 128×128 头像裁剪、私有相册、QQ/VDS 绑定、12 栅格个人主页编辑器；未公开他人主页仍展示头像与昵称并带返回按钮 |
+| `/login` `/register` `/register/pending` `/forgot-password` | 认证页组 | 公开（已登录访问登录/注册自动跳 `/profile`） | 居中紧凑悬浮贴纸卡片；滑块拼图验证；登录支持密码 / Passkey 一键免密 / QQ / VDS 及可选管理员 MFA；注册为 4 步向导（用户名查重+协议 → 邮箱/手机 OTP → 密码 → 身份/作品集）；OAuth 入口仅在登录页与个人空间展示 |
+| `/profile` `/profile/:username` `/profile/me/edit` | 个人空间组 | 成员 / 公开主页 | 本人资料编辑与 128×128 头像裁剪、私有相册、QQ/VDS 绑定、Passkeys 通行密钥与恢复码管理、12 栅格个人主页编辑器；未公开他人主页仍展示头像与昵称并带返回按钮 |
 | `/admin/*` | `AdminLayout.vue` + 子页 | 管理员 | 桌面侧栏 + 移动自适应导航：仪表盘、用户审批/详情、图片与举报/任务重试、活动、动态页面、公告、6 Tab 网站设置、课表运营、审计日志 |
 | `/p/:slug` `/legal/:slug` `*` | 动态页 / 法律页 / `NotFound.vue` | 公开 | 白名单 Schema 动态页、4 个法律文档页、纸感 404 兜底页 |
 

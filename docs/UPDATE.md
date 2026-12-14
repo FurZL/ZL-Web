@@ -11,7 +11,7 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 1 基础工程 | Vue + FastAPI + PostgreSQL + Alembic + Redis + COS | ✅ 完成 |
-| 2 认证安全 | 注册 / 登录 / 审批 / 刷新令牌 / 权限 / 服务端滑块人机验证 / 阿里云短信 | 🟡 已加入会话族重放撤销、Cookie 来源检查、活动幂等隔离与 OAuth 绑定失败锁定；管理员 MFA 尚待实现 |
+| 2 认证安全 | 注册 / 登录 / 审批 / 刷新令牌 / 权限 / 服务端滑块人机验证 / 阿里云短信 / Passkeys | ✅ 已加入 HKDF-SHA512 域分离、OAuth AEAD 加密、WebAuthn Passkeys 免密登录与可选管理员 MFA/恢复码 |
 | 3 对象存储 | 预签名直传 + 公开读 + 图片处理（缩略图/展示图） | ✅ 完成 |
 | 4 核心业务 | Gallery 公开相册 | ✅ 完成 |
 | 4 核心业务 | 个人空间私有相册 | ✅ 完成 |
@@ -22,12 +22,29 @@
 | 6 活动系统 | 活动 / 报名 / 候补 / 签到 | ✅ 完成 |
 | 7 动态页面 | Schema 编辑器 / 发布 / 回滚 | ✅ 完成 |
 | 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | 🟡 部分完成，生产备份、告警和压测待验收 |
+| 9 移动客户端 | Capacitor Android App（`ZL-FUR`）+ Hybrid PQC 完整性保护 | ✅ 首个正式签名 Release APK（2.05 MB）已在 Android 15 模拟器实测通过 |
 
 ---
 
 ## 变更记录
 
 ### 2026-12
+
+- **2026-12-14：第二批密码学升级——WebAuthn Passkeys（Web + Android 原生 Credential Manager）与可选管理员 MFA**：
+  - **后端 Passkeys 服务与端点**：引入 `webauthn>=2.5`，新增 `user_passkeys` 与 `user_recovery_codes`（迁移 `d4f8c2a19e30`），上线 `/api/v1/auth/passkeys/*` 11 个端点（OpenAPI 达 148 路径 / 173 端点）；支持 `RP_ID=furzl.cn`（本地兼容 `localhost`）及 Android 原生 `android:apk-key-hash:...` Origin 校验；Access Token 附带 `amr` 认证方式声明。默认 `ADMIN_REQUIRE_MFA=false` **不强制任何人绑定**，管理员首次绑定自动签发 8 个一次性应急恢复码。
+  - **前端统一适配与手账 UI**：新增 `api/passkeys.ts`、`utils/passkey.ts`（自动分流 Web `navigator.credentials` 与 Android 原生 `PasskeyPlugin`）、个人空间 `PasskeyManagerCard.vue` 设备管理/恢复码弹窗，以及 `Login.vue` 一键免密登录按钮与可选 MFA 二次验证视图。
+  - **Android 14/15 原生桥接与跨端信任**：新增 `PasskeyPlugin.java`（直调系统原生 `android.credentials.CredentialManager`，零 GMS 强依赖、无提供商设备优雅降级）与 `frontend/public/.well-known/assetlinks.json`；同步优化 `PqcIntegrityTool.java` 排除 AAPT2 隐藏目录。后端 195 passed 并无缝上线，2.06 MB 正式签名 Release APK 已在 MuMu 覆盖升级实测通过（Hybrid PQC 校验 97ms）。
+
+- **2026-12-14：后端第一批前沿密码学加固（HKDF-SHA512 域分离 + AES-256-GCM/AAD + 盲索引 + Argon2id 自动重哈希）**：
+  - 升级 `backend/app/core/security.py`：引入基于 `HKDF-SHA512` 的多域子密钥派生（隔离 Access JWT、私有相册媒体票据 JWT、Refresh Token HMAC、OTP 验证码、OTP 目标盲索引与 OAuth AEAD 密钥）。
+  - 为 `UserThirdParty.access_token` / `refresh_token` 落地字段级 **`AES-256-GCM` + AAD（绑定 `user_id + provider + field`）** 加密落库（前缀 `enc:v1:`），新增 PostgreSQL 零锁扩列迁移 `c7a1e9b42d18_widen_third_party_tokens_to_text.py` 与幂等存量加密脚本 `scripts/encrypt_third_party_tokens.py`。
+  - 全链路采用“新轨写入 + 双轨平滑校验”确保在线用户零掉线、私有相册零裂图、在途 OTP 零中断，并在密码登录与凭据绑定成功时自动执行 `Argon2id` 透明重哈希升级；新增 `tests/test_crypto_hardening.py`（全套单测 191 passed），已无缝发布至线上并完成存量加密迁移。
+
+- **2026-12-14：`ZL-FUR` Capacitor Android 客户端、移动端交互精修与 Hybrid PQC 完整性体系（`appui`）**：
+  - **Capacitor 9 Android 工程与原生壳**：搭建 `frontend/android/`（包名 `cn.furzl.app`、应用名 `ZL-FUR`、`https://app.furzl.cn` 虚拟源、Android 15+ Predictive Back、浅色状态栏、双击返回退出提示、课表离线快照 `offlineSchedule.ts` 与 `EduClient` 桌面扩展提示）。
+  - **移动端与 App 原生体验精修**：新增固定底部 5-Tab 玻璃手账底栏（`AppTabBar.vue`）、仅作用于 `<main>` 的轻弹性回弹手势（`useContentBounce.ts` + 原生关闭 WebView 边缘拉伸）、紧凑双列竖屏侧栏与退出置底、通知面板视口防溢出；重做居中固定视口登录页与 4 步分步注册向导（含 `GET /api/v1/auth/check-username` 实时查重），并收紧 App 端卡片与输入框比例。
+  - **原生持久登录与 OAuth 应用内授权回跳**：后端隔离开放 `NATIVE_APP_ORIGINS` + `X-Auth-Transport: body` 刷新令牌通道（`/auth/login`、`/auth/refresh`、`/auth/oauth/{provider}/callback`、`/auth/oauth/{provider}/bind`），前端持久化至 `@capacitor/preferences`；VDS / QQ 登录与绑定切至 `@capacitor/browser`（Chrome Custom Tabs），由后端自动附加 `app_` state 前缀并经 `main`（`4a3d6a8`）线上 `OAuthCallback.vue` 自动唤回 `furzl://`。
+  - **前沿 Hybrid PQC 完整性保护与官方源校验**：采用 **ECDSA P-384（v2+v3 签名）+ NIST FIPS 204 `ML-DSA-65` + `SHA3-512`** 混合完整性方案（`AppIntegrityGuard.java` + `AppIntegrityPlugin.java` + `PqcIntegrityTool.java` + `build-release.ps1`），启动 78ms 内全量校验证书双指纹、后量子签名与 66 个前端资源哈希；配置 `network_security_config.xml`（禁明文、仅信系统根证书、启用 Certificate Transparency）与 R8 混淆压缩（Release APK 仅 `2.05 MB`）；新增后端 `GET /api/v1/app/release`（离线 ML-DSA-65 签名清单，服务端零私钥）与 `AppUpdateDialog.vue` 验签更新弹窗（OpenAPI 达 138 路径 / 162 端点；后端单测通过并已无缝发布至线上）。
 
 - **2026-12-13：全站 `motion-v2` UI 彻底收尾、弹窗统一、爪子指针与代码异味清理（`feat/motion-v2-ui`）**：
   - 实现桌面端零延迟自定义爪子指针（隐藏系统原生指针，在文本输入、画布、拖拽、iframe 及离开窗口时自动恢复原生指针）。

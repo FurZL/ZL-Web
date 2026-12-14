@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 默认配置的 OpenAPI 注册 **136 个 API 路径（160 个方法端点）**，包含成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
+> 默认配置的 OpenAPI 注册 **148 个 API 路径（173 个方法端点）**，包含 WebAuthn Passkeys、原生 App 版本清单、用户名查重、成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -43,7 +43,9 @@
 | 模块 | 前缀 | 后端文件 |
 |---|---|---|
 | 健康检查 | `/health` `/ready` | `endpoints/health.py` |
+| 原生 App 发布 | `/app` | `endpoints/app_release.py` |
 | 认证 | `/auth` | `endpoints/auth.py` |
+| 通行密钥（Passkeys） | `/auth/passkeys` | `endpoints/passkeys.py` |
 | 第三方登录 | `/auth/oauth` | `endpoints/oauth.py` |
 | 人机验证 | `/captcha` | `endpoints/captcha.py` |
 | 图片 | `/images` | `endpoints/images.py` |
@@ -91,17 +93,24 @@
 | GET | `/health` | 无 | 存活检查，返回 `{status: "ok"}` |
 | GET | `/ready` | 无 | 检查 PostgreSQL `SELECT 1` 和 Redis `PING`，返回 `{status, database, redis}`；任一失败或超时返回 503 |
 
+### 原生 App 版本与官方源校验 `/app`
+
+| 方法 | 路径 | 认证 | 说明 |
+|---|---|---|---|
+| GET | `/app/release` | 无 | 返回由离线 **NIST FIPS 204 `ML-DSA-65`** 私钥签名的最新正式版元数据 `{configured, algorithm, manifest_json, signature_b64, manifest}`（读取 `APP_RELEASE_MANIFEST_FILE` / `APP_RELEASE_SIGNATURE_FILE` 或环境变量，服务端不保存私钥）；供原生 App 校验更新源与安装包 SHA-256 |
+
 ---
 
 ## 二、认证 `/auth`
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
+| GET | `/auth/check-username` | 无 | 检查用户名可用性（`?username=...`，20/60s 限流），返回 `{available: bool, message?: str}`，供分步注册第 1 步实时校验 |
 | POST | `/auth/register` | 无 | 注册（受 registration_config 门控，关闭返回 403；密码须含大小写字母和数字；前端须传 password_confirm；须同意用户协议与隐私政策） |
 | POST | `/auth/verify/email` | 无 | 邮箱 OTP 验证（120s 冷却，须先通过人机验证，传入 verification_token） |
 | POST | `/auth/verify/phone` | 无 | 手机 OTP 验证（120s 冷却，须先通过人机验证，传入 verification_token） |
-| POST | `/auth/login` | 无 | 登录（须先通过人机验证），返回 `{access_token, user}`，Refresh Token 仅写入 HttpOnly Cookie |
-| POST | `/auth/refresh` | Refresh Cookie | 轮换 Refresh Token 并检测会话族重放；Cookie 缺失时可传 body.refresh_token，响应不包含 Refresh Token |
+| POST | `/auth/login` | 无 | 登录（须先通过人机验证），返回 `{access_token, user}`，Web 端 Refresh Token 仅写入 HttpOnly Cookie；原生 App 来源（`NATIVE_APP_ORIGINS`）且携带 `X-Auth-Transport: body` 时额外在响应体返回 `refresh_token` |
+| POST | `/auth/refresh` | Refresh Cookie / Native Body | 轮换 Refresh Token 并检测会话族重放；Web 端仅读 HttpOnly Cookie 且响应不返 Refresh Token；原生 App 来源携带 `X-Auth-Transport: body` 时允许请求体传 `refresh_token` 并在响应体返回轮换后的新令牌 |
 | POST | `/auth/logout` | Refresh Cookie | 登出（撤销当前 Refresh Token Cookie） |
 | POST | `/auth/logout-all` | Bearer | 登出所有设备（撤销全部会话并清除 Refresh Cookie） |
 | POST | `/auth/password/forgot` | 无 | 找回密码（需人机验证 `verification_token`，发送验证码） |
@@ -141,6 +150,26 @@
 
 ---
 
+## 通行密钥（WebAuthn / Passkeys） `/auth/passkeys`
+
+支持 Web 浏览器（`navigator.credentials`）与 Android 14/15 原生 App（`CredentialManager` + `android:apk-key-hash:...` Origin 校验）共用 `RP_ID = furzl.cn`（本地开发兼容 `localhost`）。**默认不强制任何用户或管理员绑定**（`ADMIN_REQUIRE_MFA=false`）；管理员首次绑定自动生成 8 个一次性应急恢复码（盲哈希落库）。
+
+| 方法 | 路径 | 认证 | 说明 |
+|---|---|---|---|
+| GET | `/auth/passkeys` | Bearer | 查询本人已绑定通行密钥列表、`recovery_codes_remaining` 与 `admin_require_mfa` 开关状态 |
+| POST | `/auth/passkeys/register/options` | Bearer + 限流 | 签发 WebAuthn 注册挑战（32B 随机挑战存 Redis 5 分钟，一次性消费） |
+| POST | `/auth/passkeys/register/verify` | Bearer + 限流 | 校验注册回包并入库 `user_passkeys`；管理员首次绑定返回 8 个一次性 `recovery_codes` |
+| PATCH | `/auth/passkeys/{passkey_id}` | Bearer | 重命名本人已绑定的通行密钥设备 |
+| DELETE | `/auth/passkeys/{passkey_id}` | Bearer | 移除本人指定通行密钥（仅在开启 `ADMIN_REQUIRE_MFA=true` 时阻止管理员删光最后一把） |
+| POST | `/auth/passkeys/recovery-codes/regenerate` | Bearer + 当前密码 | 校验当前密码后重新生成 8 个一次性恢复码（旧码立即作废） |
+| POST | `/auth/passkeys/login/options` | 无 + 限流 | 签发免密登录挑战（免滑块验证，支持 Discoverable 一键选号或按可选 `account` 过滤） |
+| POST | `/auth/passkeys/login/verify` | 无 + 限流 | 校验硬件公钥签名与 `sign_count`，签发 `amr=["webauthn"]` 会话（自动兼容 Web Cookie / App Body Refresh） |
+| POST | `/auth/passkeys/mfa/options` | `mfa_token` + 限流 | 可选管理员 MFA：使用登录返回的短时 `mfa_token` 获取二次 Passkey 挑战 |
+| POST | `/auth/passkeys/mfa/verify` | `mfa_token` + 限流 | 完成 Passkey 二次验证并签发 `amr=["pwd","webauthn"]` 会话 |
+| POST | `/auth/passkeys/mfa/recovery` | `mfa_token` + 限流 | 使用一次性应急恢复码完成二次验证并签发 `amr=["pwd","recovery"]` 会话 |
+
+---
+
 ## 第三方登录 `/auth/oauth`
 
 QQ（`QQ_APP_ID` / `QQ_APP_KEY`）与 VDS 账户（`VDS_APP_ID` / `VDS_APP_SECRET`，OAuth 2.0 + PKCE `S256`）的凭据只从后端环境变量读取；`state`（VDS 模式下附带 `code_verifier`）与未绑定账号的临时授权凭证都保存在 Redis，默认 10 分钟过期且一次性消费。前端回调页固定为 `/oauth/qq` 与 `/oauth/vds`。
@@ -148,14 +177,14 @@ QQ（`QQ_APP_ID` / `QQ_APP_KEY`）与 VDS 账户（`VDS_APP_ID` / `VDS_APP_SECRE
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
 | GET | `/auth/oauth/providers` | 无 | 返回可用的第三方登录方式（`qq`、`vds`）及 `frontend_base_url` |
-| POST | `/auth/oauth/{provider}/start` | 无 + 人机验证 | 发起第三方登录，返回 `{authorize_url}`；`provider` 支持 `qq`、`vds` |
-| POST | `/auth/oauth/{provider}/bind-start` | Bearer + 人机验证 | 已登录用户发起账号绑定，返回 `{authorize_url}` |
-| GET | `/auth/oauth/{provider}/callback` | 无 | 第三方回调：消费 `state`，换取用户身份。登录模式下已绑定返回 `{bound:true,user,access_token}` 并写入 Refresh Cookie；已登录绑定模式下返回 `{bound:true,provider,user,return_to}`；未绑定时返回 `{bound:false,oauth_token,provider,nickname,return_to}`（其中 `user` 与 `/auth/login` 同构，包含 `uid`） |
-| POST | `/auth/oauth/{provider}/bind` | 人机验证 | 未绑定第三方账号用本站账号密码完成绑定并登录；请求 `{oauth_token,account,password,verification_token}`，同一 `oauth_token` 连续输错密码 5 次后临时凭证失效 |
+| POST | `/auth/oauth/{provider}/start` | 无 + 人机验证 | 发起第三方登录，返回 `{authorize_url}`；`provider` 支持 `qq`、`vds`；当 `Origin` 命中 `NATIVE_APP_ORIGINS` 时自动为 `state` 添加 `app_` 前缀以触发网页端 `furzl://` 深链唤回 |
+| POST | `/auth/oauth/{provider}/bind-start` | Bearer + 人机验证 | 已登录用户发起账号绑定，返回 `{authorize_url}`（原生 App 来源同样附加 `app_` 前缀） |
+| GET | `/auth/oauth/{provider}/callback` | 无 | 第三方回调：消费 `state`，换取用户身份。登录模式下已绑定返回 `{bound:true,user,access_token,return_to}` 并写入 Refresh Cookie（原生 App 来源 + `X-Auth-Transport: body` 时同步返回 `refresh_token`）；已登录绑定模式下返回 `{bound:true,provider,user,return_to}`；未绑定时返回 `{bound:false,oauth_token,provider,nickname,return_to}`（其中 `user` 与 `/auth/login` 同构，包含 `uid`） |
+| POST | `/auth/oauth/{provider}/bind` | 人机验证 | 未绑定第三方账号用本站账号密码完成绑定并登录；请求 `{oauth_token,account,password,verification_token}`，同一 `oauth_token` 连续输错密码 5 次后临时凭证失效（原生 App 来源 + `X-Auth-Transport: body` 时响应体返回 `refresh_token`） |
 
 `start` / `bind-start` 请求体为 `{verification_token, return_to?}`。`return_to` 只允许站内绝对路径（必须以 `/` 开头且不能是 `//`），否则返回 400 `INVALID_RETURN_TO`。回调参数为 `code` 与 `state`。
 
-OAuth 登录与绑定均通过 HttpOnly Cookie 返回 Refresh Token，JSON 不包含该令牌。
+Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refresh Token，JSON 不包含该令牌；仅受信任的 Capacitor 原生 App 来源（`NATIVE_APP_ORIGINS`）在显式声明 `X-Auth-Transport: body` 时通过响应体接收 `refresh_token` 并落盘至原生 `Preferences`。
 
 常见错误：`CAPTCHA_REQUIRED`（未完成拼图验证）、`OAUTH_DISABLED`（后台关闭该方式）、`OAUTH_QQ_UNAVAILABLE` / `OAUTH_VDS_UNAVAILABLE`（对应环境变量未配置）、`VDS_TOKEN_FAILED` / `VDS_USERINFO_FAILED`、`OAUTH_STATE_INVALID`（state 过期/已消费）、`OAUTH_ALREADY_BOUND`（该第三方账号已绑定其他账号）、`OAUTH_PENDING_EXPIRED`（未绑定临时凭证过期或输错次数过多失效）、`PENDING_APPROVAL` / `ACCOUNT_DISABLED`。
 
