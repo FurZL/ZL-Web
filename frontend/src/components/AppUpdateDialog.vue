@@ -66,7 +66,7 @@ onMounted(() => {
         </div>
 
         <h2 class="font-display text-lg font-bold text-ink">
-          {{ mandatory ? '需要升级 ZL-FUR' : '发现 ZL-FUR 新版本' }}
+          {{ mandatory ? '需要升级啫喱小站' : '发现啫喱小站新版本' }}
         </h2>
         <p v-if="manifest.release_notes" class="mt-2 text-xs leading-relaxed text-sub whitespace-pre-line">
           {{ manifest.release_notes }}

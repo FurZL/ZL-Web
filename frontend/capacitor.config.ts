@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
   appId: 'cn.furzl.app',
-  appName: 'ZL-FUR',
+  appName: '啫喱小站',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

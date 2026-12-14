@@ -176,9 +176,9 @@ watch(() => route.fullPath, () => {
 
       <div v-else-if="status === 'app-handoff'" class="text-center py-2">
         <span class="sticker mint mb-3"><span class="dot"></span>授权已完成</span>
-        <h1 class="font-display text-lg sm:text-xl font-bold text-ink">正在返回 ZL-FUR…</h1>
+        <h1 class="font-display text-lg sm:text-xl font-bold text-ink">正在返回啫喱小站…</h1>
         <p class="mt-1.5 text-xs sm:text-sm text-sub">若页面未自动唤起应用，请点击下方按钮继续完成 {{ providerLabel }} 登录。</p>
-        <a :href="appDeepLink" class="btn-primary mt-5 w-full !py-2.5 text-sm">打开 ZL-FUR 完成登录</a>
+        <a :href="appDeepLink" class="btn-primary mt-5 w-full !py-2.5 text-sm">打开啫喱小站完成登录</a>
       </div>
 
       <div v-else-if="status === 'error'" class="text-center py-2">

@@ -33,7 +33,7 @@
 - `QQ_APP_ID` / `QQ_APP_KEY` 与 `VDS_APP_ID` / `VDS_APP_SECRET` 只从环境变量或 Secret 注入，不写入 `site_settings`、不返回前端；后台 Provider 测试只返回是否配置与回调地址。
 - 登录、刷新令牌（校验 `status == "active" and is_active`）、绑定、解绑和 OAuth 开始/完成均校验账号状态；未审批/禁用账号不能绕过审批。
 
-## 原生 Android App（ZL-FUR）安全基线（2026-12-14）
+## 原生 Android App（啫喱小站 / cn.furzl.app）安全基线（2026-12-14）
 
 - **原生刷新令牌严格隔离**：仅当请求 `Origin` 命中后端白名单 `NATIVE_APP_ORIGINS`（默认 `https://app.furzl.cn,capacitor://localhost`）且显式携带请求头 `X-Auth-Transport: body` 时，`/auth/login`、`/auth/refresh`、`/auth/oauth/{provider}/callback` 与 `/auth/oauth/{provider}/bind` 才在响应体下发 `refresh_token`，由 Capacitor 原生 `@capacitor/preferences` 持久化；普通 Web 浏览器（`www.furzl.cn`）无论是否伪造请求头均强制保持 HttpOnly Cookie 模式，JSON 永不暴露 `refresh_token`。
 - **Hybrid PQC 启动完整性自检（ECDSA P-384 + NIST FIPS 204 ML-DSA-65 + SHA3-512）**：

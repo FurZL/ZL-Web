@@ -38,7 +38,7 @@ public class MainActivity extends BridgeActivity {
             .setTitle("安全完整性校验未通过")
             .setMessage(
                 "检测到当前安装包签名或资源完整性异常（" + reason + "），可能经过非官方重打包或篡改。\n\n"
-                + "为保护您的账号安全，请卸载当前应用并前往官网 www.furzl.cn 重新下载正版 ZL-FUR。"
+                + "为保护您的账号安全，请卸载当前应用并前往官网 www.furzl.cn 重新下载正版啫喱小站。"
             )
             .setCancelable(false)
             .setPositiveButton("退出应用", (dialog, which) -> {

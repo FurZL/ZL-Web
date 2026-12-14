@@ -36,7 +36,7 @@
 | `.env.development` | 开发环境变量（VITE_API_BASE_URL → http://localhost:8000/api/v1） |
 | `.env.production` | 生产环境变量（VITE_API_BASE_URL） |
 | `.env.app` | 原生 App 构建环境变量（`VITE_API_BASE_URL=https://api.furzl.cn/api/v1`、`VITE_APP_MODE=1`） |
-| `capacitor.config.ts` | Capacitor 9 原生工程配置（包名 `cn.furzl.app`、应用名 `ZL-FUR`、`https://app.furzl.cn` 虚拟源与浅色状态栏配置） |
+| `capacitor.config.ts` | Capacitor 9 原生工程配置（包名 `cn.furzl.app`、应用名 `啫喱小站`、`https://app.furzl.cn` 虚拟源与浅色状态栏配置） |
 | `.gitignore` | 前端 Git 忽略规则（dist、node_modules 等；显式放行 `.env.app`） |
 | `scripts/generate-sitemap.mjs` | 构建后生成 `dist/sitemap.xml` 与 `dist/robots.txt`；只收录首页、社团介绍、图片展示、活动和四个法律页面，排除登录、管理后台、个人主页等私密路由 |
 
@@ -261,7 +261,7 @@
 | `StatsBlock.vue` | 入圈天数、公开图库图片数模块 |
 | `SandboxBlock.vue` | 点击加载自定义 HTML，使用 iframe sandbox 与 CSP 隔离 |
 
-### frontend/android/ — Capacitor Android 原生工程（`ZL-FUR` / `cn.furzl.app`）
+### frontend/android/ — Capacitor Android 原生工程（`啫喱小站` / `cn.furzl.app`）
 
 | 文件 | 用途 |
 |---|---|
@@ -277,7 +277,7 @@
 | `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 构建与离线签名工具（生成 ML-DSA-65 密钥对、对 `assets/public` 生成 SHA3-512 清单并签发 `integrity.pqc.sig`、离线签发与校验 `release-manifest`） |
 | `frontend/android/scripts/build-release.ps1` | 一键打包脚本（自动同步前端、ML-DSA-65 签发资源清单、构建 ECDSA P-384 v2+v3 Release APK、`apksigner` 验签并生成后端签名发布清单） |
 | `frontend/android/build.gradle` / `settings.gradle` / `variables.gradle` / `gradle.properties` / `capacitor.settings.gradle` / `app/capacitor.build.gradle` / `gradlew` / `gradlew.bat` | Gradle 根构建脚本、Capacitor 插件自动装配、Android SDK 版本变量（compileSdk 37）与 Wrapper 启动脚本 |
-| `frontend/android/app/src/main/res/values/{strings,styles,colors,ic_launcher_background}.xml` / `layout/activity_main.xml` / `xml/file_paths.xml` / `drawable/splash.png` / `drawable/ic_launcher_background.xml` / `mipmap-*` | `ZL-FUR` 应用名、纸白底浅色状态栏主题、启动图、FileProvider 路径声明与自适应桌面图标资源 |
+| `frontend/android/app/src/main/res/values/{strings,styles,colors,ic_launcher_background}.xml` / `layout/activity_main.xml` / `xml/file_paths.xml` / `drawable/splash.png` / `drawable/ic_launcher_background.xml` / `mipmap-*` | `啫喱小站` 应用名、纸白底浅色状态栏主题、启动图、FileProvider 路径声明与自适应桌面图标资源 |
 
 #### src/components/profile/editor/ — 主页编辑器面板
 
@@ -637,7 +637,7 @@
 |---|---|
 | `API.md` | 默认 OpenAPI 的 149 个路径 / 174 个方法端点及函数索引，包括审计 SHA3-256 验链、WebAuthn Passkeys、原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
-| `SECURITY.md` | 安全基线与加固台账（上线前 15 项检查清单、HKDF/AEAD、WebAuthn Passkeys、TLS 1.3 PQC、`age` 后量子备份、审计 `SHA3-256` 哈希链与 `ZL-FUR` Hybrid PQC） |
+| `SECURITY.md` | 安全基线与加固台账（上线前 15 项检查清单、HKDF/AEAD、WebAuthn Passkeys、TLS 1.3 PQC、`age` 后量子备份、审计 `SHA3-256` 哈希链与 Android App Hybrid PQC） |
 | `UPDATE.md` | 开发进度与历史版本更新记录 |
 
 ---

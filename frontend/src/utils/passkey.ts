@@ -78,7 +78,7 @@ export async function isPasskeySupported(): Promise<boolean> {
 }
 
 export function suggestDeviceName(): string {
-  if (isNativeApp()) return 'ZL-FUR Android 设备'
+  if (isNativeApp()) return '啫喱小站 Android 设备'
   if (typeof navigator === 'undefined') return '我的通行密钥'
   const ua = navigator.userAgent
   if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad 通行密钥'

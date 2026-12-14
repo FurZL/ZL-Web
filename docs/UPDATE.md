@@ -22,13 +22,16 @@
 | 6 活动系统 | 活动 / 报名 / 候补 / 签到 | ✅ 完成 |
 | 7 动态页面 | Schema 编辑器 / 发布 / 回滚 | ✅ 完成 |
 | 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | ✅ 已完成 TLS 1.3 `X25519MLKEM768` 源站加固、`age MLKEM768-X25519` 每日自动加密备份与审计日志 `SHA3-256` 防篡改哈希链 |
-| 9 移动客户端 | Capacitor Android App（`ZL-FUR`）+ Hybrid PQC 完整性保护 | ✅ 首个正式签名 Release APK（2.05 MB）已在 Android 15 模拟器实测通过 |
+| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC 完整性保护 | ✅ 首个正式签名 Release APK（2.06 MB）已在 Android 15 模拟器实测通过 |
 
 ---
 
 ## 变更记录
 
 ### 2026-12
+
+- **2026-12-14：Android App 与 PWA 展示名统一更名为「啫喱小站」**：
+  - 将 `capacitor.config.ts`、`strings.xml`、`site.webmanifest`（`short_name`）以及 App 内退出提示、更新弹窗、OAuth 唤回文案、完整性告警与默认 Passkey 设备名统一更新为 `啫喱小站`（包名保持 `cn.furzl.app` 兼容覆盖升级）。
 
 - **2026-12-14：`age v1.4.0` 后量子加密定时备份（`MLKEM768-X25519`）与审计日志 `SHA3-256` 防篡改哈希链**：
   - **后量子冷备份**：线上安装 `age v1.4.0`，离线生成 `MLKEM768-X25519` 密钥对（私钥仅离线保管，服务器仅部署公开接收者 `age1pq1...`），升级 `deploy/scripts/backup-furry-zjut.sh` 支持公钥文件与 14 天自动清理，配置 `furry-zjut-backup.timer` 每日凌晨自动备份并实测通过离线解密与 `PGDMP` 校验（单份约 96 KB）。

@@ -171,7 +171,7 @@ export function initNativeShell(router: Router): () => void {
       return
     }
     lastBackAt = now
-    showToast('再按一次退出 ZL-FUR')
+    showToast('再按一次退出啫喱小站')
   })
 
   // 处理 furzl:// 深度链接（如第三方 OAuth 回调）
