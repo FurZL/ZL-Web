@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.database import AsyncSessionLocal  # noqa: E402
+from app.core.database import async_session_factory  # noqa: E402
 from app.models.edu_grades import EduGradeSnapshot  # noqa: E402
 from app.services.edu_grades import (  # noqa: E402
     encrypt_grade_rows,
@@ -28,7 +28,7 @@ from app.services.edu_grades import (  # noqa: E402
 async def main() -> None:
     total = 0
     upgraded = 0
-    async with AsyncSessionLocal() as db:
+    async with async_session_factory() as db:
         rows = (await db.execute(select(EduGradeSnapshot))).scalars().all()
         for snap in rows:
             total += 1
