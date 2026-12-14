@@ -3,9 +3,12 @@ package cn.furzl.app;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
 
@@ -30,6 +33,18 @@ public class MainActivity extends BridgeActivity {
                 webView.loadUrl("about:blank");
                 webView.setVisibility(View.GONE);
                 showIntegrityBlockedDialog(integrity.reason);
+            } else {
+                CosImageCache cosImageCache = new CosImageCache(this);
+                this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                    @Override
+                    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        WebResourceResponse cached = cosImageCache.maybeIntercept(request);
+                        if (cached != null) {
+                            return cached;
+                        }
+                        return super.shouldInterceptRequest(view, request);
+                    }
+                });
             }
         }
     }

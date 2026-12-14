@@ -13,7 +13,7 @@
 | 虚拟运行源 | `https://app.furzl.cn` | Capacitor WebView 源，受后端 `NATIVE_APP_ORIGINS` 白名单信任 |
 | 深度链接 Scheme | `furzl://` | 用于第三方 OAuth（QQ / VDS）Chrome Custom Tabs 授权后唤回 App |
 | SDK 版本 | `minSdk 26` / `compileSdk 37` / `targetSdk 37` | 见 `frontend/android/variables.gradle` |
-| Release 签名方案 | **ECDSA P-384（`secp384r1`）v2 + v3** | 显式禁用陈旧 v1 JAR 签名，启用 R8 混淆与资源压缩（成品约 `2.07 MB`） |
+| Release 签名方案 | **ECDSA P-384（`secp384r1`）v2 + v3** | 显式禁用陈旧 v1 JAR 签名，启用 R8 混淆与资源压缩（含 4549 字常用鸿蒙字库，成品约 `3.4 MB`） |
 | 启动完整性自检 | **NIST FIPS 204 `ML-DSA-65` + `SHA3-512`** | Release 启动强制校验证书双指纹 + 后量子签名 + 全量 `assets/public` 哈希；Debug 自动放行 |
 | App 构建环境变量 | `frontend/.env.app` | `VITE_API_BASE_URL=https://api.furzl.cn/api/v1`、`VITE_APP_MODE=1` |
 
@@ -173,7 +173,8 @@ curl.exe -sS https://api.furzl.cn/api/v1/app/release
 
 | 文件 | 作用 |
 |---|---|
-| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生入口 Activity：注册全部自定义插件、执行启动完整性自检并阻断篡改包、关闭 WebView 边缘拉伸与原生滚动条 |
+| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生入口 Activity：注册全部自定义插件、接入 `CosImageCache` 拦截缓存公开 COS 图片、执行启动完整性自检并阻断篡改包、关闭 WebView 边缘拉伸与原生滚动条 |
+| `frontend/android/app/src/main/java/cn/furzl/app/CosImageCache.java` | 公开 COS 图片（`https://cos.ap-zl.furzl.cn/`）原生磁盘缓存（单图 8MB、总上限 80MB LRU 自动清理、30 天 TTL，不缓存 `api.furzl.cn` 私有图） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityGuard.java` | Hybrid PQC 启动守护（`SigningInfo` 双指纹常量时间比对 + `ML-DSA-65` 验签 + `assets/public` 全量 `SHA3-512` 校验） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | 向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` |
 | `frontend/android/app/src/main/java/cn/furzl/app/PasskeyPlugin.java` | 原生 Android 14/15 `android.credentials.CredentialManager` 通行密钥桥接（零 GMS 强依赖） |

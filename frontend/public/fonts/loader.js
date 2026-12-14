@@ -1,26 +1,36 @@
 /**
- * 字体加载器：Google Fonts (Noto Sans SC) 优先，本地鸿蒙字体回退。
- *
- * 1. 尝试从 Google Fonts 加载 Noto Sans SC（3 秒超时）
- * 2. 成功 → 使用 Noto Sans SC（CSS 字体栈中排第一位）
- * 3. 失败/超时 → 注入本地 /fonts/fonts.css（HarmonyOS Sans SC）
- *
- * CSS 字体栈：'Noto Sans SC', 'HarmonyOS Sans SC', 系统字体
- * 两种来源共存，浏览器自动选择第一个可用的。
+ * 字体加载器：
+ * - 原生 App（app.furzl.cn / capacitor:）或离线状态：0ms 直接加载打包内置的本地 HarmonyOS Sans SC，
+ *   完全不访问 Google Fonts，零外网等待与零额外流量开销；
+ * - 普通联网网页端：优先尝试 Google Fonts (Noto Sans SC，2.5 秒超时)，不可用时自动无缝回退至本地鸿蒙字体。
  */
 ;(function () {
-  var TIMEOUT = 3000
+  var TIMEOUT = 2500
+  var LOCAL_CSS_HREF = '/fonts/fonts.css?v=20261214'
   var localLoaded = false
   var gfSuccess = false
 
-  function loadLocalFallback() {
+  function loadLocalFont(reason) {
     if (localLoaded || gfSuccess) return
     localLoaded = true
     var link = document.createElement('link')
     link.rel = 'stylesheet'
-    link.href = '/fonts/fonts.css?v=20261213'
+    link.href = LOCAL_CSS_HREF
     document.head.appendChild(link)
-    console.info('[fonts] Google Fonts 不可用，回退到本地鸿蒙字体')
+    if (reason) {
+      console.info('[fonts] ' + reason)
+    }
+  }
+
+  // App 原生容器或离线环境直接秒载 APK 内置字库（4549 字形，覆盖 GB2312 一级常用汉字）
+  var isAppHost =
+    window.location.hostname === 'app.furzl.cn' ||
+    window.location.protocol === 'capacitor:' ||
+    (window.navigator && window.navigator.onLine === false)
+
+  if (isAppHost) {
+    loadLocalFont('App/离线模式，直接使用内置鸿蒙字体')
+    return
   }
 
   function tryGoogleFonts() {
@@ -35,7 +45,6 @@
 
       link.onload = function () {
         clearTimeout(timer)
-        // 等字体文件实际可用后才算成功
         if (document.fonts && document.fonts.load) {
           document.fonts.load('400 16px "Noto Sans SC"').then(function () {
             resolve()
@@ -61,10 +70,12 @@
       console.info('[fonts] 使用 Google Fonts (Noto Sans SC)')
     },
     function () {
-      loadLocalFallback()
+      loadLocalFont('Google Fonts 不可用，回退到本地鸿蒙字体')
     },
   )
 
   // 安全兜底：极端情况下强制加载本地
-  setTimeout(loadLocalFallback, TIMEOUT + 1500)
+  setTimeout(function () {
+    loadLocalFont('字体加载超时兜底，切换至本地鸿蒙字体')
+  }, TIMEOUT + 1200)
 })()

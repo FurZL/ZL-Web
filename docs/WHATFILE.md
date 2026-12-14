@@ -272,7 +272,8 @@
 | `frontend/android/integrity-public.properties` | 公开完整性锚点（ECDSA P-384 证书 SHA-256/512 指纹与 ML-DSA-65 公钥 SPKI，不含任何私钥） |
 | `frontend/android/app/src/main/AndroidManifest.xml` | Android 清单（`furzl://` 深链 Intent Filter、Android 15+ Predictive Back、禁明文、禁备份与网络安全配置引用） |
 | `frontend/android/app/src/main/res/xml/network_security_config.xml` | 网络安全配置（全局禁 HTTP 明文、Release 仅信任系统根证书并启用 Certificate Transparency，Debug 允许抓包调试） |
-| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin`、`PasskeyPlugin` 与 `SecureStoragePlugin`、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
+| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin`、`PasskeyPlugin` 与 `SecureStoragePlugin`、接入 `CosImageCache` 磁盘缓存公开 COS 图片、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
+| `frontend/android/app/src/main/java/cn/furzl/app/CosImageCache.java` | 公开 COS 图片（`https://cos.ap-zl.furzl.cn/`）原生持久化磁盘缓存（80 MB LRU、30 天 TTL、离线直出、仅缓存公开不可变图片） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityGuard.java` | Hybrid PQC 原生完整性守护（`SigningInfo` ECDSA P-384 双指纹常量时间校验 + NIST FIPS 204 ML-DSA-65 验签 + `assets/public` 全量 SHA3-512 校验） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` ML-DSA-65 验签能力） |
 | `frontend/android/app/src/main/java/cn/furzl/app/PasskeyPlugin.java` | Capacitor 自定义原生插件（直接调用 Android 14/15 原生 `android.credentials.CredentialManager`，零 GMS 强依赖支持系统/第三方 Passkey 提供商） |

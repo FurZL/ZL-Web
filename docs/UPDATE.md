@@ -22,13 +22,19 @@
 | 6 活动系统 | 活动 / 报名 / 候补 / 签到 | ✅ 完成 |
 | 7 动态页面 | Schema 编辑器 / 发布 / 回滚 | ✅ 完成 |
 | 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | ✅ 已完成 TLS 1.3 `X25519MLKEM768` 源站加固、`age MLKEM768-X25519` 每日自动加密备份与审计日志 `SHA3-256` 防篡改哈希链 |
-| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC + Keystore + 全站离线优先 | ✅ 正式签名 Release APK（2.07 MB，含 Keystore 硬件加密与飞行模式离线课表）已在 Android 15 模拟器实测通过 |
+| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC + Keystore + 全站离线优先 | ✅ `v1.0.1`（`versionCode 2`）正式签名包已内置 4549 字常用鸿蒙字库与 COS 图片磁盘缓存，Android 15 模拟器实测通过 |
 
 ---
 
 ## 变更记录
 
 ### 2026-12
+
+- **2026-12-14：Android App 升级至 `v1.0.1`（`versionCode 2`）— 纯本地字体、GB2312 常用汉字全内置与 COS 图片磁盘缓存**：
+  - **0ms 纯本地字体**：`frontend/public/fonts/loader.js` 在 App（`app.furzl.cn`）或离线环境下直接加载 APK 内置字体，彻底取消对 Google Fonts 的 3 秒等待与外网流量开销。
+  - **内置常用汉字字库扩充**：将 `HarmonyOS_Sans_SC_{Regular,Bold}.woff2` 由 1,258 字扩充至 **4,549 字形**（完整覆盖 GB2312 一级 3,755 常用简体汉字 + 标点符号 + 全站文案），课表与昵称离线字体完全统一。
+  - **公开 COS 图片原生磁盘缓存**：新增 `CosImageCache.java` 并挂载至 `MainActivity` 的 `BridgeWebViewClient`，对 `https://cos.ap-zl.furzl.cn/` 公开不可变图片（头像、图库、活动图）启用 80 MB LRU 持久化磁盘缓存（离线 ~1ms 直出，绝不缓存 `api.furzl.cn` 私有图）。
+  - **发版与清单升级**：`app/build.gradle` 升至 `versionCode 2` / `versionName "1.0.1"`，`build-release.ps1` 支持独立控制 `MinSupportedVersionCode`（默认 `1`，对 `1.0.0` 提供平滑可选升级提示）。
 
 - **2026-12-14：全站离线优先缓存与在线/离线无缝切换（飞行模式冷启动可用课表）**：
   - 新增 `utils/offlineCache.ts` 统一缓存全站安全只读 GET 接口（按公共与用户域隔离，登出/真 401 即清理），并双写持久化非敏感用户档案快照；`api/client.ts` 区分「真实 401 未授权」与「纯断网」，断网绝不误踢本地登录态，离线直出本机缓存零超时卡顿。
