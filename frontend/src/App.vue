@@ -10,7 +10,7 @@ import { App as CapApp } from '@capacitor/app'
 import { bootstrapAuth, resumeOnlineSession } from '@/api/bootstrap'
 import { attachContentBounce } from '@/composables/useContentBounce'
 import { useGradeSync } from '@/stores/gradeSync'
-import { ROOT_TAB_PATHS, initNativeShell, isAppMode, isNativeApp } from '@/utils/native'
+import { ROOT_TAB_PATHS, initIosZoomGuards, initNativeShell, isAppMode, isNativeApp } from '@/utils/native'
 import { setBrowserOnlineFlag, useOfflineState } from '@/utils/offlineCache'
 
 const route = useRoute()
@@ -58,6 +58,7 @@ let wipeTimer: ReturnType<typeof setTimeout> | null = null
 let scrollAnimId: number | null = null
 let cursorCleanup: (() => void) | null = null
 let nativeCleanup: (() => void) | null = null
+let iosZoomCleanup: (() => void) | null = null
 let bounceCleanup: (() => void) | null = null
 let appStateCleanup: (() => void) | null = null
 
@@ -146,6 +147,7 @@ onBeforeUnmount(() => {
   cancelSmoothScroll()
   cursorCleanup?.()
   nativeCleanup?.()
+  iosZoomCleanup?.()
   bounceCleanup?.()
   appStateCleanup?.()
   if (wipeTimer) clearTimeout(wipeTimer)
@@ -153,6 +155,7 @@ onBeforeUnmount(() => {
 
 onMounted(() => {
   nativeCleanup = initNativeShell(router)
+  iosZoomCleanup = initIosZoomGuards()
   if (appMode) {
     bounceCleanup = attachContentBounce(mainRef)
   }

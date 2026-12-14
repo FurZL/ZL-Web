@@ -30,6 +30,11 @@
 
 ### 2026-12
 
+- **2026-12-14：iOS Safari 与主屏 PWA 防双击放大与沉浸式适配**：
+  - `index.html` 补齐 iOS 专属 `apple-mobile-web-app-capable`、`apple-mobile-web-app-status-bar-style`、`apple-mobile-web-app-title` 与 `format-detection: telephone=no`，保持非 iOS 浏览器默认 viewport 无障碍缩放不受影响。
+  - `main.css` 通过 `@supports (-webkit-touch-callout: none)` 仅针对 iOS 启用 `touch-action: manipulation` 禁用双击缩放与 300ms 点击延迟，并将 `.is-native-app` 的防回弹/防长按选中规则扩展到 `.is-ios-pwa`。
+  - `native.ts` 兼容 `navigator.standalone` 识别 iOS 主屏 PWA 并新增 `initIosZoomGuards()`（仅在 iOS 主屏模式下收紧 `viewport` 缩放并拦截 `gesturestart` / `gesturechange` 与非交互区快速双击兜底，放行按钮连点与快速滑动）。
+
 - **2026-12-14：Android App 升级至 `v1.0.1`（`versionCode 2`）— 纯本地字体、GB2312 常用汉字全内置与 COS 图片磁盘缓存**：
   - **0ms 纯本地字体**：`frontend/public/fonts/loader.js` 在 App（`app.furzl.cn`）或离线环境下直接加载 APK 内置字体，彻底取消对 Google Fonts 的 3 秒等待与外网流量开销。
   - **内置常用汉字字库与手账楷体扩充**：将 `HarmonyOS_Sans_SC_{Regular,Bold}.woff2` 由 1,258 字扩充至 **4,549 字形**（完整覆盖 GB2312 一级 3,755 常用简体汉字），并内置开源手账楷体 **霞鹜文楷 `LXGWWenKai_Regular.woff2`（3,920 字形）** 接入 `--font-hand`，安卓拍立得图注与手账批注零流量呈现温润楷体。

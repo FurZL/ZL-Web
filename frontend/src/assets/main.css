@@ -54,17 +54,36 @@
     -ms-overflow-style: none;
   }
   html.is-native-app,
-  html.is-native-app body {
+  html.is-native-app body,
+  html.is-ios-pwa,
+  html.is-ios-pwa body {
     overscroll-behavior: none;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
   html.is-native-app input,
   html.is-native-app textarea,
   html.is-native-app [contenteditable='true'],
-  html.is-native-app .selectable {
+  html.is-native-app .selectable,
+  html.is-ios-pwa input,
+  html.is-ios-pwa textarea,
+  html.is-ios-pwa [contenteditable='true'],
+  html.is-ios-pwa .selectable {
     user-select: text;
     -webkit-user-select: text;
+  }
+  /* 针对 iOS Safari / 主屏 PWA 禁用双击缩放与 300ms 点击延迟 */
+  @supports (-webkit-touch-callout: none) {
+    html,
+    body,
+    a,
+    button,
+    input,
+    select,
+    textarea {
+      touch-action: manipulation;
+    }
   }
   ::selection {
     background: var(--honey);

@@ -32,13 +32,105 @@ export function isNativeApp(): boolean {
   return Capacitor.isNativePlatform()
 }
 
+export function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent || ''
+  if (/iPhone|iPad|iPod/i.test(ua)) return true
+  // iPadOS 13+ 桌面模式 UA 会报 MacIntel，配合多点触控识别
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1
+}
+
 export function isAppMode(): boolean {
   if (isNativeApp()) return true
   if (import.meta.env.VITE_APP_MODE === '1') return true
-  if (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches) {
-    return true
+  if (typeof window !== 'undefined') {
+    if (window.matchMedia?.('(display-mode: standalone)').matches) return true
+    if ((window.navigator as Navigator & { standalone?: boolean }).standalone === true) return true
   }
   return false
+}
+
+/**
+ * 针对 iOS Safari 主屏 PWA 的防缩放守护：
+ * - 配合 CSS `@supports (-webkit-touch-callout: none)` 下的 `touch-action: manipulation` 禁用双击放大；
+ * - 仅在 iOS 主屏 PWA 模式下收紧 viewport 缩放并拦截 WebKit `gesturestart`/`gesturechange` 与空白区快速双击兜底；
+ * - 放行可交互控件与滑动手势，确保连点按钮（如切换课表周次）与快速滚动不被误拦截；
+ * - 仅在 iOS 设备生效，不影响桌面端、Android 浏览器或 Android 原生端。
+ */
+export function initIosZoomGuards(): () => void {
+  if (typeof window === 'undefined' || !isIosDevice() || isNativeApp()) return () => {}
+  const standalonePwa = isAppMode()
+  if (!standalonePwa) return () => {}
+
+  document.documentElement.classList.add('is-ios-pwa')
+
+  const viewportMeta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+  const prevViewportContent = viewportMeta?.getAttribute('content') ?? null
+  if (viewportMeta) {
+    viewportMeta.setAttribute(
+      'content',
+      'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover',
+    )
+  }
+
+  let lastTouchEnd = 0
+  let startX = 0
+  let startY = 0
+  let moved = false
+
+  const onTouchStart = (e: TouchEvent) => {
+    if (e.touches.length !== 1) {
+      moved = true
+      return
+    }
+    startX = e.touches[0].clientX
+    startY = e.touches[0].clientY
+    moved = false
+  }
+
+  const onTouchMove = (e: TouchEvent) => {
+    if (moved || e.touches.length !== 1) return
+    const dx = Math.abs(e.touches[0].clientX - startX)
+    const dy = Math.abs(e.touches[0].clientY - startY)
+    if (dx > 10 || dy > 10) moved = true
+  }
+
+  const onTouchEnd = (e: TouchEvent) => {
+    if (moved || e.touches.length > 0 || e.changedTouches.length !== 1) return
+    const target = e.target as HTMLElement | null
+    // 交互元素已由 CSS `touch-action: manipulation` 防双击放大，这里跳过以免吞掉快速连点 click
+    if (target?.closest('a, button, label, [role="button"], input, textarea, select, [contenteditable="true"]')) {
+      lastTouchEnd = 0
+      return
+    }
+    const now = Date.now()
+    if (now - lastTouchEnd <= 300) {
+      e.preventDefault()
+    }
+    lastTouchEnd = now
+  }
+
+  const onGesture = (e: Event) => {
+    e.preventDefault()
+  }
+
+  document.addEventListener('touchstart', onTouchStart, { passive: true })
+  document.addEventListener('touchmove', onTouchMove, { passive: true })
+  document.addEventListener('touchend', onTouchEnd, { passive: false })
+  document.addEventListener('gesturestart', onGesture, { passive: false })
+  document.addEventListener('gesturechange', onGesture, { passive: false })
+
+  return () => {
+    document.documentElement.classList.remove('is-ios-pwa')
+    if (viewportMeta && prevViewportContent !== null) {
+      viewportMeta.setAttribute('content', prevViewportContent)
+    }
+    document.removeEventListener('touchstart', onTouchStart)
+    document.removeEventListener('touchmove', onTouchMove)
+    document.removeEventListener('touchend', onTouchEnd)
+    document.removeEventListener('gesturestart', onGesture)
+    document.removeEventListener('gesturechange', onGesture)
+  }
 }
 
 export function hapticTap(level: 'light' | 'medium' = 'light'): void {
