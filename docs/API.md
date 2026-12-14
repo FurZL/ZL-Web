@@ -637,9 +637,10 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 | 前端文件 | 对应后端模块 |
 |---|---|
-| `src/api/client.ts` | 通用请求封装（Bearer 注入、401 刷新、统一解包） |
-| `src/api/token.ts` | Token 管理（access_token 仅内存；refresh_token 由后端 HttpOnly Cookie 承载） |
+| `src/api/client.ts` | 通用请求封装（Bearer 注入、原生 App `X-Auth-Transport: body` 声明、401 刷新、统一解包） |
+| `src/api/token.ts` | Token 管理（access_token 仅内存；Web refresh_token 由 HttpOnly Cookie 承载，原生 App 持久化至 `@capacitor/preferences`） |
 | `src/api/bootstrap.ts` | 共享登录态恢复，供首屏与受保护路由调用 |
+| `src/api/passkeys.ts` | WebAuthn / Passkeys 绑定管理、成员免密登录、恢复码重置与可选管理员 MFA 二次验证 |
 | `src/api/oauth.ts` | QQ / VDS 登录与绑定、回调换会话、本人第三方绑定查询/解绑 |
 | `src/api/profile.ts` | 个人主页布局、发布/丢弃、主题、素材、公开页与展示授权 API 封装；另含头像上传/删除 |
 | `src/api/schedule.ts` | 课表、日程与约饭 API（见下文） |
@@ -677,7 +678,9 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `getAccessToken()` | `(): string \| null` | 获取内存中的 access token |
 | `setAccessToken(access)` | `(access: string): void` | 保存内存 access token，并写入 `localStorage.auth_session` 会话标记 |
 | `hasSessionMarker()` | `(): boolean` | 是否存在本地会话标记（避免游客触发无意义的刷新请求） |
-| `clearTokens()` | `(): void` | 清除内存 token 与本地会话标记（登出/刷新失败） |
+| `getNativeRefreshToken()` | `(): Promise<string \| null>` | 仅 Capacitor 原生 App 生效：从 `@capacitor/preferences` 读取持久化的刷新令牌 |
+| `setNativeRefreshToken(token)` | `(string \| undefined \| null): Promise<void>` | 仅 Capacitor 原生 App 生效：写入刷新令牌至原生存储，Web 浏览器为空操作 |
+| `clearTokens()` | `(): void` | 清除内存 token、本地会话标记及原生 App 持久化刷新令牌（登出/刷新失败） |
 
 浏览器 Cookie 由后端设置：`key=AUTH_COOKIE_NAME`（默认 `refresh_token`）、`HttpOnly`、`Path=/api/v1/auth`、有效期 `REFRESH_TOKEN_TTL_DAYS`（默认 7 天）、生产环境 `Secure`、`SameSite=AUTH_COOKIE_SAMESITE`（默认 `lax`）。前端保存的 `localStorage.auth_session` 只是“可能已登录”的标记，不包含访问令牌或刷新令牌。
 
@@ -702,6 +705,24 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `bindQqWithAccount(oauthToken, account, password, verificationToken)` | `(string, string, string, string) => Promise<OauthResolveResult>` | 对应 `bindOauthWithAccount('qq', ...)` 兼容封装 |
 | `getMyThirdPartyBindings()` | `(): Promise<{items: ThirdPartyBinding[]}>` | `GET /profile/me/third-party` |
 | `deleteMyThirdPartyBinding(provider)` | `(string) => Promise<{message}>` | `DELETE /profile/me/third-party/{provider}` |
+
+## 前端 `src/api/passkeys.ts` — WebAuthn / Passkeys API
+
+| 函数 | 签名 | 对应接口 |
+|---|---|---|
+| `listMyPasskeys()` | `(): Promise<PasskeyListResponse>` | `GET /auth/passkeys` |
+| `beginPasskeyRegister()` | `(): Promise<{challenge_id, options}>` | `POST /auth/passkeys/register/options` |
+| `finishPasskeyRegister(payload)` | `({challenge_id, credential, device_name?, transports?}) => Promise<{passkey, recovery_codes?}>` | `POST /auth/passkeys/register/verify` |
+| `renamePasskey(passkeyId, deviceName)` | `(string, string) => Promise<{passkey}>` | `PATCH /auth/passkeys/{passkey_id}` |
+| `deletePasskey(passkeyId)` | `(string) => Promise<{message}>` | `DELETE /auth/passkeys/{passkey_id}` |
+| `regenerateRecoveryCodes(currentPassword)` | `(string) => Promise<{recovery_codes}>` | `POST /auth/passkeys/recovery-codes/regenerate` |
+| `beginPasskeyLogin(account?)` | `(string?) => Promise<{challenge_id, options}>` | `POST /auth/passkeys/login/options` |
+| `finishPasskeyLogin(challengeId, credential)` | `(string, Record \| string) => Promise<PasskeySessionResponse>` | `POST /auth/passkeys/login/verify` |
+| `beginMfaPasskey(mfaToken)` | `(string) => Promise<{challenge_id, options}>` | `POST /auth/passkeys/mfa/options` |
+| `finishMfaPasskey(mfaToken, challengeId, credential)` | `(string, string, Record \| string) => Promise<PasskeySessionResponse>` | `POST /auth/passkeys/mfa/verify` |
+| `finishMfaRecovery(mfaToken, recoveryCode)` | `(string, string) => Promise<PasskeySessionResponse>` | `POST /auth/passkeys/mfa/recovery` |
+
+原生与 Web 统一调用封装位于 `src/utils/passkey.ts`（`isPasskeySupported` / `createPasskeyCredential` / `getPasskeyAssertion` / `suggestDeviceName`）；App 完整性校验与官方版本源验签位于 `src/utils/appIntegrity.ts`（`getNativeIntegrityStatus` / `checkAppReleaseUpdate`）。
 
 ## 前端 `src/api/profile.ts` — 个人主页 API
 
@@ -847,11 +868,12 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 | 函数 | 说明 |
 |---|---|
-| `create_access_token(user_id, role) -> str` | 生成短时效 JWT Access Token |
-| `decode_access_token(token) -> dict` | 解码并验证 JWT |
+| `create_access_token(user_id, role, *, amr=None) -> str` | 使用 HKDF-SHA512 派生的 `jwt:access` 子密钥生成短时效 JWT Access Token（可选附带 `amr` 认证方式声明） |
+| `decode_access_token(token) -> dict` | 解码并验证 JWT（优先校验 `jwt:access` 子密钥，平滑兼容发布过渡期旧主密钥未过期令牌） |
+| `is_username_available(db, username) -> bool` | 检查用户名是否可用（供分步注册第 1 步实时查重） |
 | `register_user(db, ...) -> User` | 注册用户（创建 pending 状态，含摄影师申请；写入协议版本与 `legal_accepted_at`） |
-| `login(db, account, password) -> dict` | 登录（校验密码 → 生成 token 对 → 记录会话） |
-| `refresh_tokens(db, refresh_token) -> dict` | 刷新令牌轮换；检测旧令牌重放并撤销整个会话族 |
+| `login(db, account, password) -> dict` | 登录（校验密码 + Argon2id 透明重哈希；开启 `ADMIN_REQUIRE_MFA` 且管理员已绑 Passkey 时返回短时 `mfa_token`；否则签发 token 对并记录会话） |
+| `refresh_tokens(db, refresh_token) -> dict` | 刷新令牌轮换（双轨匹配新旧会话哈希）；检测旧令牌重放并撤销整个会话族 |
 | `revoke_session(db, refresh_token)` | 撤销单个会话（登出） |
 | `revoke_all_sessions(db, user_id)` | 撤销全部会话（登出所有设备） |
 | `approve_user(db, user_id) -> User` | 审批通过（激活账号） |
@@ -862,14 +884,34 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 | 函数 / 常量 | 说明 |
 |---|---|
-| `OAUTH_STATE_TTL_SECONDS` / `OAUTH_PENDING_TTL_SECONDS` | OAuth state 与未绑定临时凭证的 Redis TTL，均为 600 秒 |
+| `OAUTH_STATE_TTL_SECONDS` / `OAUTH_PENDING_TTL_SECONDS` / `APP_STATE_PREFIX` | OAuth state 与未绑定临时凭证的 Redis TTL（600 秒）及原生 App 回调标记前缀 `app_` |
 | `SUPPORTED_PROVIDERS` | 当前支持的第三方 Provider 集合：`{"qq", "vds"}` |
-| `build_authorize_url(provider, mode, user, return_to)` | 生成 QQ / VDS 授权地址，VDS 模式另生成 PKCE `S256` 并将 `code_verifier` 连同登录/绑定上下文写入 Redis |
-| `exchange_and_resolve(db, provider, code, state)` | 消费 state、换取第三方身份；登录模式已绑定发登录态，绑定模式直接写入绑定并返回 `{bound:true,provider,user,return_to}`，未绑定返回短时 `oauth_token` |
-| `bind_with_credentials(db, oauth_token, account, password, expected_provider=None)` | 未绑定第三方账号通过本站账号密码完成绑定并签发会话（校验 `expected_provider` 一致） |
+| `encrypt_third_party_token(...)` / `decrypt_third_party_token(...)` | 使用 `AES-256-GCM + AAD`（绑定 `user_id + provider + field`）加解密 `UserThirdParty` 令牌，兼容平滑读取旧明文 |
+| `build_authorize_url(provider, mode, user, return_to, client_type="web")` | 生成 QQ / VDS 授权地址（VDS 模式生成 PKCE `S256`）；`client_type="app"` 时为 `state` 附加 `app_` 前缀 |
+| `exchange_and_resolve(db, provider, code, state)` | 消费 state、换取第三方身份；登录模式已绑定发登录态并返回 `return_to`，绑定模式加密令牌入库，未绑定返回短时 `oauth_token` |
+| `bind_with_credentials(db, oauth_token, account, password, expected_provider=None)` | 未绑定第三方账号通过本站账号密码完成绑定并签发会话（含密码透明重哈希与 5 次失败锁定） |
 | `list_bindings(db, user)` | 返回本人第三方绑定列表 |
 | `unbind_provider(db, user, provider)` | 删除本人指定 Provider 的全部绑定 |
 | `is_oauth_public_enabled(db, provider)` | 读取后台总开关与对应 Provider 子开关（`qq_enabled` / `vds_enabled`） |
+
+### `services/passkey.py` — WebAuthn / Passkeys 与可选 MFA 服务
+
+| 函数 | 说明 |
+|---|---|
+| `resolve_rp_id(origin)` / `allowed_webauthn_origins()` | 解析 RP ID（生产 `furzl.cn`，本地兼容 `localhost`）并聚合 Web 与 Android `android:apk-key-hash:...` 合法 Origin |
+| `list_passkeys(db, user)` | 返回本人绑定设备列表、剩余恢复码数量与 `admin_require_mfa` 状态 |
+| `begin_registration(db, user, *, origin)` / `finish_registration(...)` | 签发与校验 WebAuthn 注册挑战（Redis 5 分钟一次性消费）；管理员首次绑定自动签发 8 个一次性应急恢复码 |
+| `rename_passkey(...)` / `delete_passkey(...)` / `regenerate_recovery_codes(...)` | 设备重命名、移除（强制 MFA 开启时保护管理员最后一把密钥）与重置恢复码 |
+| `begin_login(db, *, account, origin)` / `finish_login(...)` | 成员一键免密登录（校验硬件签名与 `sign_count`，签发 `amr=["webauthn"]` 会话） |
+| `begin_mfa_passkey(...)` / `finish_mfa_passkey(...)` / `finish_mfa_recovery(...)` | 可选管理员二次验证挑战、Passkey 校验与一次性恢复码核销 |
+
+### `services/audit_chain.py` — 审计日志 SHA3-256 防篡改哈希链
+
+| 函数 | 说明 |
+|---|---|
+| `compute_audit_entry_hash(row, *, chain_seq, prev_hash) -> str` | 对规范化 JSON 审计载荷计算 `SHA3-256` 哈希摘要 |
+| `seal_audit_log_sync(session, row)` / `seal_audit_log_async(db, row)` | 在事务内通过 PostgreSQL 咨询锁串行分配 `chain_seq` 并封签 `prev_hash` / `entry_hash` |
+| `verify_audit_chain(db) -> dict` | 全量遍历重算整条审计日志哈希链，检出篡改、删行或未入链历史记录 |
 
 Redis Key：`oauth:state:{token}`、`oauth:pending:{token}`，读取后立即删除，避免重放。`UserThirdParty` 保存 `provider`、`provider_user_id`、`unionid`、第三方令牌及原始资料；数据库只记录绑定关系。
 
@@ -1047,7 +1089,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `get_legal_config(db) -> dict` | 法律信息聚合 |
 | `get_club_intro(db) -> dict` | 社团介绍聚合 |
 | `get_registration_config(db) -> dict` | 注册门控聚合（开启注册/邮箱验证/手机验证，含默认值） |
-| `get_oauth_config(db) -> dict` | 第三方登录聚合（`enabled` 总开关 / `qq_enabled` 子开关，含默认值） |
+| `get_oauth_config(db) -> dict` | 第三方登录聚合（`enabled` 总开关 / `qq_enabled` / `vds_enabled` 子开关，含默认值） |
 
 ### `services/admin_image.py` — 图片管理服务
 
@@ -1105,15 +1147,19 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `services/schedule_group.py` | 课表对比群组 CRUD、邀请码加入审批、共享课表与逐人忙闲统计 |
 | `services/schedule_group_meeting.py` | 群组多人共同空闲查询与群组固定时间邀约 |
 
-### `core/security.py` — 安全工具
+### `core/security.py` — 密码学与安全核心
 
 | 函数 | 说明 |
 |---|---|
-| `hash_password(password) -> str` | 密码哈希（Argon2id / bcrypt） |
+| `derive_subkey(domain, length=32) -> bytes` | 使用 `HKDF-SHA512` 按业务域从主密钥派生独立子密钥（进程级缓存） |
+| `hash_password(password) -> str` | 密码哈希（Argon2id 优先 / bcrypt） |
 | `verify_password(password, hashed) -> bool` | 密码校验 |
+| `password_needs_rehash(hashed) -> bool` | 检测旧参数 Argon2id 或遗留 bcrypt 哈希，供登录成功时透明重哈希 |
 | `generate_token(nbytes=32) -> str` | 生成 URL 安全随机令牌（Refresh Token） |
-| `hash_token(token) -> str` | 令牌哈希（只存哈希防泄露） |
-| `hash_code(code) -> str` | 验证码哈希（HMAC-SHA256） |
+| `hash_token(token) -> str` / `token_hash_candidates(token)` | 刷新令牌带域密钥 HMAC-SHA256 哈希及双轨平滑兼容候选值（含旧 SHA-256） |
+| `hash_target(target) -> str` / `target_hash_candidates(target)` | 邮箱/手机号带域密钥盲索引（Blind Index）及双轨兼容候选值 |
+| `hash_code(code) -> str` / `verify_code_hash(stored, code)` | OTP 独立域密钥 HMAC-SHA256 哈希与双轨常量时间校验 |
+| `encrypt_secret(plaintext, *, aad)` / `decrypt_secret(stored, *, aad)` / `is_encrypted_secret(val)` | 字段级 `AES-256-GCM + AAD` 加密（前缀 `enc:v1:`），兼容平滑读取旧明文 |
 | `constant_time_equal(a, b) -> bool` | 恒定时间比较（防时序攻击） |
 
 ### `core/permissions.py` — RBAC 权限

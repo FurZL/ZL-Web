@@ -14,6 +14,7 @@
 | `DESIGN-BRIEF.md` | 页面设计说明书（各页面布局、用户角色、导航规则、色彩语义、移动端要求） |
 | `.env.example` | 环境变量模板（DATABASE_URL、REDIS_URL、COS_*、SMTP_*、OTP_*、认证 Cookie、QQ OAuth、COS_DEV_PREFIX、SECRET_KEY、PROFILE_LAYOUT_MAX_BLOCKS 等占位值，不含真实密钥） |
 | `.gitignore` | 项目根 Git 忽略规则（.env、__pycache__、node_modules、venv 等） |
+| `LICENSE` | 开源许可协议文件 |
 | `docker-compose.yml` | 本地开发用 PostgreSQL 16 + Redis 7 容器编排（生产不使用 Docker） |
 
 ---
@@ -72,15 +73,15 @@
 | 文件 | 用途 |
 |---|---|
 | `main.ts` | Vue 应用入口（创建 app、安装 Pinia / Router、导入全局样式） |
-| `App.vue` | 根组件（AppHeader + RouterView + AppFooter + AppDialog 布局结构，调用共享 bootstrapAuth 恢复登录态） |
+| `App.vue` | 根组件（`AppHeader` + 弹性 `<main>` + `AppFooter` + `AppTabBar` + `AppDialog` + `AppUpdateDialog`，初始化原生壳 `initNativeShell` 与 `bootstrapAuth`） |
 | `assets/main.css` | 全局样式（Tailwind 导入、CSS 变量、统一复选框及其焦点/禁用/高对比度状态、glass-card、按钮、输入框等基础类） |
 
 #### src/api/ — API 请求层
 
 | 文件 | 用途 |
 |---|---|
-| `client.ts` | Axios 实例封装（Bearer Token、`withCredentials` Cookie、401 刷新重试、响应解包；提取业务错误和 FastAPI 字段校验错误） |
-| `token.ts` | Token 管理（access_token 仅存内存；refresh_token 由后端 HttpOnly Cookie 承载，前端只维护本地会话标记） |
+| `client.ts` | Axios 实例封装（Bearer Token、`withCredentials` Cookie、原生 App 受限端点自动附带 `X-Auth-Transport: body`、401 刷新重试、响应解包与 FastAPI 422 中文化） |
+| `token.ts` | Token 管理（access_token 仅存内存；Web 端 refresh_token 由后端 HttpOnly Cookie 承载，原生 App 持久化至 `@capacitor/preferences`） |
 | `bootstrap.ts` | 登录态初始化（bootstrapAuth 共享 Promise，供 App 和路由守卫等待会话恢复） |
 | `oauth.ts` | QQ / VDS 登录与绑定（含通用 `startOauthLogin`/`startOauthBind`/`exchangeOauthCallback`/`bindOauthWithAccount` 与 Provider 快捷封装）、本人第三方绑定查询/解绑 API 封装 |
 | `passkeys.ts` | WebAuthn / Passkeys API 封装（绑定、列举、重命名、移除、免密登录、恢复码重置与可选管理员 MFA 二次验证） |
@@ -104,7 +105,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `auth.ts` | 认证状态（login 支持可选 captchaToken / setSession 接收 OAuth 登录态 / logout / fetchMe、角色判断 isAdmin/isPhotographer、401 登出回调注册） |
+| `auth.ts` | 认证状态（login 支持可选 captchaToken 与可选管理员 MFA 状态返回 / applySession 同步原生刷新令牌 / setSession / logout / fetchMe、角色判断 isAdmin/isPhotographer、401 登出回调注册） |
 | `profileLayout.ts` | 主页编辑器状态（模块/主题/素材、撤销重做、草稿读写、发布/丢弃；页面可见且数据过期时刷新统计和代理域素材，不覆盖未保存布局） |
 
 #### src/router/ — 路由
@@ -269,12 +270,14 @@
 | `frontend/android/integrity-public.properties` | 公开完整性锚点（ECDSA P-384 证书 SHA-256/512 指纹与 ML-DSA-65 公钥 SPKI，不含任何私钥） |
 | `frontend/android/app/src/main/AndroidManifest.xml` | Android 清单（`furzl://` 深链 Intent Filter、Android 15+ Predictive Back、禁明文、禁备份与网络安全配置引用） |
 | `frontend/android/app/src/main/res/xml/network_security_config.xml` | 网络安全配置（全局禁 HTTP 明文、Release 仅信任系统根证书并启用 Certificate Transparency，Debug 允许抓包调试） |
-| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin`、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
+| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin` 与 `PasskeyPlugin`、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityGuard.java` | Hybrid PQC 原生完整性守护（`SigningInfo` ECDSA P-384 双指纹常量时间校验 + NIST FIPS 204 ML-DSA-65 验签 + `assets/public` 全量 SHA3-512 校验） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` ML-DSA-65 验签能力） |
 | `frontend/android/app/src/main/java/cn/furzl/app/PasskeyPlugin.java` | Capacitor 自定义原生插件（直接调用 Android 14/15 原生 `android.credentials.CredentialManager`，零 GMS 强依赖支持系统/第三方 Passkey 提供商） |
 | `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 构建与离线签名工具（生成 ML-DSA-65 密钥对、对 `assets/public` 生成 SHA3-512 清单并签发 `integrity.pqc.sig`、离线签发与校验 `release-manifest`） |
 | `frontend/android/scripts/build-release.ps1` | 一键打包脚本（自动同步前端、ML-DSA-65 签发资源清单、构建 ECDSA P-384 v2+v3 Release APK、`apksigner` 验签并生成后端签名发布清单） |
+| `frontend/android/build.gradle` / `settings.gradle` / `variables.gradle` / `gradle.properties` / `capacitor.settings.gradle` / `app/capacitor.build.gradle` / `gradlew` / `gradlew.bat` | Gradle 根构建脚本、Capacitor 插件自动装配、Android SDK 版本变量（compileSdk 37）与 Wrapper 启动脚本 |
+| `frontend/android/app/src/main/res/values/{strings,styles,colors,ic_launcher_background}.xml` / `layout/activity_main.xml` / `xml/file_paths.xml` / `drawable/splash.png` / `drawable/ic_launcher_background.xml` / `mipmap-*` | `ZL-FUR` 应用名、纸白底浅色状态栏主题、启动图、FileProvider 路径声明与自适应桌面图标资源 |
 
 #### src/components/profile/editor/ — 主页编辑器面板
 
@@ -293,18 +296,18 @@
 | `Home.vue` | 首页（Hero 横幅、社团简介、最新公告卡片[真实 API]、精选图片瀑布流预览[真实 API]） |
 | `About.vue` | 社团介绍（社团故事[从 /club/intro API 拉取，可后台编辑]、成员展示网格[头像悬停放大并可进入成员公开主页]、加入方式） |
 | `Gallery.vue` | 公开图片展示（标签筛选、瀑布流图片列表、图片详情弹窗、上传入口 [摄影师/管理员]） |
-| `Schedule.vue` | 课表对比工具（三步流程：上传课表 → 选对比对象 → 网格可视化对比结果；走真实 API）；课表架命名/存档/排序、PDF/HTML/CSV 预览导入、群组逐人对比入口、对比页固定时间约定、课表网格内的约定邀请卡片与接受弹窗、网格内添加节次与拖动/拉伸课程在此统一持久化 |
-| `Profile.vue` | 个人空间（本人布局与私有相册、公开主页链接分享、QQ 与 VDS 账号绑定/解绑；访客可读取已发布主页，统计在前台每分钟刷新） |
+| `Schedule.vue` | 课表对比工具（课表架命名/存档/拖拽排序、ICS/TXT/PDF/HTML/CSV/扩展导入、作息与节次编辑、群组逐人对比与固定时间约定、约定邀请卡片与接受弹窗、网格内加节与拖动/拉伸课程；原生 App 端接入 `offlineSchedule.ts` 离线快照缓存） |
+| `Profile.vue` | 个人空间（本人布局与私有相册、128×128 头像裁剪、公开主页链接分享、QQ 与 VDS 账号绑定/解绑、`PasskeyManagerCard.vue` 通行密钥与恢复码管理；访客可读取已发布主页，未公开主页仍显示头像与昵称并带返回按钮） |
 | `ProfileEditor.vue` | 个人主页编辑页（/profile/me/edit，模块库/画布/属性/主题/预览、快捷键、离开前未保存提示、统计在前台每分钟刷新） |
-| `Login.vue` | 登录页（用户名/密码、登录按钮[触发滑块人机验证]、注册关闭时隐藏去注册链接、第三方登录开关下分别展示 `QqLoginButton` 与 `VdsLoginButton`；仅登录页与个人空间展示第三方入口） |
-| `Register.vue` | 注册页（注册配置联动、用户名/昵称/密码长度与格式校验、邮箱/手机 OTP 格式校验、密码确认+强度校验、验证码倒计时、普通成员/摄影师类型及摄影师申请信息、用户协议与隐私政策独立勾选[当前版本 `2026-12-01`]） |
+| `Login.vue` | 登录页（居中紧凑手账卡片，桌面与 App 均不溢出视口；支持密码登录[滑块人机验证]、Passkey 一键免密登录、可选管理员 MFA 二次验证/应急恢复码，以及第三方登录开关下的 `QqLoginButton` / `VdsLoginButton`；注册关闭时隐藏去注册链接） |
+| `Register.vue` | 4 步分步注册向导（① 用户名实时查重 `/auth/check-username` + 昵称 + 用户协议/隐私政策独立勾选[版本 `2026-12-01`] → ② 邮箱/手机 OTP 验证[120s 冷却，随后台注册配置动态显隐] → ③ 密码设置与强度确认 → ④ 普通成员/摄影师身份与作品集提交） |
 | `RegisterPending.vue` | 注册成功等待审批提示页 |
 | `ForgotPassword.vue` | 找回密码页（邮箱/手机验证、密码确认+强度校验、验证码倒计时、重置密码） |
 | `ChangePassword.vue` | 登录后修改密码页（验证当前密码、新密码强度与确认；成功后清除本地登录态） |
 | `Events.vue` | 活动页（活动列表、筛选 Tab、报名/取消/签到、候补状态显示） |
 | `DynamicPage.vue` | 动态页面渲染器（白名单 Schema 组件：hero/rich_text/image/countdown/button/notice/event_info/card/divider，未知组件忽略） |
 | `LegalPage.vue` | 法律页面（`/legal/:slug`：用户协议、隐私政策、版权声明、联系我们；含 EdgeOne/COS/QQ/VDS Account（`account.vds.pub`）/阿里云短信/飞书/Bing/Google Fonts 服务清单与官方链接、依法配合条款；联系邮箱 contact@furzl.cn） |
-| `OAuthCallback.vue` | 第三方 OAuth 回调页（`/oauth/qq` 与 `/oauth/vds`；登录模式直接完成会话，已登录绑定模式刷新会话并提示后跳回个人空间，未绑定进入账号密码绑定，绑定提交前滑块验证） |
+| `OAuthCallback.vue` | 第三方 OAuth 回调页（`/oauth/qq` 与 `/oauth/vds`；若回调 `state` 含 `app_` 且处于网页浏览器，则自动中转唤回 `furzl://oauth/{provider}` 交回原生 App；登录/绑定模式在原生 App 下写入 `setNativeRefreshToken`，未绑定账号走滑块验证与密码绑定） |
 | `NotFound.vue` | 404 页面 |
 
 #### src/views/admin/ — 管理后台页面
@@ -319,7 +322,7 @@
 | `AdminAnnouncements.vue` | 公告管理（公告列表、新建/编辑弹窗、置顶/发布/删除操作） |
 | `AdminSettings.vue` | 网站设置（六个 Tab；注册及第三方登录[总开关 + QQ 登录 + VDS 账户登录]选项使用统一边框和复选框） |
 | `AdminSchedule.vue` | 课表运营：脱敏聚合概况、功能开关、最近设置变更记录及稳定加载占位 |
-| `AdminAudit.vue` | 管理操作审计：按对象、动作、操作者、时间筛选及分页查看；入口位于网站设置 |
+| `AdminAudit.vue` | 管理操作审计：按对象、动作、操作者、时间筛选及分页查看，顶部集成 `SHA3-256` 哈希链状态贴纸与一键完整性校验（`/admin/audit/verify`） |
 
 ---
 
@@ -617,7 +620,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `nginx/api.example.com.conf` | Nginx API 站点配置模板（HTTPS、反代 127.0.0.1:8000、安全头、请求体限制） |
+| `nginx/api.example.com.conf` | Nginx API 站点配置模板（TLS 1.2/1.3、`X25519MLKEM768` 后量子密钥交换、关闭 0-RTT 与 Session Tickets、HSTS/API CSP 安全头、反代 127.0.0.1:8000） |
 | `nginx/www.example.com.conf` | Nginx 前端站点配置模板（SPA fallback try_files、静态资源缓存） |
 | `systemd/furry-zjut-api.service` | systemd 服务单元（uvicorn 1 Worker、User=furry、NoNewPrivileges、PrivateTmp 等安全加固） |
 | `systemd/furry-zjut-backup.service` | systemd 一次性备份单元（调用 `backup-furry-zjut.sh` 执行 `age MLKEM768-X25519` 加密备份，保留 14 天） |
@@ -634,8 +637,17 @@
 |---|---|
 | `API.md` | 默认 OpenAPI 的 149 个路径 / 174 个方法端点及函数索引，包括审计 SHA3-256 验链、WebAuthn Passkeys、原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
-| `SECURITY.md` | 安全基线（上线前 15 项检查清单、日志脱敏规则、HttpOnly Cookie 会话、OAuth/代理域注意事项） |
+| `SECURITY.md` | 安全基线与加固台账（上线前 15 项检查清单、HKDF/AEAD、WebAuthn Passkeys、TLS 1.3 PQC、`age` 后量子备份、审计 `SHA3-256` 哈希链与 `ZL-FUR` Hybrid PQC） |
 | `UPDATE.md` | 开发进度与历史版本更新记录 |
+
+---
+
+## design/ — 静态视觉参考稿（不参与构建）
+
+| 目录 | 用途 |
+|---|---|
+| `design/motion-v1/` | 初版动效与交互原型静态 HTML/CSS 参考稿及说明（已由 `motion-v2` 替代，仅作归档参考） |
+| `design/motion-v2/` | 纸感手账 × 薄荷暖橙视觉系统静态高保真参考稿与 `设计说明-v2.md`（不参与 `frontend` 构建） |
 
 ### docs/ 文档变更记录（2026-11-19，历史）
 
