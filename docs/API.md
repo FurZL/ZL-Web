@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 默认配置的 OpenAPI 注册 **148 个 API 路径（173 个方法端点）**，包含 WebAuthn Passkeys、原生 App 版本清单、用户名查重、成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
+> 默认配置的 OpenAPI 注册 **149 个 API 路径（174 个方法端点）**，包含审计日志 SHA3-256 验链、WebAuthn Passkeys、原生 App 版本清单、用户名查重、成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -68,7 +68,9 @@
 
 ## 管理操作审计 `/admin/audit`
 
-`GET /admin/audit` 需要 `site_config.manage` 权限。支持 `page`（从 1 开始）、`page_size`（1–100，默认 20）、`target_type`、`action`、`actor_id`（UUID）及带时区的 `start` / `end`；条件精确匹配，时间区间包含边界。响应为 `{items, total, page, page_size}`，按时间和 ID 倒序。每项包含 `id`、`actor_id`、`actor_name`、`action`、`target_type`、`target_id`、`request_id`、`ip_masked`、`changes` 和 `created_at`；历史课表设置审计也可查询。
+`GET /admin/audit` 需要 `site_config.manage` 权限。支持 `page`（从 1 开始）、`page_size`（1–100，默认 20）、`target_type`、`action`、`actor_id`（UUID）及带时区的 `start` / `end`；条件精确匹配，时间区间包含边界。响应为 `{items, total, page, page_size}`，按时间和 ID 倒序。每项包含 `id`、`actor_id`、`actor_name`、`action`、`target_type`、`target_id`、`request_id`、`ip_masked`、`changes`、`created_at`、`chain_seq` 与 `entry_hash`；历史课表设置审计也可查询。
+
+`GET /admin/audit/verify`（需 `site_config.manage` 权限）遍历全量 `audit_logs` 重算 `SHA3-256` 哈希链并校验序号连续性与前驱哈希，返回 `{valid, algorithm, total_records, chained_records, unchained_records, head_seq, head_hash, broken_at_seq, error}`。
 
 用户审批/角色/状态、网站设置和社团介绍、图片审核/可见性/标签/删除、公告和活动管理（包括管理员签到）、动态页面及发布/回滚写入同一 PostgreSQL 事务。仅保存白名单状态等前后值和其他修改字段名；正文、联系方式、密码、令牌、任意设置值不写入。注册和 QQ 设置中明确允许的布尔开关例外。无实际业务字段变化不生成新记录。失败请求、登录失败和用户自己的课表/群组操作尚未纳入。数据库变更与记录同事务，但对象存储操作属于外部副作用，不参与数据库事务。
 

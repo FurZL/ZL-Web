@@ -2,8 +2,32 @@
 import { computed, onMounted, ref } from 'vue'
 import { request } from '@/api/client'
 
-type AuditItem = { id: string; actor_id: string | null; actor_name: string | null; action: string; target_type: string | null; target_id: string | null; request_id: string | null; ip_masked: string | null; changes: Record<string, unknown>; created_at: string }
+type AuditItem = {
+  id: string
+  actor_id: string | null
+  actor_name: string | null
+  action: string
+  target_type: string | null
+  target_id: string | null
+  request_id: string | null
+  ip_masked: string | null
+  changes: Record<string, unknown>
+  created_at: string
+  chain_seq?: number | null
+  entry_hash?: string | null
+}
 type AuditPage = { items: AuditItem[]; total: number; page: number; page_size: number }
+type AuditChainVerify = {
+  valid: boolean
+  algorithm: string
+  total_records: number
+  chained_records: number
+  unchained_records: number
+  head_seq: number | null
+  head_hash: string | null
+  broken_at_seq: number | null
+  error: string | null
+}
 
 const categories: Record<string, string> = { user: '用户', site_setting: '网站设置', image: '图片', image_job: '图片任务', report: '举报', announcement: '公告', event: '活动', event_registration: '活动签到', page: '页面' }
 const actions: Record<string, string> = { approve_user: '审批通过', reject_user: '审批拒绝', set_role: '修改角色', set_status: '修改状态', upsert_setting: '修改设置', update_intro: '修改社团介绍', set_image_moderation: '图片审核', set_image_visibility: '修改可见性', set_image_tags: '修改标签', remove_image: '删除图片', create_announcement: '创建公告', update_announcement: '修改公告', delete_announcement: '删除公告', create_event: '创建活动', update_event: '修改活动', set_event_status: '修改活动状态', delete_event: '删除活动', admin_checkin: '活动签到', create_page: '创建页面', update_page: '修改页面', publish_page: '发布页面', unpublish_page: '下线页面', delete_page: '删除页面', rollback_page: '回滚页面', 'schedule.config.update': '修改课表设置' }
@@ -18,7 +42,20 @@ const end = ref('')
 const records = ref<AuditPage>({ items: [], total: 0, page: 1, page_size: 20 })
 const loading = ref(false)
 const error = ref('')
+const verifyingChain = ref(false)
+const chainStatus = ref<AuditChainVerify | null>(null)
 const pages = computed(() => Math.max(1, Math.ceil(records.value.total / records.value.page_size)))
+
+async function verifyChain() {
+  verifyingChain.value = true
+  try {
+    chainStatus.value = await request<AuditChainVerify>({ method: 'GET', url: '/admin/audit/verify' })
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '哈希链校验失败'
+  } finally {
+    verifyingChain.value = false
+  }
+}
 
 async function load(page = 1) {
   loading.value = true
@@ -50,14 +87,39 @@ function formatValue(value: unknown) {
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
-onMounted(() => load())
+onMounted(() => {
+  void load()
+  void verifyChain()
+})
 </script>
 
 <template>
   <div>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">操作审计</h1>
-      <RouterLink to="/admin/settings" class="btn-sm">返回网站设置</RouterLink>
+      <div>
+        <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">操作审计</h1>
+        <div v-if="chainStatus" class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <span
+            class="sticker !text-[11px] !py-0.5 !px-2.5"
+            :class="chainStatus.valid ? 'mint' : 'honey'"
+          >
+            <span class="dot"></span>
+            {{ chainStatus.valid ? `${chainStatus.algorithm} 哈希链完整（#${chainStatus.head_seq ?? 0}）` : '哈希链校验异常' }}
+          </span>
+          <span v-if="chainStatus.head_hash" class="font-mono text-[11px] text-faint">
+            链头 {{ chainStatus.head_hash.slice(0, 12) }}…
+          </span>
+          <span v-if="chainStatus.error" class="text-[#B34A34] font-medium">
+            {{ chainStatus.error }}
+          </span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" class="btn-sm" :disabled="verifyingChain" @click="verifyChain">
+          {{ verifyingChain ? '校验中…' : '校验哈希链' }}
+        </button>
+        <RouterLink to="/admin/settings" class="btn-sm">返回网站设置</RouterLink>
+      </div>
     </div>
     <form class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" @submit.prevent="load(1)">
       <label class="text-sm text-sub">对象类型
@@ -76,7 +138,13 @@ onMounted(() => load())
       <article v-for="item in records.items" :key="item.id" class="py-4 text-sm">
         <div class="flex flex-wrap items-baseline justify-between gap-2"><strong class="text-ink">{{ actionLabel(item.action) }}</strong><time class="text-xs text-sub">{{ new Date(item.created_at).toLocaleString() }}</time></div>
         <p class="mt-1 break-all text-xs text-sub">{{ categories[item.target_type ?? ''] ?? item.target_type ?? '未知对象' }} · {{ item.target_id ?? '未知' }} · 操作者 {{ item.actor_name ?? item.actor_id ?? '未知' }}</p>
-        <p class="mt-1 break-all text-xs text-sub">{{ item.action }}<span v-if="item.request_id"> · 请求 {{ item.request_id }}</span><span v-if="item.ip_masked"> · IP {{ item.ip_masked }}</span></p>
+        <p class="mt-1 break-all text-xs text-sub">
+          {{ item.action }}
+          <span v-if="item.chain_seq"> · 链 #{{ item.chain_seq }}</span>
+          <span v-if="item.entry_hash" class="font-mono"> ({{ item.entry_hash.slice(0, 10) }}…)</span>
+          <span v-if="item.request_id"> · 请求 {{ item.request_id }}</span>
+          <span v-if="item.ip_masked"> · IP {{ item.ip_masked }}</span>
+        </p>
         <details class="mt-2 text-xs text-sub"><summary class="cursor-pointer">查看变更</summary>
           <div class="mt-2 space-y-1 break-all">
             <p v-if="Array.isArray(item.changes.fields_changed)">涉及字段：{{ item.changes.fields_changed.map((v: string) => fieldLabel(v)).join('、') }}</p>

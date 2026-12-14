@@ -14,6 +14,7 @@ from app.models.schedule_appointment import ScheduleAppointment
 from app.models.schedule_group import ScheduleGroup
 from app.models.setting import SiteSetting
 from app.models.user import User
+from app.services.audit_chain import clear_audit_chain_tip, seal_audit_log_async
 from app.services.schedule_config import ScheduleConfig, ScheduleConfigUpdate, get_schedule_config
 from app.utils import mask_ip
 
@@ -44,14 +45,17 @@ async def update_config(
     if previous != updated:
         row.value_json = updated
         row.updated_by = user.id
-        db.add(AuditLog(
+        entry = AuditLog(
             actor_user_id=user.id, action="schedule.config.update",
             target_type="site_setting", target_id="schedule_config",
             request_id=getattr(request.state, "request_id", None),
             ip_masked=mask_ip(request.client.host) if request.client else None,
             metadata_json={"before": previous, "after": updated},
-        ))
+        )
+        await seal_audit_log_async(db, entry)
+        db.add(entry)
     await db.commit()
+    clear_audit_chain_tip(db.sync_session)
     return ok(updated)
 
 

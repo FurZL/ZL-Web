@@ -12,6 +12,7 @@ from app.api.response import ok
 from app.core.database import get_db
 from app.models.audit import AuditLog
 from app.models.user import User
+from app.services.audit_chain import verify_audit_chain
 
 router = APIRouter(prefix="/admin/audit", tags=["admin"], dependencies=[Depends(require_permission_dep("site_config.manage"))])
 
@@ -49,4 +50,11 @@ async def list_audit(
         "actor_name": actor_name, "action": row.action, "target_type": row.target_type, "target_id": row.target_id,
         "request_id": row.request_id, "ip_masked": row.ip_masked,
         "changes": row.metadata_json, "created_at": row.created_at.isoformat(),
+        "chain_seq": row.chain_seq, "entry_hash": row.entry_hash,
     } for row, actor_name in rows], "total": total, "page": page, "page_size": page_size})
+
+
+@router.get("/verify")
+async def verify_audit(db: AsyncSession = Depends(get_db)):
+    """遍历校验整条审计日志 SHA3-256 哈希链的完整性。"""
+    return ok(await verify_audit_chain(db))

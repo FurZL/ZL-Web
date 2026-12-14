@@ -447,7 +447,8 @@
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
 | `auth.py` | 认证服务（注册、登录、会话族刷新轮换和重放撤销、审批；Argon2id + JWT） |
-| `audit.py` | 管理操作的同事务审计，白名单记录状态变化并隐藏正文与敏感值 |
+| `audit.py` | 管理操作的同事务审计，白名单记录状态变化并隐藏正文与敏感值，写入前自动经 `audit_chain.py` 串行封签 |
+| `audit_chain.py` | 审计日志 `SHA3-256` 防篡改哈希链（PostgreSQL 咨询锁串行封签与全链完整性验证 `verify_audit_chain`） |
 | `reports.py` | 图片举报分页查询、处理与下架，同事务更新状态并记录审计 |
 | `third_party_auth.py` | QQ / VDS 第三方登录与绑定服务（Redis state / PKCE code_verifier 与 pending 凭证、身份解析、绑定关系查询/解绑、OAuth 开关校验、会话签发） |
 | `passkey.py` | WebAuthn / Passkeys 业务服务（`py_webauthn` 注册/登录验签、Redis 一次性挑战、Android `apk-key-hash` Origin 校验、可选管理员 MFA 与恢复码管理） |
@@ -541,7 +542,8 @@
 | `versions/b9d5f3a21c04_add_user_ip_fields.py` | 为用户表新增 `register_ip`（注册 IP）与 `last_login_ip`（最后登录 IP） |
 | `versions/88e5c3214afd_private_grade_snapshots.py` | 新增按用户唯一的 `edu_grade_snapshots` |
 | `versions/c7a1e9b42d18_widen_third_party_tokens_to_text.py` | 将 `user_third_parties.access_token` 与 `refresh_token` 由 `VARCHAR(512)` 无锁扩列为 `TEXT` 以承载 AES-256-GCM AEAD 密文 |
-| `versions/d4f8c2a19e30_add_passkeys_and_recovery_codes.py` | 当前 head，新建 `user_passkeys` 与 `user_recovery_codes` 表支撑 WebAuthn Passkeys 与可选管理员 MFA |
+| `versions/d4f8c2a19e30_add_passkeys_and_recovery_codes.py` | 新建 `user_passkeys` 与 `user_recovery_codes` 表支撑 WebAuthn Passkeys 与可选管理员 MFA |
+| `versions/e9c3b7a14f52_add_audit_hash_chain.py` | 当前 head，为 `audit_logs` 增加 `chain_seq`、`prev_hash`、`entry_hash` 支撑 `SHA3-256` 防篡改哈希链 |
 
 ### scripts/ — 运维/测试脚本
 
@@ -550,6 +552,7 @@
 | `create_admin.py` | 管理员初始化脚本：账号不存在时创建；账号已存在时确保 `admin` 角色、`active` 状态和 `is_active=true`；仅传入 `--reset-password` 时重置密码 |
 | `reconcile_image_jobs.py` | 默认只统计未入队图片；旧 Worker 完全停止后可显式执行幂等补偿 |
 | `encrypt_third_party_tokens.py` | 幂等回填脚本：将存量 `user_third_parties` 中的明文 OAuth 令牌加密升级为 `enc:v1:`（AES-256-GCM + AAD） |
+| `backfill_audit_chain.py` | 幂等回填脚本：按 `(created_at, id)` 顺序为存量 `audit_logs` 补齐 `SHA3-256` 哈希链并即刻验链 |
 | `cos_smoke_test.py` | COS 连通性冒烟测试（验证 SecretId/SecretKey/Bucket 配置正确） |
 | `setup_cos_cors.py` | 配置 COS 桶 CORS 规则（允许前端直传 PUT/POST，前端上传必需） |
 | `setup_cos_public_read.py` | 配置 COS public/ 前缀公有读策略（公开图片可匿名访问） |
@@ -596,6 +599,7 @@
 | `test_native_auth.py` | 原生 App 认证与安全测试（`NATIVE_APP_ORIGINS` + `X-Auth-Transport: body` 隔离、`/auth/check-username`、OAuth `app_` state 标记与刷新令牌隔离、`/app/release` 离线签名清单读取） |
 | `test_crypto_hardening.py` | 后端密码学加固单元测试（HKDF-SHA512 域分离、AES-256-GCM + AAD 防替换/防篡改、盲索引与刷新/OTP/JWT 双轨平滑兼容、Argon2id 重哈希检测） |
 | `test_passkeys.py` | WebAuthn / Passkeys 与可选管理员 MFA 单元测试（RP ID / Android APK Hash Origin、注册/免密登录/防重放、一次性恢复码消费与原生刷新令牌隔离） |
+| `test_audit_chain.py` | 审计日志 `SHA3-256` 哈希链单元测试（正常验链、字段篡改检出、中间删行序号断裂检出、未入链行告警） |
 
 ### furry_zjut_backend.egg-info/ — pip 安装元数据（自动生成）
 
@@ -616,7 +620,9 @@
 | `nginx/api.example.com.conf` | Nginx API 站点配置模板（HTTPS、反代 127.0.0.1:8000、安全头、请求体限制） |
 | `nginx/www.example.com.conf` | Nginx 前端站点配置模板（SPA fallback try_files、静态资源缓存） |
 | `systemd/furry-zjut-api.service` | systemd 服务单元（uvicorn 1 Worker、User=furry、NoNewPrivileges、PrivateTmp 等安全加固） |
-| `scripts/backup-furry-zjut.sh` | pg_dump 流式 age 加密、校验和、可选异地上传钩子 |
+| `systemd/furry-zjut-backup.service` | systemd 一次性备份单元（调用 `backup-furry-zjut.sh` 执行 `age MLKEM768-X25519` 加密备份，保留 14 天） |
+| `systemd/furry-zjut-backup.timer` | systemd 定时备份触发器（每日凌晨 03:30 + 15 分钟随机抖动，Persistent 补跑） |
+| `scripts/backup-furry-zjut.sh` | `pg_dump` 流式 `age`（支持 `MLKEM768-X25519` 后量子公钥文件）加密备份、SHA-256 校验、14 天滚动清理与可选异地上传钩子 |
 | `scripts/verify-backup-furry-zjut.sh` | 校验备份并恢复到预先创建的空验证数据库 |
 | `edgeone/README.md` | EdgeOne Pages 部署说明（SPA fallback 配置、构建发布流程） |
 
@@ -626,7 +632,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 默认 OpenAPI 的 148 个路径 / 173 个方法端点及函数索引，包括 WebAuthn Passkeys、原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
+| `API.md` | 默认 OpenAPI 的 149 个路径 / 174 个方法端点及函数索引，包括审计 SHA3-256 验链、WebAuthn Passkeys、原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
 | `SECURITY.md` | 安全基线（上线前 15 项检查清单、日志脱敏规则、HttpOnly Cookie 会话、OAuth/代理域注意事项） |
 | `UPDATE.md` | 开发进度与历史版本更新记录 |

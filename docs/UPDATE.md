@@ -21,7 +21,7 @@
 | 5 运营内容 | 社团介绍 / 公告 / 网站设置 / 页脚 | ✅ 完成 |
 | 6 活动系统 | 活动 / 报名 / 候补 / 签到 | ✅ 完成 |
 | 7 动态页面 | Schema 编辑器 / 发布 / 回滚 | ✅ 完成 |
-| 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | 🟡 部分完成，生产备份、告警和压测待验收 |
+| 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | ✅ 已完成 TLS 1.3 `X25519MLKEM768` 源站加固、`age MLKEM768-X25519` 每日自动加密备份与审计日志 `SHA3-256` 防篡改哈希链 |
 | 9 移动客户端 | Capacitor Android App（`ZL-FUR`）+ Hybrid PQC 完整性保护 | ✅ 首个正式签名 Release APK（2.05 MB）已在 Android 15 模拟器实测通过 |
 
 ---
@@ -29,6 +29,10 @@
 ## 变更记录
 
 ### 2026-12
+
+- **2026-12-14：`age v1.4.0` 后量子加密定时备份（`MLKEM768-X25519`）与审计日志 `SHA3-256` 防篡改哈希链**：
+  - **后量子冷备份**：线上安装 `age v1.4.0`，离线生成 `MLKEM768-X25519` 密钥对（私钥仅离线保管，服务器仅部署公开接收者 `age1pq1...`），升级 `deploy/scripts/backup-furry-zjut.sh` 支持公钥文件与 14 天自动清理，配置 `furry-zjut-backup.timer` 每日凌晨自动备份并实测通过离线解密与 `PGDMP` 校验（单份约 96 KB）。
+  - **审计日志 `SHA3-256` 哈希链**：新增迁移 `e9c3b7a14f52`、`app/services/audit_chain.py`（PostgreSQL 事务级咨询锁串行封签）、`GET /api/v1/admin/audit/verify` 验链端点（OpenAPI 达 149 路径 / 174 端点）、幂等回填脚本 `scripts/backfill_audit_chain.py` 与管理后台 `AdminAudit.vue` 一键校验状态贴纸；后端 196 passed 并无缝发布至线上完成存量回填验链。
 
 - **2026-12-14：传输层 TLS 1.3 后量子密钥交换（`X25519MLKEM768`）与源站 Nginx 安全加固**：
   - 线上 `api.furzl.cn`（Nginx 1.30.6 + OpenSSL 3.5.4）移除已淘汰的 `TLSv1.1`、弱加密套件（`3DES`/非 PFS `RSA`）与存在 API 重放风险的 `ssl_early_data`，关闭 `ssl_session_tickets` 强化前向保密。

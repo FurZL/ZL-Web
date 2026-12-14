@@ -1,0 +1,14 @@
+[Unit]
+Description=Furry ZJUT PostgreSQL Post-Quantum Encrypted Backup (age MLKEM768-X25519)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/furry-zjut/api.env
+Environment=BACKUP_DIR=/opt/furry-zjut/backups
+Environment=BACKUP_AGE_RECIPIENT_FILE=/etc/furry-zjut/age-pq-recipient.txt
+Environment=BACKUP_RETENTION_DAYS=14
+ExecStart=/opt/furry-zjut/scripts/backup-furry-zjut.sh
+PrivateTmp=true
+NoNewPrivileges=true

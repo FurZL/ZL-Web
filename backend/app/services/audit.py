@@ -17,6 +17,7 @@ from app.models.image_job import ImageProcessingJob
 from app.models.report import Report
 from app.models.setting import SiteSetting
 from app.models.user import User
+from app.services.audit_chain import clear_audit_chain_tip, seal_audit_log_sync
 from app.utils import mask_ip
 
 # Only deliberately chosen fields may enter audit metadata. Large or sensitive
@@ -86,11 +87,13 @@ def _write(session, _flush_context):
     context = session.info.get("admin_audit")
     for obj, target, operation, changes in session.info.pop("audit_pending", []):
         target_id = obj.key if isinstance(obj, SiteSetting) else obj.id
-        session.add(AuditLog(
+        entry = AuditLog(
             actor_user_id=context["actor_id"], action=f"{target}.{context['operation']}",
             target_type=target, target_id=str(target_id), request_id=context["request_id"],
             ip_masked=context["ip_masked"], metadata_json={"operation": operation, **changes},
-        ))
+        )
+        seal_audit_log_sync(session, entry)
+        session.add(entry)
 
 
 async def audit_admin_mutation(
@@ -116,3 +119,4 @@ async def audit_admin_mutation(
         event.remove(session, "after_flush_postexec", _write)
         session.info.pop("admin_audit", None)
         session.info.pop("audit_pending", None)
+        clear_audit_chain_tip(session)
