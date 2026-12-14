@@ -44,7 +44,7 @@ def main() -> None:
             Policy=json.dumps(policy, ensure_ascii=False),
         )
         print(f"[OK] Bucket Policy 已写入 {bucket}")
-        print(f"     允许 anyone 读取 public/* 前缀")
+        print("     允许 anyone 读取 public/* 前缀")
     except Exception as exc:
         print(f"[FAIL] 写入 Policy 失败: {exc}")
         raise

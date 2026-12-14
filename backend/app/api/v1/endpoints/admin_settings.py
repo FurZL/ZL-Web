@@ -17,10 +17,10 @@ from app.providers.factory import (
     get_sms_provider,
     get_storage_provider,
 )
-from app.services import site_setting
-from app.services.audit import audit_admin_mutation
 from app.providers.qq import QqOAuthProvider
 from app.providers.vds import VdsOAuthProvider
+from app.services import site_setting
+from app.services.audit import audit_admin_mutation
 
 router = APIRouter(
     prefix="/admin/settings",

@@ -1,10 +1,10 @@
 import asyncio
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-import pytest
 import jwt
+import pytest
 from fastapi import HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
@@ -18,7 +18,7 @@ from app.services.auth import AuthError, create_access_token, decode_access_toke
 
 
 def test_legacy_access_tokens_have_a_bounded_opt_in_window(monkeypatch):
-    now = int(datetime.now(timezone.utc).timestamp())
+    now = int(datetime.now(UTC).timestamp())
     monkeypatch.setattr(settings, "access_token_ttl_minutes", 15)
     monkeypatch.setattr(settings, "legacy_access_token_issued_before", now)
     claims = {"sub": str(uuid.uuid4()), "role": "member", "iat": now - 10, "exp": now + 60}
@@ -74,8 +74,8 @@ def test_replayed_refresh_revokes_only_its_family():
                     async with AsyncSession(bind=connection, expire_on_commit=False, join_transaction_mode="create_savepoint") as db:
                         uid = uuid.uuid4()
                         user = User(id=uid, username=str(uid), display_name="test", email=f"{uid}@example.test", hashed_password="unused", status="active", is_active=True, role="member")
-                        first = UserSession(user_id=uid, refresh_token_hash=hash_token("first"), expires_at=datetime.now(timezone.utc) + timedelta(days=1))
-                        other = UserSession(user_id=uid, refresh_token_hash=hash_token("other"), expires_at=datetime.now(timezone.utc) + timedelta(days=1))
+                        first = UserSession(user_id=uid, refresh_token_hash=hash_token("first"), expires_at=datetime.now(UTC) + timedelta(days=1))
+                        other = UserSession(user_id=uid, refresh_token_hash=hash_token("other"), expires_at=datetime.now(UTC) + timedelta(days=1))
                         db.add_all([user, first, other])
                         await db.commit()
                         rotated = await refresh_tokens(db, "first")

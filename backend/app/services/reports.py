@@ -1,7 +1,7 @@
 """Administrative handling of image reports."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,6 +57,6 @@ async def resolve_image_report(db: AsyncSession, report_id: uuid.UUID, *, actor_
         image.is_public = False
     report.status = "dismissed" if outcome == "dismissed" else "handled"
     report.handled_by = actor_id
-    report.handled_at = datetime.now(timezone.utc)
+    report.handled_at = datetime.now(UTC)
     await db.commit()
     return report

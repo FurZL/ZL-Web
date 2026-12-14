@@ -17,8 +17,8 @@ from app.models.user import User
 from app.schemas.auth import UserOut
 from app.services import auth as auth_service
 from app.services import avatar as avatar_service
-from app.services.auth import AuthError
 from app.services.audit import audit_admin_mutation
+from app.services.auth import AuthError
 
 
 def _serialize_user(user: User) -> dict:

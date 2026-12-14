@@ -5,7 +5,11 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import select
 
 from app.models.schedule import Schedule
-from app.models.schedule_appointment import CalendarEvent, ScheduleAppointment, ScheduleAppointmentParticipant
+from app.models.schedule_appointment import (
+    CalendarEvent,
+    ScheduleAppointment,
+    ScheduleAppointmentParticipant,
+)
 from app.models.schedule_group import ScheduleGroupMember
 from app.models.user import User
 from app.schemas.schedule import MealWindow

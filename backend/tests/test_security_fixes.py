@@ -1,9 +1,8 @@
 import asyncio
 import json
-import os
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +12,7 @@ from sqlalchemy.dialects import postgresql
 
 from app.api.deps import rate_limit
 from app.api.v1.endpoints import auth as auth_endpoints
-from app.core.config import Settings, settings
+from app.core.config import Settings
 from app.core.security import hash_code, hash_target, hash_token, verify_password
 from app.models.event import Event
 from app.models.user import User, UserSession, VerificationChallenge
@@ -223,7 +222,7 @@ def test_verify_otp_locks_challenge_with_for_update():
         provider="dev",
         status="pending",
         attempts=0,
-        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
     )
 
     class _FakeScalarsResult:
@@ -307,8 +306,8 @@ def test_event_register_idempotency_key_scoped_to_event_and_user():
     fake_event = Event(
         id=event_id,
         title="Test Event",
-        starts_at=datetime.now(timezone.utc) + timedelta(days=1),
-        ends_at=datetime.now(timezone.utc) + timedelta(days=1, hours=2),
+        starts_at=datetime.now(UTC) + timedelta(days=1),
+        ends_at=datetime.now(UTC) + timedelta(days=1, hours=2),
         capacity=10,
         status="published",
     )
@@ -364,7 +363,7 @@ def test_refresh_tokens_rejects_inactive_user():
         user_id=user_id,
         family_id=uuid.uuid4(),
         refresh_token_hash=hash_token("raw-refresh-token"),
-        expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+        expires_at=datetime.now(UTC) + timedelta(days=7),
         revoked_at=None,
     )
     inactive_user = User(

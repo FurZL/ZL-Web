@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -12,7 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_permission_dep
 from app.api.response import error_to_http, ok, parse_uuid
 from app.core.database import get_db
+from app.models.image import Image, ProfileImage, StoredObject
+from app.models.image_job import ImageProcessingJob
+from app.models.report import Report
 from app.models.user import User
+from app.services import reports
 from app.services.admin_image import (
     delete_image,
     get_stats,
@@ -21,13 +26,8 @@ from app.services.admin_image import (
     set_visibility,
     update_tags,
 )
-from app.services.image import ImageError
 from app.services.audit import audit_admin_mutation
-from app.services import reports
-from app.models.report import Report
-from app.models.image import Image, ProfileImage, StoredObject
-from app.models.image_job import ImageProcessingJob
-from app.services.image import _image_to_dict
+from app.services.image import ImageError, _image_to_dict
 
 router = APIRouter(
     prefix="/admin/images",
@@ -71,7 +71,7 @@ async def list_processing_jobs(
 
 @router.post("/processing-jobs/{job_id}/retry", dependencies=[Depends(require_permission_dep("site_config.manage"))])
 async def retry_processing_job(job_id: str, db: AsyncSession = Depends(get_db)):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     job = await db.scalar(select(ImageProcessingJob).where(ImageProcessingJob.id == parse_uuid(job_id)).with_for_update())
     if job is None:
@@ -83,7 +83,7 @@ async def retry_processing_job(job_id: str, db: AsyncSession = Depends(get_db)):
     if stored is None or stored.deleted_at is not None:
         raise error_to_http(ImageError("NOT_FOUND", "图片不存在", 404))
     job.status, job.attempts, job.lease_token, job.lease_until = "pending", 0, None, None
-    job.next_attempt_at = datetime.now(timezone.utc)
+    job.next_attempt_at = datetime.now(UTC)
     stored.processing_status = "pending"
     await db.commit()
     return ok({"id": str(job.id), "status": job.status})

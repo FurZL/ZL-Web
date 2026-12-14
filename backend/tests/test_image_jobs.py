@@ -4,7 +4,7 @@ import asyncio
 import io
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -15,9 +15,9 @@ from sqlalchemy import event, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.core.config import settings
 from app.api.deps import get_current_user
 from app.api.v1.endpoints import admin_images
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.audit import AuditLog
 from app.models.image import ProfileImage, StoredObject
@@ -88,7 +88,7 @@ def test_job_enqueue_lease_recovery_and_retry(monkeypatch):
                     assert await image_worker._claim() is None
                     async with session() as db:
                         job = await db.get(ImageProcessingJob, job_id)
-                        job.lease_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+                        job.lease_until = datetime.now(UTC) - timedelta(seconds=1)
                         await db.commit()
                     reclaimed = await image_worker._claim()
                     assert reclaimed and reclaimed[4] == 2 and reclaimed[3] != claimed[3]
@@ -99,9 +99,9 @@ def test_job_enqueue_lease_recovery_and_retry(monkeypatch):
                     await image_worker._finish(job_id, reclaimed[3], 2, False)
                     async with session() as db:
                         job = await db.get(ImageProcessingJob, job_id)
-                        assert job.status == "pending" and job.next_attempt_at > datetime.now(timezone.utc)
+                        assert job.status == "pending" and job.next_attempt_at > datetime.now(UTC)
                         job.attempts = image_worker.MAX_ATTEMPTS
-                        job.next_attempt_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+                        job.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
                         await db.commit()
                     assert await image_worker._claim() is None
                     async with session() as db:

@@ -3,7 +3,7 @@
 import asyncio
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -14,7 +14,16 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.api.deps import get_current_user
-from app.api.v1.endpoints import admin_audit, admin_events, admin_images, admin_settings, admin_users, announcements, club, pages
+from app.api.v1.endpoints import (
+    admin_audit,
+    admin_events,
+    admin_images,
+    admin_settings,
+    admin_users,
+    announcements,
+    club,
+    pages,
+)
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.audit import AuditLog
@@ -38,7 +47,7 @@ def test_admin_audit_coverage_privacy_authorization_and_pagination():
                         user = User(id=uid, username=f"audit-{uid}", display_name="test", email=f"{uid}@example.test", hashed_password="secret-hash", status="active", is_active=True, role="member")
                         image = Image(id=uuid.uuid4(), stored_object_id=uuid.uuid4(), uploader_id=uid, moderation_status="pending", is_public=False)
                         announcement = Announcement(id=uuid.uuid4(), title="private title", content="secret body", status="draft", is_pinned=False)
-                        now = datetime.now(timezone.utc)
+                        now = datetime.now(UTC)
                         activity = Event(id=uuid.uuid4(), title="private event", starts_at=now, ends_at=now + timedelta(hours=1), status="draft")
                         page = DynamicPage(id=uuid.uuid4(), slug=f"audit-{uid}", title="secret page", status="draft", schema_json={})
                         db.add_all([user, image, announcement, activity, page])

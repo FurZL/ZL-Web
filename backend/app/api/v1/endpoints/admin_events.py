@@ -12,9 +12,9 @@ from app.api.deps import require_permission_dep
 from app.api.response import error_to_http, ok, parse_uuid
 from app.core.database import get_db
 from app.models.user import User
-from app.services.event import EventError
 from app.services import event as event_service
 from app.services.audit import audit_admin_mutation
+from app.services.event import EventError
 
 router = APIRouter(
     prefix="/admin/events",

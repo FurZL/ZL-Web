@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -56,7 +56,7 @@ async def send_otp(
     target = _normalize_target(target)
     channel = _target_channel(target)
     code = _generate_code()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
 
     # 发送冷却：同一 target+purpose 两次发送之间至少间隔 otp_cooldown_seconds（双轨匹配新旧盲索引）
@@ -137,7 +137,7 @@ async def verify_otp(
     from app.models.user import VerificationChallenge
 
     target = _normalize_target(target)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # 取最新的 pending 挑战并加行锁，防并发重放（兼容新盲索引与发布过渡期旧哈希）
     challenge = (

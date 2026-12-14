@@ -1,7 +1,7 @@
 """Short-lived capabilities for private profile media."""
 
-from datetime import datetime, timedelta, timezone
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from fastapi import HTTPException
@@ -29,7 +29,7 @@ def media_url(
             else stored.object_key
         )
         return get_storage_provider().public_url(stored.bucket, key)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     token = jwt.encode({
         "sub": str(image.owner_id), "image": str(image.id), "variant": variant,
         "scope": scope, "purpose": "profile_media", "iat": now,
@@ -76,7 +76,12 @@ async def resolve_media(db: AsyncSession, image_id: uuid.UUID, variant: str, tic
     if variant == "thumb" and stored.processing_status != "ready":
         raise not_found
     if claims["scope"] == "public":
-        from app.services.profile_layout import ProfileLayoutError, _collect_media_keys, _layout_theme, validate_blocks
+        from app.services.profile_layout import (
+            ProfileLayoutError,
+            _collect_media_keys,
+            _layout_theme,
+            validate_blocks,
+        )
         layout = await db.get(ProfileLayout, image.owner_id)
         if not image.is_displayable or layout is None or not layout.is_public or layout.published_blocks is None:
             raise not_found

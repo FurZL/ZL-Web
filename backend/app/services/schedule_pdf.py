@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import io
 import re
-from dataclasses import dataclass, field
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 
 import pdfplumber
 

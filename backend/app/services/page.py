@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
@@ -127,7 +127,7 @@ async def _save_snapshot(
 # ---------- 公开端点 ----------
 
 async def get_published_page(db: AsyncSession, slug: str) -> dict:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     p = (
         await db.scalars(
             select(DynamicPage)
@@ -238,7 +238,7 @@ async def publish_page(db: AsyncSession, page_id: uuid.UUID, user: User | None =
         raise PageError("NOT_FOUND", "页面不存在", 404)
     validate_schema_urls(p.schema_json)
     p.status = "published"
-    p.published_at = datetime.now(timezone.utc)
+    p.published_at = datetime.now(UTC)
     await _save_snapshot(db, page_id, p.schema_json, user.id if user else None, "发布页面")
     await db.commit()
     await db.refresh(p)

@@ -10,17 +10,17 @@ from app.api.response import error_to_http, ok, parse_uuid
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.schedule import (
+    GroupAvailabilityRequest,
+    GroupFixedInviteRequest,
     ScheduleGroupCreateRequest,
     ScheduleGroupJoinRequest,
     ScheduleGroupScheduleRequest,
     ScheduleGroupUpdateRequest,
-    GroupAvailabilityRequest,
-    GroupFixedInviteRequest,
 )
 from app.services import schedule_group as group_service
+from app.services import schedule_group_meeting
 from app.services.image import ImageError
 from app.services.schedule_config import require_schedule_feature
-from app.services import schedule_group_meeting
 
 router = APIRouter(prefix="/schedule/groups", tags=["schedule-groups"])
 

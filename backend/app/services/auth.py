@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from sqlalchemy import func, select, update
@@ -47,7 +47,7 @@ def create_access_token(
     *,
     amr: list[str] | None = None,
 ) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload: dict = {
         "sub": str(user_id),
         "role": role,
@@ -87,7 +87,7 @@ def decode_access_token(token: str) -> dict:
             and type(expires) is int
             and issued <= cutoff
             and issued < expires <= issued + settings.access_token_ttl_minutes * 60
-            and int(datetime.now(timezone.utc).timestamp())
+            and int(datetime.now(UTC).timestamp())
             <= cutoff + settings.access_token_ttl_minutes * 60
         )
         if not legacy:
@@ -106,8 +106,8 @@ def _send_email_notification(to: str, subject: str, template: str, username: str
 
     async def _send() -> None:
         try:
-            from app.providers.factory import get_email_provider
             from app.providers.email.smtp import SmtpEmailProvider
+            from app.providers.factory import get_email_provider
             provider = get_email_provider()
             if isinstance(provider, SmtpEmailProvider):
                 await provider.send(to=to, subject=subject, template=template, variables={"username": username})
@@ -168,7 +168,7 @@ async def register_user(
         application_portfolio=application_portfolio,
         terms_version=terms_version.strip()[:32] or None,
         privacy_version=privacy_version.strip()[:32] or None,
-        legal_accepted_at=datetime.now(timezone.utc),
+        legal_accepted_at=datetime.now(UTC),
         register_ip=register_ip,
         status="pending",
         is_active=False,
@@ -273,7 +273,7 @@ async def login(
                 "user_hint": user.username,
             }
 
-    user.last_login_at = datetime.now(timezone.utc)
+    user.last_login_at = datetime.now(UTC)
     if client_ip is not None:
         user.last_login_ip = client_ip
     if ip_masked is None and client_ip:
@@ -289,7 +289,7 @@ async def login(
         device_name=device_name,
         ip_hash_or_masked=ip_masked,
         user_agent_summary=(user_agent or "")[:255],
-        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_ttl_days),
+        expires_at=datetime.now(UTC) + timedelta(days=settings.refresh_token_ttl_days),
     )
     db.add(session)
     await db.commit()
@@ -343,19 +343,19 @@ async def refresh_tokens(db: AsyncSession, refresh_token: str) -> dict:
         await db.execute(
             update(UserSession)
             .where(UserSession.family_id == session.family_id, UserSession.revoked_at.is_(None))
-            .values(revoked_at=datetime.now(timezone.utc))
+            .values(revoked_at=datetime.now(UTC))
         )
         await db.commit()
         raise AuthError("INVALID_REFRESH", "刷新令牌无效", 401)
 
-    if session.expires_at < datetime.now(timezone.utc):
+    if session.expires_at < datetime.now(UTC):
         raise AuthError("REFRESH_EXPIRED", "刷新令牌已过期", 401)
 
     user = await db.get(User, session.user_id)
     if user is None or user.status != "active" or not user.is_active:
         raise AuthError("ACCOUNT_DISABLED", "账号不可用", 403)
 
-    session.revoked_at = datetime.now(timezone.utc)
+    session.revoked_at = datetime.now(UTC)
     new_refresh = _create_refresh_token()
     new_session = UserSession(
         user_id=user.id,
@@ -364,7 +364,7 @@ async def refresh_tokens(db: AsyncSession, refresh_token: str) -> dict:
         device_name=session.device_name,
         ip_hash_or_masked=session.ip_hash_or_masked,
         user_agent_summary=session.user_agent_summary,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_ttl_days),
+        expires_at=datetime.now(UTC) + timedelta(days=settings.refresh_token_ttl_days),
     )
     db.add(new_session)
 
@@ -388,14 +388,14 @@ async def revoke_session(db: AsyncSession, refresh_token: str) -> None:
         )
     )
     if session and session.revoked_at is None:
-        session.revoked_at = datetime.now(timezone.utc)
+        session.revoked_at = datetime.now(UTC)
         await db.commit()
 
 
 async def revoke_all_sessions(
     db: AsyncSession, user_id: uuid.UUID, *, commit: bool = True
 ) -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     await db.execute(
         update(UserSession)
         .where(

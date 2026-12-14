@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +28,7 @@ def _to_dict(a: Announcement) -> dict:
 
 async def list_published(db: AsyncSession) -> dict:
     """公开接口：仅返回已发布且未过期的公告，置顶在前。"""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     rows = (
         await db.scalars(
             select(Announcement)
@@ -71,7 +71,7 @@ async def create(
     expires_at: datetime | None = None,
     user: User | None = None,
 ) -> dict:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     a = Announcement(
         title=title,
         content=content,
@@ -109,7 +109,7 @@ async def update(
     if publish_now is not None:
         if publish_now and a.status != "published":
             a.status = "published"
-            a.published_at = datetime.now(timezone.utc)
+            a.published_at = datetime.now(UTC)
         elif not publish_now and a.status == "published":
             a.status = "draft"
     if expires_at is not None:

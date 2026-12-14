@@ -41,7 +41,6 @@ def test_busy_stats_counts_cells_and_same_classroom():
     os.environ.get("MEAL_TEST_LOCAL_DB") != "1", reason="requires migrated local PostgreSQL"
 )
 def test_group_flow_with_local_postgres():
-    from datetime import datetime
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
     from sqlalchemy.engine import make_url

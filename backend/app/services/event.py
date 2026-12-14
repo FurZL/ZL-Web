@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -233,7 +233,7 @@ async def register(
     if e.status == "cancelled":
         raise EventError("EVENT_CANCELLED", "活动已取消")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if e.registration_starts_at and now < e.registration_starts_at:
         raise EventError("NOT_OPEN", "报名尚未开始")
     if e.registration_ends_at and now > e.registration_ends_at:
@@ -347,7 +347,7 @@ async def checkin(db: AsyncSession, event_id: uuid.UUID, user: User) -> dict:
         return _reg_to_dict(reg)
 
     reg.status = "checked_in"
-    reg.checkin_at = datetime.now(timezone.utc)
+    reg.checkin_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(reg)
     return _reg_to_dict(reg)
@@ -465,7 +465,7 @@ async def admin_checkin(db: AsyncSession, event_id: uuid.UUID, registration_id: 
     if reg.status == "cancelled":
         raise EventError("CANCELLED", "该报名已取消")
     reg.status = "checked_in"
-    reg.checkin_at = datetime.now(timezone.utc)
+    reg.checkin_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(reg)
     u = await db.get(User, reg.user_id)

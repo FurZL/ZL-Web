@@ -29,8 +29,8 @@ class AliyunSmsProvider(SmsProvider):
         if not self.configured:
             raise RuntimeError("阿里云短信未配置")
 
-        from alibabacloud_dysmsapi20170525.client import Client as DysmsapiClient
         from alibabacloud_dysmsapi20170525 import models as dysmsapi_models
+        from alibabacloud_dysmsapi20170525.client import Client as DysmsapiClient
         from alibabacloud_tea_openapi import models as open_api_models
 
         config = open_api_models.Config(

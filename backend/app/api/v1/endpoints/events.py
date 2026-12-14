@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,8 +10,8 @@ from app.api.deps import get_current_user, get_optional_user
 from app.api.response import error_to_http, ok, parse_uuid
 from app.core.database import get_db
 from app.models.user import User
-from app.services.event import EventError
 from app.services import event as event_service
+from app.services.event import EventError
 
 router = APIRouter(prefix="/events", tags=["events"])
 

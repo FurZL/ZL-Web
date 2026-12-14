@@ -1,7 +1,6 @@
 """认证与 OTP 逻辑单元测试（不依赖真实数据库，测纯函数与 token）。"""
 
 import uuid
-from datetime import datetime, timedelta, timezone
 
 from app.core.security import hash_password, verify_password
 from app.services import auth as auth_service

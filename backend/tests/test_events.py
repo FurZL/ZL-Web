@@ -1,6 +1,6 @@
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
@@ -34,7 +34,7 @@ def test_events_public_read_and_optional_auth():
                         uid = uuid.uuid4()
                         pub_id = uuid.uuid4()
                         draft_id = uuid.uuid4()
-                        now = datetime.now(timezone.utc)
+                        now = datetime.now(UTC)
 
                         user = User(
                             id=uid,

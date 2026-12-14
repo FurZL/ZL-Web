@@ -4,8 +4,8 @@
 具体实现在 `app/providers/` 下对应子目录。
 """
 
-from app.providers.storage.base import StorageProvider  # noqa: F401
-from app.providers.email.base import EmailProvider  # noqa: F401
-from app.providers.sms.base import SmsProvider  # noqa: F401
 from app.providers.captcha.base import CaptchaProvider  # noqa: F401
+from app.providers.email.base import EmailProvider  # noqa: F401
 from app.providers.human_verification.base import HumanVerificationProvider  # noqa: F401
+from app.providers.sms.base import SmsProvider  # noqa: F401
+from app.providers.storage.base import StorageProvider  # noqa: F401

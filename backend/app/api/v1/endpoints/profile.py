@@ -15,6 +15,7 @@ from app.api.deps import get_current_user
 from app.api.response import error_to_http, ok, parse_uuid
 from app.core.database import get_db
 from app.models.user import User
+from app.providers.factory import get_storage_provider
 from app.schemas.image import (
     ProfileUploadCompleteRequest,
     ProfileUploadIntentRequest,
@@ -23,9 +24,7 @@ from app.schemas.profile_layout import ProfileImageDisplayPatch, ProfileTheme
 from app.services import avatar as avatar_service
 from app.services import profile_image as profile_image_service
 from app.services import profile_layout as profile_layout_service
-from app.services import third_party_auth
-from app.services import profile_media
-from app.providers.factory import get_storage_provider
+from app.services import profile_media, third_party_auth
 from app.services.image import ImageError
 
 router = APIRouter(prefix="/profile", tags=["profile"])
@@ -40,6 +39,7 @@ async def profile_media_content(
     data = await get_storage_provider().get_object_bytes(bucket, key)
     if mime == "application/octet-stream":
         from io import BytesIO
+
         from PIL import Image as PillowImage
 
         def _detect_mime(raw: bytes) -> str | None:

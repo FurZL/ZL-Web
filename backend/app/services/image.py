@@ -14,7 +14,7 @@ import base64
 import re
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +24,6 @@ from app.models.image import Image, StoredObject
 from app.models.user import User
 from app.providers.factory import get_storage_provider
 from app.services import image_processing
-
 
 # 图片类型白名单（拒绝 SVG/HTML/脚本/压缩包等高风险类型）
 ALLOWED_MIME = {
@@ -55,7 +54,7 @@ class ImageError(Exception):
 
 
 def _new_key_prefix(purpose: str, user_id: uuid.UUID) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if purpose == "gallery":
         return f"public/gallery/original/{now.year:04d}/{now.month:02d}"
     if purpose == "profile":

@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -19,6 +19,7 @@ from app.api.response import error_to_http, ok
 from app.api.v1.endpoints.captcha import check_verification_token
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.security import hash_password, verify_password
 from app.models.user import User, UserSession
 from app.schemas.auth import (
     LoginRequest,
@@ -31,10 +32,9 @@ from app.schemas.auth import (
 )
 from app.services import auth as auth_service
 from app.services import avatar as avatar_service
-from app.services.auth import AuthError
-from app.core.security import hash_password, verify_password
-from app.services.otp import OtpError, send_otp, verify_otp
 from app.services import site_setting
+from app.services.auth import AuthError
+from app.services.otp import OtpError, send_otp, verify_otp
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -331,7 +331,7 @@ async def change_password(
     await db.execute(
         update(UserSession)
         .where(UserSession.user_id == locked_user.id, UserSession.revoked_at.is_(None))
-        .values(revoked_at=datetime.now(timezone.utc))
+        .values(revoked_at=datetime.now(UTC))
     )
     await db.commit()
     _clear_refresh_cookie(response)

@@ -8,11 +8,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_current_user
-from app.api.v1.endpoints.profile import router as profile_router
 from app.api.v1.endpoints import profile as profile_endpoint
+from app.api.v1.endpoints.profile import router as profile_router
 from app.core.config import settings
-from app.core.security import derive_subkey
 from app.core.database import get_db
+from app.core.security import derive_subkey
 from app.models.image import ProfileImage, StoredObject
 from app.models.profile_layout import ProfileLayout
 from app.models.user import User
@@ -90,9 +90,6 @@ class FakeDatabase:
     def add(self, value):
         if isinstance(value, ProfileLayout):
             self.layouts[value.user_id] = value
-
-    async def commit(self):
-        return None
 
     async def refresh(self, _value):
         return None
@@ -277,8 +274,10 @@ def test_seed_layout_put_get_and_media_permissions(profile_api, seed_blocks):
 
 def test_private_media_capability_and_public_revocation(profile_api, seed_blocks):
     from urllib.parse import parse_qs, urlsplit
-    from app.services.auth import decode_access_token
+
     import jwt
+
+    from app.services.auth import decode_access_token
 
     client, db, images, user_id, _storage = profile_api
     owner_data = client.get("/api/v1/profile/me/media").json()["data"]
