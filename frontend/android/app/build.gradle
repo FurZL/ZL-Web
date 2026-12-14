@@ -20,6 +20,23 @@ if (hasReleaseKeystore) {
     keystorePropsFile.withInputStream { keystoreProps.load(it) }
 }
 
+// 复用课表扩展的纯解析器。校方窗口只执行随 APK 构建的固定脚本。
+abstract class CopyScheduleParser extends DefaultTask {
+    @InputFile abstract RegularFileProperty getParser()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @TaskAction void copyParser() {
+        outputDir.file('portal-parser.js').get().asFile.bytes = parser.get().asFile.bytes
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def generate = tasks.register("copyScheduleParser${variant.name.capitalize()}", CopyScheduleParser) {
+        parser.set(rootProject.file('../../browser-extension/portal-parser.js'))
+    }
+    variant.sources.assets.addGeneratedSourceDirectory(generate, { it.outputDir })
+}
+
 android {
     namespace = "cn.furzl.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -88,6 +105,7 @@ android {
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.webkit:webkit:${rootProject.ext.androidxWebkitVersion}"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')

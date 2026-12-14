@@ -8,12 +8,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import secrets
 import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -115,7 +118,11 @@ async def complete_schedule_upload(
     head = await storage.head_object(actual_bucket, object_key)
     if not head.exists:
         raise ImageError("OBJECT_NOT_FOUND", "对象不存在，请重新上传")
-    if head.size_bytes is None or head.size_bytes <= 0 or head.size_bytes > settings.upload_max_bytes:
+    if (
+        head.size_bytes is None
+        or head.size_bytes <= 0
+        or head.size_bytes > settings.upload_max_bytes
+    ):
         raise ImageError("FILE_TOO_LARGE", "文件大小超出限制")
 
     existing_stored = await db.scalar(
@@ -133,8 +140,10 @@ async def complete_schedule_upload(
     except ScheduleParseError as exc:
         raise ImageError("PARSE_FAILED", exc.message)
 
-    # 落库 StoredObject + Schedule
+    # 两个完成请求可能同时通过上面的查询。用已有主键约束同一对象只落库一次。
+    stored_id = uuid.uuid5(user.id, f"schedule/upload/{object_key}")
     stored = StoredObject(
+        id=stored_id,
         provider=settings.storage_provider,
         bucket=actual_bucket,
         object_key=object_key,
@@ -145,14 +154,25 @@ async def complete_schedule_upload(
         created_by=user.id,
     )
     db.add(stored)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        saved = await db.get(StoredObject, stored_id)
+        if saved is None or saved.object_key != object_key:
+            raise
+        raise ImageError("DUPLICATE_UPLOAD", "该文件已处理，请勿重复提交", 409) from exc
 
     schedule = Schedule(
         owner_id=user.id,
         stored_object_id=stored.id,
         original_name=original_name,
         format=parsed["format"],
-        parsed_json={"slots": parsed["slots"], "timing": _timing_for_slots(parsed["slots"]), "revision": 0},
+        parsed_json={
+            "slots": parsed["slots"],
+            "timing": _timing_for_slots(parsed["slots"]),
+            "revision": 0,
+        },
         is_public=False,
         is_archived=False,
         sort_order=0,
@@ -298,7 +318,21 @@ async def reorder_schedules(db: AsyncSession, user: User, body: ScheduleOrderReq
     return await get_my_schedules(db, user)
 
 
-async def create_manual_schedule(db: AsyncSession, user: User, body: ScheduleCreateRequest) -> dict:
+def _verify_import(existing: Schedule, owner_id: uuid.UUID, fingerprint: str) -> None:
+    if (
+        existing.owner_id != owner_id
+        or (existing.parsed_json or {}).get("import_fingerprint") != fingerprint
+    ):
+        raise ImageError("IMPORT_CONFLICT", "本次导入的内容已更改，请先核对课表架", 409)
+
+
+async def create_manual_schedule(
+    db: AsyncSession,
+    user: User,
+    body: ScheduleCreateRequest,
+    *,
+    idempotency_key: str | None = None,
+) -> dict:
     slots = [slot.model_dump() for slot in body.slots]
     timing = (
         body.timing.model_dump(mode="json")
@@ -306,21 +340,41 @@ async def create_manual_schedule(db: AsyncSession, user: User, body: ScheduleCre
         else _timing_for_slots(slots)
     )
     _validate_slots_fit_timing(slots, timing)
+    # 同一账号的一次导入始终使用同一主键。唯一约束同时覆盖并发和跨进程重试。
+    owner_id = user.id
+    schedule_id = None
+    payload = {"slots": slots, "revision": 0, "timing": timing}
+    if idempotency_key is not None:
+        schedule_id = uuid.uuid5(owner_id, f"schedule/manual/{idempotency_key}")
+        normalized = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        fingerprint = hashlib.sha256(normalized.encode()).hexdigest()
+        payload["import_fingerprint"] = fingerprint
+        existing = await db.get(Schedule, schedule_id)
+        if existing is not None:
+            _verify_import(existing, owner_id, fingerprint)
+            return await _schedule_to_dict(existing)
     schedule = Schedule(
-        owner_id=user.id,
+        id=schedule_id or uuid.uuid4(),
+        owner_id=owner_id,
         original_name=body.name,
         format="manual",
-        parsed_json={
-            "slots": slots,
-            "revision": 0,
-            "timing": timing,
-        },
+        parsed_json=payload,
         is_public=False,
         is_archived=False,
         sort_order=0,
     )
     db.add(schedule)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        if schedule_id is None:
+            raise
+        existing = await db.get(Schedule, schedule_id)
+        if existing is None:
+            raise
+        _verify_import(existing, owner_id, fingerprint)
+        return await _schedule_to_dict(existing)
     await db.refresh(schedule)
     return await _schedule_to_dict(schedule)
 

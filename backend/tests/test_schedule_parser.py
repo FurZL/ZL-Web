@@ -312,3 +312,64 @@ END:VCALENDAR""".encode()
     by_name = {slot.name: slot.weeks for slot in slots}
     assert by_name["第一周课程"] == [1]
     assert by_name["第三周课程"] == [3]
+
+
+@pytest.mark.parametrize("repeat", [False, True])
+def test_ics_keeps_rotating_rooms_and_calendar_week_offsets(repeat):
+    rule = "RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=2\n" if repeat else ""
+    events = "".join(
+        f"BEGIN:VEVENT\nSUMMARY:实验\nLOCATION:{room}\n"
+        f"DTSTART:{day}T080000\nDTEND:{day}T094000\n{rule}END:VEVENT\n"
+        for day, room in [("20260907", "A101"), ("20260914", "B202")]
+    )
+    slots = parse_ics(f"BEGIN:VCALENDAR\nVERSION:2.0\n{events}END:VCALENDAR".encode())
+    assert {s.location: s.weeks for s in slots} == (
+        {"A101": [1, 3], "B202": [2, 4]} if repeat else {"A101": [1], "B202": [2]}
+    )
+
+
+def test_preview_warns_about_unresolved_week_even_with_every_week_label():
+    data = "课程名称,星期,开始节次,周次\n待核周次,周一,1,每周\n".encode()
+    result = parse_text_schedule(data, "test.csv")
+    assert result.slots[0].weeks == []
+    assert any("周次" in warning for warning in result.warnings)
+
+
+@pytest.mark.parametrize("start,end", [
+    ("23", "25"), ("25", "25"), ("5", "3"), ("1-25", ""), ("0", "1"), ("123", "24"),
+])
+def test_csv_invalid_periods_are_not_silently_rewritten(start, end):
+    data = f"课程名称,星期,开始节次,结束节次,周次\n测试,周一,{start},{end},1-16周\n"
+    with pytest.raises(ScheduleParseError, match="第 2 行") as exc:
+        parse_text_schedule(data.encode(), "test.csv")
+    assert exc.value.code == "CSV_INVALID_LESSON"
+
+
+@pytest.mark.parametrize("weeks", ["1-54周", "1-8周，54周", "0-2周", "8-2周，10周", "1-8周，待定"])
+def test_csv_out_of_range_weeks_require_review_of_whole_row(weeks):
+    data = f"课程名称,星期,开始节次,周次\n测试,周一,1,{weeks}\n"
+    result = parse_text_schedule(data.encode(), "test.csv")
+    assert result.slots[0].weeks == []
+    assert any("周次" in warning for warning in result.warnings)
+
+
+def test_csv_accepts_period_and_week_boundaries():
+    data = '课程名称,星期,节次,周次\n实验,周日,第23-24节,"1,53周"\n'
+    slot = parse_text_schedule(data.encode(), "test.csv").slots[0]
+    assert (slot.lesson_start, slot.lesson_end, slot.weeks) == (23, 24, [1, 53])
+
+
+def test_csv_extra_fields_are_not_interpreted_as_locations():
+    data = "课程名称,星期,节次,周次,地点\n实验,周日,2,1,3,5周,实验楼\n"
+    with pytest.raises(ScheduleParseError, match="第 2 行"):
+        parse_text_schedule(data.encode(), "test.csv")
+
+
+def test_csv_oversized_field_reports_a_parse_error():
+    import csv
+
+    long_field = "a" * (csv.field_size_limit() + 1)
+    data = f"课程名称,星期,节次,周次\n{long_field},周一,1,1-8周\n"
+    with pytest.raises(ScheduleParseError) as exc:
+        parse_text_schedule(data.encode(), "test.csv")
+    assert exc.value.code == "CSV_INVALID"

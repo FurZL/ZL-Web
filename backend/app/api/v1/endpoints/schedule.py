@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Header, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -134,9 +134,12 @@ async def create_manual_schedule(
     body: ScheduleCreateRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    idempotency_key: str | None = Header(default=None, min_length=1, max_length=128),
 ):
     try:
-        result = await schedule_service.create_manual_schedule(db, user, body)
+        result = await schedule_service.create_manual_schedule(
+            db, user, body, idempotency_key=idempotency_key
+        )
     except ImageError as exc:
         raise error_to_http(exc)
     return ok(result)

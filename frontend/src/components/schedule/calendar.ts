@@ -174,54 +174,21 @@ export function calendarEntryGridPosition(entry: CalendarEntry, timing: Schedule
   return { week, weekday, start, end }
 }
 
+// 只折叠内容完全相同的副本。教室、校区或周次不同的记录必须独立编辑。
 export function mergeScheduleSlots(slots: ScheduleSlot[]): ScheduleSlot[] {
-  type Merged = {
-    slot: ScheduleSlot
-    weeks: Set<number>
-    hasUnknownWeeks: boolean
-    locations: Map<string, number>
-    campuses: Map<string, number>
-  }
-  const merged = new Map<string, Merged>()
-  const unknownLocations = new Set(['', '未知', '未知地点', '未知教室'])
-  const addCount = (map: Map<string, number>, value: string | null | undefined) => {
-    const text = (value ?? '').trim()
-    if (!text) return
-    map.set(text, (map.get(text) ?? 0) + 1)
-  }
-  const preferred = (map: Map<string, number>, unknown: Set<string>) => {
-    const known = [...map.entries()].filter(([value]) => !unknown.has(value))
-    if (known.length) return known.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]
-    return [...map.keys()][0] ?? ''
-  }
+  const seen = new Set<string>()
+  const result: ScheduleSlot[] = []
   for (const slot of slots) {
-    const key = [slot.kind ?? 'course', slot.name, slot.weekday, slot.lesson_start, slot.lesson_end].join('\u0000')
-    const existing = merged.get(key)
-    if (!existing) {
-      const locations = new Map<string, number>()
-      const campuses = new Map<string, number>()
-      addCount(locations, slot.location)
-      addCount(campuses, slot.campus)
-      merged.set(key, {
-        slot: { ...slot, weeks: [...slot.weeks] },
-        weeks: new Set(slot.weeks),
-        hasUnknownWeeks: slot.weeks.length === 0,
-        locations,
-        campuses,
-      })
-      continue
-    }
-    addCount(existing.locations, slot.location)
-    addCount(existing.campuses, slot.campus)
-    for (const week of slot.weeks) existing.weeks.add(week)
-    if (!slot.weeks.length) existing.hasUnknownWeeks = true
+    const weeks = [...new Set(slot.weeks)].sort((a, b) => a - b)
+    const key = JSON.stringify([
+      slot.kind ?? 'course', slot.name, slot.weekday, slot.lesson_start, slot.lesson_end,
+      slot.location, slot.campus ?? null, weeks,
+    ])
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push({ ...slot, weeks })
   }
-  return [...merged.values()].map(({ slot, weeks, hasUnknownWeeks, locations, campuses }) => ({
-    ...slot,
-    location: preferred(locations, unknownLocations),
-    campus: preferred(campuses, new Set()) || null,
-    weeks: hasUnknownWeeks ? [] : [...weeks].sort((a, b) => a - b),
-  }))
+  return result
 }
 
 export function scheduleWeeks(slots: ScheduleSlot[]) {
@@ -256,4 +223,33 @@ export function formatWeeks(weeks: number[]): string {
   }
   ranges.push(start === end ? `${start}` : `${start}-${end}`)
   return ranges.join(',')
+}
+
+/** 预览需保留断周与单双周信息。 */
+export function describeWeeks(weeks: number[]): string {
+  if (!weeks.length) return '待补周次'
+  const values = [...new Set(weeks)].sort((a, b) => a - b)
+  if (values.length > 1 && values.slice(1).every((n, i) => n - values[i] === 2)) {
+    return `${values[0]}–${values[values.length - 1]} 周 · ${values[0] % 2 ? '单周' : '双周'}`
+  }
+  return formatWeeks(values).replace(/-/g, '–').replace(/,/g, '、') + ' 周'
+}
+
+export function conflictingWeeks(slots: ScheduleSlot[]): number[][] {
+  const occupied = new Map<number, number>()
+  const conflicts = slots.map(() => new Set<number>())
+  slots.forEach((slot, index) => {
+    for (const week of slot.weeks) {
+      for (let lesson = slot.lesson_start; lesson <= slot.lesson_end; lesson++) {
+        const position = (week * 7 + slot.weekday) * MAX_LESSON + lesson
+        const previous = occupied.get(position)
+        if (previous === undefined) occupied.set(position, index)
+        else if (previous !== index) {
+          conflicts[previous].add(week)
+          conflicts[index].add(week)
+        }
+      }
+    }
+  })
+  return conflicts.map(weeks => [...weeks].sort((a, b) => a - b))
 }

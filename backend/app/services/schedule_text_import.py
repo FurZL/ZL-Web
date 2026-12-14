@@ -73,7 +73,7 @@ _HEADER_ALIASES = {
 
 _LOCATION_RE = re.compile(r"(?:上课)?(?:地点|教室|场地)\s*[:：]\s*([^\n;；,，]+)", re.I)
 _CAMPUS_RE = re.compile(r"校区\s*[:：]\s*([^\n;；,，]+)", re.I)
-_LESSON_RE = re.compile(r"第?\s*(\d{1,2})\s*(?:[-—–~至]\s*(\d{1,2}))?\s*节?")
+_LESSON_RE = re.compile(r"第?\s*(\d{1,2})\s*(?:[-—–~～至到]\s*(\d{1,2}))?\s*节?")
 _DAY_RE = re.compile(r"(?:周|星期|礼拜)[一二三四五六日天]")
 
 
@@ -103,7 +103,7 @@ def _weekday(value: str) -> int | None:
     for label, weekday in _WEEKDAY_LABELS.items():
         if text == label or label in text:
             return weekday
-    if text.isdigit():
+    if text.isdecimal() and len(text) <= 2:
         number = int(text)
         # 兼容 1-7 表示周一到周日；0 按 JavaScript 习惯视为周日。
         if 1 <= number <= 7:
@@ -113,10 +113,8 @@ def _weekday(value: str) -> int | None:
     return None
 
 
-
-
-def _lesson_range(text: str) -> tuple[int, int] | None:
-    match = _LESSON_RE.search(_clean(text))
+def _lesson_range(text: str, *, whole: bool = False) -> tuple[int, int] | None:
+    match = (_LESSON_RE.fullmatch if whole else _LESSON_RE.search)(_clean(text))
     if not match:
         return None
     start = int(match.group(1))
@@ -395,6 +393,10 @@ def _parse_csv(data: bytes) -> TextImportResult:
     slots: list[CourseSlot] = []
     warnings: list[str] = []
     for line_number, row in enumerate(reader, start=2):
+        if any(_clean(value) for value in row.pop(None, [])):
+            raise ScheduleParseError(
+                "CSV_EXTRA_FIELDS", f"第 {line_number} 行列数超过表头，含分隔符的字段请用双引号括起"
+            )
         name = _clean(row.get(fields["name"], ""))
         if not name:
             if any(_clean(value) for value in row.values()):
@@ -404,26 +406,20 @@ def _parse_csv(data: bytes) -> TextImportResult:
         if weekday is None:
             warnings.append(f"第 {line_number} 行星期无法识别，已跳过")
             continue
-        start_value = row.get(fields.get("start", ""), "")
-        lesson = _lesson_range(start_value)
-        if lesson is None:
-            digits = re.search(r"\d{1,2}", start_value or "")
-            if not digits:
-                warnings.append(f"第 {line_number} 行开始节次无法识别，已跳过")
-                continue
-            lesson = (int(digits.group()), int(digits.group()))
-        end_value = row.get(fields.get("end", ""), "") if "end" in fields else ""
-        end_lesson = _lesson_range(end_value)
-        start, end = lesson
-        if end_lesson:
-            end = max(start, end_lesson[1])
-        end = max(start, min(MAX_LESSON, int(end)))
+        lesson = _lesson_range(row.get(fields["start"], ""), whole=True)
+        end_value = _clean(row.get(fields["end"], "")) if "end" in fields else ""
+        end_lesson = _lesson_range(end_value, whole=True) if end_value else lesson
+        if not lesson or not end_lesson or end_lesson[1] < lesson[0]:
+            raise ScheduleParseError(
+                "CSV_INVALID_LESSON",
+                f"第 {line_number} 行节次应在 1–{MAX_LESSON} 之间，结束节次不能早于开始节次",
+            )
+        start, end = lesson[0], end_lesson[1]
 
         week_text = _clean(row.get(fields["weeks"], "")) if "weeks" in fields else ""
         weeks = parse_weeks(week_text, week_column=True)
-        if week_text and not weeks and week_text not in {"每周", "全周", "周次未记录"}:
-            warnings.append(f"第 {line_number} 行周次无法识别，已跳过")
-            continue
+        if not weeks:
+            warnings.append(f"第 {line_number} 行周次未识别，请核对后填写")
         location = _clean(row.get(fields.get("location", ""), "")) if "location" in fields else ""
         campus = _clean(row.get(fields.get("campus", ""), "")) if "campus" in fields else ""
         slots.append(
@@ -457,7 +453,10 @@ def parse_text_schedule(data: bytes, filename: str) -> TextImportResult:
     if suffix in {".html", ".htm"}:
         result = _parse_html(data)
     elif suffix == ".csv":
-        result = _parse_csv(data)
+        try:
+            result = _parse_csv(data)
+        except csv.Error as exc:
+            raise ScheduleParseError("CSV_INVALID", "CSV 格式有误或字段过长，请检查后重试") from exc
         result.suggested_name = Path(filename).stem[:120] or "CSV 导入课表"
     else:
         raise ScheduleParseError("TEXT_FORMAT_UNSUPPORTED", "仅支持 .html / .htm / .csv 文件")

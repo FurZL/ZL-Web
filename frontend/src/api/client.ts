@@ -10,6 +10,7 @@ import {
 import { isAppMode, isNativeApp } from '@/utils/native'
 import {
   isCacheableGet,
+  getOfflineCacheUserId,
   markOfflineFallback,
   markOnline,
   readApiCache,
@@ -64,13 +65,32 @@ function formatValidationDetail(detail: unknown): string | null {
   return label ? `${label}：${message}` : message
 }
 
+// 多标签页共用刷新 Cookie。401 后不能把旧账号的导入请求重放到新账号。
+// 仅做本机一致性检查；鉴权和权限仍由服务端验签后决定。
+function sameSubject(token: string, owner: string) {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    return JSON.parse(atob(payload)).sub === owner
+  } catch {
+    return false
+  }
+}
+
 // 请求拦截：注入 access token（原生 App 仅在登录/刷新端点声明显式 body 刷新通道，避免 GET 额外预检）
 api.interceptors.request.use((config) => {
   const token = getAccessToken()
+  const url = config.url ?? ''
+  if (/^\/schedule\/(manual|upload-intent|upload-complete|pdf-preview|text-preview|mine)$/.test(url)) {
+    const bound = config as typeof config & { scheduleOwner?: string }
+    const current = getOfflineCacheUserId()
+    bound.scheduleOwner ??= current ?? undefined
+    if (bound.scheduleOwner && (bound.scheduleOwner !== current || (token && !sameSubject(token, bound.scheduleOwner)))) {
+      throw new Error('小站登录账号已变化，已停止本次课表操作。请刷新页面后重新导入。')
+    }
+  }
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
-  const url = config.url ?? ''
   const needsBodyRefresh =
     url.includes('/auth/login') ||
     url.includes('/auth/refresh') ||
@@ -139,6 +159,9 @@ export class ApiDetailError extends Error {
   }
 }
 
+/** 写请求可能已提交，调用方需要先以在线读取结果核对。 */
+export class CommitUnknownError extends Error {}
+
 // 响应拦截：统一解包 + 401 自动刷新重试一次
 api.interceptors.response.use(
   (response) => response,
@@ -168,10 +191,13 @@ api.interceptors.response.use(
 )
 
 // 统一 API 调用封装：自动解包 { success, data, error }，GET 离线自动无缝回退本机缓存
-export async function request<T>(config: AxiosRequestConfig): Promise<T> {
+export async function request<T>(
+  config: AxiosRequestConfig,
+  options: { networkOnly?: boolean; verifyCommit?: boolean } = {},
+): Promise<T> {
   const method = (config.method ?? 'GET').toUpperCase()
   const url = config.url ?? ''
-  const cacheable = method === 'GET' && isCacheableGet(url)
+  const cacheable = !options.networkOnly && method === 'GET' && isCacheableGet(url)
   const { isOfflineSession } = useOfflineState()
   const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false
 
@@ -205,6 +231,12 @@ export async function request<T>(config: AxiosRequestConfig): Promise<T> {
     return body.data as T
   } catch (e) {
     if (e instanceof AxiosError) {
+      const duplicateUpload = e.response?.status === 409 &&
+        (e.response.data?.error?.code ?? e.response.data?.detail?.code) === 'DUPLICATE_UPLOAD'
+      if (options.verifyCommit && (!e.response || e.response.status >= 500 || e.response.status === 408 || duplicateUpload)) {
+        if (!e.response) markOfflineFallback()
+        throw new CommitUnknownError('尚未收到保存结果，请先核对课表架')
+      }
       if (!e.response) {
         markOfflineFallback()
         if (cacheable) {

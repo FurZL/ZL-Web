@@ -7,6 +7,7 @@ const props = defineProps<{
   schedules: ScheduleRecord[]
   activeId: string | null
   creating: boolean
+  createDisabled?: boolean
   busy: boolean
   fileImportEnabled: boolean
   publicShareEnabled: boolean
@@ -217,7 +218,7 @@ onBeforeUnmount(() => {
           placeholder="新课表名称"
           :disabled="creating"
         />
-        <button type="submit" class="btn-sm-primary shrink-0" :disabled="creating || !newName.trim()">
+        <button type="submit" class="btn-sm-primary shrink-0" :disabled="creating || createDisabled || !newName.trim()">
           {{ creating ? '创建中…' : '＋ 新建空白课表' }}
         </button>
       </form>
@@ -237,7 +238,7 @@ onBeforeUnmount(() => {
       >
         <div class="shelf-preview relative" @pointerdown="startDrag($event, schedule)">
           <ScheduleMiniPreview :slots="schedule.slots" :timing="schedule.timing" />
-          <span v-if="schedule.id === activeId" class="shelf-badge shelf-badge--active">正在使用</span>
+          <span v-if="schedule.id === activeId" class="shelf-badge shelf-badge--active">正在使用 · {{ schedule.is_public ? '公开中' : '仅自己' }}</span>
           <span v-else-if="schedule.is_public" class="shelf-badge shelf-badge--public">公开中</span>
           <span v-else class="shelf-badge">仅自己</span>
           <button
@@ -306,7 +307,7 @@ onBeforeUnmount(() => {
       v-else
       class="mt-4 rounded-2xl border border-dashed border-primary-200 bg-primary-50/40 px-4 py-6 text-center text-sm text-sub"
     >
-      {{ fileImportEnabled ? '课表架还是空的。可以在上方新建空白课表，或从右侧上传文件。' : '课表架还是空的。可以在上方新建空白课表。' }}
+      {{ fileImportEnabled ? '还没有课表。可以导入已有课表，也可以新建空白课表。' : '课表架还是空的。可以在上方新建空白课表。' }}
     </div>
 
     <div v-if="archivedSchedules.length" class="mt-5 rounded-2xl border border-primary-100/70 bg-white/40 p-3">

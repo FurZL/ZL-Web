@@ -29,39 +29,43 @@
   }
 
   function periodRange(value) {
-    const source = text(value);
-    const range = source.match(/(\d{1,2})\s*(?:-|~|～|—|至|到)\s*(\d{1,2})/);
-    if (range) return [Number(range[1]), Number(range[2])];
-    const one = source.match(/\d{1,2}/);
-    return one ? [Number(one[0]), Number(one[0])] : null;
+    const source = text(value).replace(/\s+/g, '').replace(/[~～—–至到]/g, '-');
+    const range = source.match(/^第?(\d{1,2})(?:-(\d{1,2}))?节?$/);
+    if (range) return [Number(range[1]), Number(range[2] || range[1])];
+    // 不把「1,3」默认为第 1 节，或擅自填入第 2 节。
+    const list = source.match(/^第?(\d{1,2}(?:[,、，]\d{1,2}){1,23})节?$/);
+    if (!list) return null;
+    const values = list[1].split(/[,、，]/).map(Number);
+    return values.every((n, i) => n === values[0] + i) ? [values[0], values[values.length - 1]] : null;
   }
 
   function weekList(value) {
     if (Array.isArray(value)) {
-      const items = value.flatMap((item) => weekList(item));
-      return [...new Set(items)].sort((a, b) => a - b);
+      if (value.length > 53 || value.some(Array.isArray)) return [];
+      const items = value.map(weekList);
+      if (items.some(item => !item.length)) return [];
+      return [...new Set(items.flat())].sort((a, b) => a - b);
     }
-    if (typeof value === 'number' && Number.isInteger(value)) {
-      return value >= 1 && value <= 53 ? [value] : [];
-    }
-    const source = text(value);
-    if (!source) return [];
+    const source = text(value).replace(/\s+/g, '').replace(/[，、；;]/g, ',')
+      .replace(/[~～—–至到]/g, '-').replace(/（/g, '(').replace(/）/g, ')')
+      .replace(/奇数周/g, '单周').replace(/偶数周/g, '双周');
+    if (!source || source.length > 512) return [];
+    // 只把限定词应用于当前组。1-8周,10-16周(双) 中的第一组保持连续。
+    const group = /第?(\d{1,2}(?:-\d{1,2})?(?:,\d{1,2}(?:-\d{1,2})?)*)周?(?:\(([单双])周?\)周?|([单双])周?)?(?:,|$)/y;
     const weeks = new Set();
-    const ranges = [...source.matchAll(/(\d{1,2})\s*[-~～—至到]\s*(\d{1,2})/g)];
-    for (const match of ranges) {
-      const start = Number(match[1]);
-      const end = Number(match[2]);
-      if (start >= 1 && end <= 53 && end >= start) {
-        for (let week = start; week <= end; week += 1) weeks.add(week);
+    while (group.lastIndex < source.length) {
+      const match = group.exec(source);
+      if (!match) return [];
+      const parity = match[2] || match[3];
+      for (const range of match[1].split(',')) {
+        const [start, end = start] = range.split('-').map(Number);
+        if (start < 1 || end > 53 || start > end) return [];
+        for (let week = start; week <= end; week++) {
+          if (!parity || week % 2 === (parity === '单' ? 1 : 0)) weeks.add(week);
+        }
       }
     }
-    const remainder = source.replace(/\d{1,2}\s*[-~～—至到]\s*\d{1,2}/g, ' ');
-    for (const match of remainder.matchAll(/\d{1,2}/g)) {
-      const week = Number(match[0]);
-      if (week >= 1 && week <= 53) weeks.add(week);
-    }
-    const parity = /单周|奇数周/.test(source) ? 'odd' : /双周|偶数周/.test(source) ? 'even' : null;
-    return [...weeks].filter((week) => !parity || (parity === 'odd' ? week % 2 === 1 : week % 2 === 0)).sort((a, b) => a - b);
+    return [...weeks].sort((a, b) => a - b);
   }
 
   function weekday(value, fieldName) {
@@ -108,10 +112,11 @@
     const [lessonStart, lessonEnd] = periodRange(periods.value) || [];
     const weeksField = field(record, WEEK_FIELDS);
     const weeks = weeksField ? weekList(weeksField.value) : [];
-    if (!name || day === null || !lessonStart || !lessonEnd || lessonStart > lessonEnd
+    if (!name || name.length > 255 || day === null || !lessonStart || !lessonEnd || lessonStart > lessonEnd
       || lessonEnd > 24 || !weeks.length) return null;
     const room = field(record, ROOM_FIELDS);
     const campus = field(record, CAMPUS_FIELDS);
+    if ((room && text(room.value).length > 255) || (campus && text(campus.value).length > 128)) return null;
     return {
       kind: 'course',
       name: name.slice(0, 255),
@@ -131,9 +136,12 @@
     }
     const slots = [];
     for (const list of findArrays(root)) {
+      if (list.length > 500) return null;
       for (const record of list) {
+        if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
         const slot = parseRecord(record);
-        if (slot) slots.push(slot);
+        if (!slot) return null;
+        slots.push(slot);
       }
       if (slots.length) break;
     }

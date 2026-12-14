@@ -132,6 +132,7 @@
 | `index.ts` | 工具函数统一导出入口（预留） |
 | `statusStyles.ts` | 全站状态徽章配色共享常量（MODERATION/EVENT/PAGE/REG/ANNOUNCEMENT_STATUS），替代各组件重复 statusMap 定义 |
 | `native.ts` | Capacitor 原生桥接（状态栏、Android 硬件返回键双击退出、触觉反馈、Chrome Custom Tabs OAuth 授权、`furzl://` 深链路由与 Preferences 存储封装） |
+| `schoolSchedule.ts` | 判断安卓教务插件是否可用，校验手机和扩展交回的课程，按字段白名单生成预览 |
 | `appIntegrity.ts` | 原生 `AppIntegrityPlugin` 前端桥接（读取 Hybrid PQC 启动校验状态、拉取 `/app/release` 并经原生 ML-DSA-65 验签核对官方更新源） |
 | `offlineCache.ts` | 全站离线优先缓存与网络状态中心（安全 GET 响应缓存、公共/用户域隔离、非敏感用户离线冷启动快照、在线自动恢复状态与一键清缓存统计/清理） |
 | `offlineQueue.ts` | 断网个人日程离线暂存队列（离线新增/编辑/删除乐观展示与联网自动顺序回放同步） |
@@ -174,7 +175,8 @@
 | `ScheduleWeekPicker.vue` | 周次选择器；完整模式为学期总览 + 横向周次胶囊，`compact` 模式压缩为「‹ / 全学期下拉 / ›」单行 |
 | `ScheduleWeekGrid.vue` | 单人/双人周网格；表头在星期下显示对应日期（具体周取该周，全学期按当前教学周并标注第 N 周）；对比模式把双方课程合并成低饱和共享块（左紫/右粉侧条、同课只显示一次、不同课补 TA 行、同教室琥珀圆点），空闲格平面化，表头可选中整列并浮起绿框；绿色空闲格支持按住拖动选择连续节次（实时高亮、遇忙碌截断），松手抛 freePin；悬停抛 freeHover；同格条目分列，点击空白新增/卡片编辑，日程虚线样式；待处理约定以虚线邀请卡片显示在对应周/节次；按作息时间显示上午/中午/下午/晚上分段（边界来自 timing.segments）；底部内嵌“添加一节”，鼠标/触控笔拖动卡片换星期与节次、拖卡片底部调整结束节次（带落点幽灵与失败回滚）；一次性日期日程以青色块显示在对应周网格并标记占用 |
 | `ScheduleSlotEditor.vue` | 课程/日程编辑弹窗；星期、节次、单周/多周、地点、隐私提示、保存与删除确认 |
-| `ScheduleImportDialog.vue` | 课表导入二次预览（浏览器扩展 / PDF / HTML / CSV）：显示课程、警告与默认作息，编辑课表名/学期起始日后私有保存 |
+| `SchoolImportDialog.vue` | 浙江理工大学登录入口，选择 WebVPN 或校园网直连，说明读取和文件回退方式 |
+| `ScheduleImportDialog.vue` | 手机教务、扩展、PDF、HTML 与 CSV 共享课程核对、补周次、冲突确认、作息设置与私有保存 |
 | `ScheduleTimingEditor.vue` | 课表作息二级窗格；1–24 节动态增删、第一节开始时间、统一课时/间隔、学期第一周、时段边界（中午/下午/晚上开始）、逐节时间预览与特殊间隔调整；追加一节与网格共用 `nextSchedulePeriod` 规则 |
 | `calendar.ts` | 默认/兼容课表作息、时段边界默认与规范化、下一节默认时间与追加规则、上午/中午/下午/晚上分段判断、周次范围、单双周用到的周列表、周次文本解析/格式化、节次常量；`mergeScheduleSlots` 合并同一课程/时间/地点的重复条目并合并周次；`calendarEntryGridPosition` 把一次性日期日程换算成周次/星期/节次 |
 | `Step2Partner.vue` | Step 2：搜索圈友用户名、查看对方课表预览 |
@@ -191,7 +193,10 @@
 | `frontend/src/components/EduEnrollment.vue` | 选课连接、课程分类/查询、教学班和本人确认交互 |
 | `frontend/src/lib/curriculum.ts` | 校方修读状态和成绩快照匹配、学分统计、建议排序 |
 | `frontend/src/stores/gradeSync.ts` | 成绩同步授权桥接、快照读写和跨标签页更新 |
-| `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.5.0 扩展安装包 |
+| `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.5.1 扩展安装包 |
+| `frontend/tests/schedule-import.test.mjs` | Node 回归测试，覆盖周次、换教室、时间冲突与导入数据校验 |
+| `frontend/tests/school-page.browser.mjs` | 在本地 Chrome 中用 Playwright 运行安卓页面提取脚本 |
+| `frontend/tests/fixtures/school-grid.html`、`school-list.html`、`school-grouped.html` | 合成个人课表网格、逐列列表和按星期分组的列表，供页面和 PDF 导出测试使用 |
 
 #### browser-extension/ — Edge / Chrome 教务助手
 
@@ -273,6 +278,16 @@
 | `frontend/android/app/proguard-rules.pro` | R8 / ProGuard 规则（保留 Capacitor 插件注解与 Bouncy Castle ML-DSA-65 / SHA3-512 轻量类，裁切未用算法） |
 | `frontend/android/integrity-public.properties` | 公开完整性锚点（ECDSA P-384 证书 SHA-256/512 指纹与 ML-DSA-65 公钥 SPKI，不含任何私钥） |
 | `frontend/android/app/src/main/AndroidManifest.xml` | Android 清单（`furzl://` 深链 Intent Filter、Android 15+ Predictive Back、禁明文、禁备份与网络安全配置引用） |
+| `frontend/android/app/src/main/java/cn/furzl/app/ScheduleImportPlugin.java` | 仅接受小站发起的单个校方窗口，校验来源和一次性会话 |
+| `frontend/android/app/src/main/java/cn/furzl/app/ScheduleImportActivity.java` | 受限独立进程 WebView，处理校方导航、用户主动读取、超时与清理 |
+| `frontend/android/app/src/main/java/cn/furzl/app/SchedulePdfReader.java` | 在本人确认后分块读取校方导出，处理页面切换、限长、取消及超时 |
+| `frontend/android/app/src/main/java/cn/furzl/app/SchedulePdfTransfer.java` | 进程间只读共享内存传输，主窗口在本机领取一次后释放文件 |
+| `frontend/android/app/src/main/java/cn/furzl/app/ScheduleOrigins.java` | 校方 HTTPS 域名和可读个人课表路径 |
+| `frontend/android/app/src/main/java/cn/furzl/app/ScheduleDraft.java` | 原生课表字段与数量校验 |
+| `frontend/android/app/src/main/res/layout/activity_schedule_import.xml` | 校方来源、窗口控制、课程读取按钮与状态提示 |
+| `frontend/android/app/src/main/res/raw/school_schedule.js` | 在个人课表文档中提取网格或列表，复用构建时打包的 `browser-extension/portal-parser.js` |
+| `frontend/android/app/src/main/res/raw/school_pdf.js` | 从本学期可见的校方导出入口取得同源 PDF，校验范围、文件和学期 |
+| `frontend/android/app/src/test/java/cn/furzl/app/ScheduleOriginsTest.java` | 入口、主机、端口和路径隔离测试 |
 | `frontend/android/app/src/main/res/xml/network_security_config.xml` | 网络安全配置（全局禁 HTTP 明文、Release 仅信任系统根证书并启用 Certificate Transparency，Debug 允许抓包调试） |
 | `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin`、`PasskeyPlugin` 与 `SecureStoragePlugin`、接入 `CosImageCache` 磁盘缓存公开 COS 图片、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
 | `frontend/android/app/src/main/java/cn/furzl/app/CosImageCache.java` | 公开 COS 图片（`https://cos.ap-zl.furzl.cn/`）原生持久化磁盘缓存（80 MB LRU、30 天 TTL、离线直出、仅缓存公开不可变图片） |
@@ -471,7 +486,7 @@
 | `profile_media.py` | 私有图片短期票据生成与验证，公开图片实时检查发布状态和授权 |
 | `profile_layout.py` | 布局草稿服务（模块校验、素材授权、短期票据及统计） |
 | `schedule.py` | 课表解析与对比算法（CourseSlot 数据类、ICS 解析、ZJUT TXT 解析、compare 对比：周次交集/同教室/冲突/空闲时段）；PDF 文件走 `schedule_pdf.py`，HTML/CSV 走 `schedule_text_import.py`，上传接口提示使用预览导入 |
-| `schedule_pdf.py` | 教务 PDF 课表解析：pdfplumber 表格/列映射、同格多课、合并节次、跨页课程名拼接、页眉页脚与 PII 过滤；返回 slots、warnings、建议名称 |
+| `schedule_pdf.py` | 教务 PDF 文字层解析，支持折行表头、同格多课、合并节次、跨页课程名、字段分隔和周次核验。返回 slots、warnings 和建议名称 |
 | `schedule_text_import.py` | HTML/CSV 课表解析：识别「星期 × 节次」HTML 表格（含 rowspan/colspan、单双周、教室/校区），或按中英文表头别名解析 CSV；只内存解析，不保存原文 |
 | `schedule_service.py` | 课表业务服务；手工创建、本人编辑与版本冲突保护、课表架重命名/存档/拖动排序、上传/查询/可见性/删除，公开读取时脱敏个人日程并排除存档课表 |
 | `curriculum_pdf.py` | 解析培养计划文字层、跨页课程表、选修学分汇总及模块说明 |

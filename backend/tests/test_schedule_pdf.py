@@ -63,6 +63,55 @@ def test_pdf_import_keeps_odd_and_even_ranges_separate():
     assert slots[0].weeks == [1, 3, 5, 7, 10, 12, 14]
 
 
+def test_pdf_fields_without_slashes_do_not_leak_teacher_or_other_numbers():
+    cell = (
+        "合成课★\n（第1～2节）1-8周 校区：下沙校区 上课地点：2-X123"
+        " 任课教师姓名：合成教师 教学班：合成班级 备注：第9周另行安排"
+    )
+    warnings = []
+    slots = _parse_cell_blocks(cell, 2, {}, warnings)
+    assert not warnings
+    assert len(slots) == 1
+    assert slots[0].name == "合成课"
+    assert slots[0].location == "2-X123"
+    assert slots[0].campus == "下沙校区"
+    assert (slots[0].lesson_start, slots[0].lesson_end) == (1, 2)
+    assert slots[0].weeks == list(range(1, 9))
+
+
+def test_pdf_second_name_does_not_belong_to_first_room():
+    cell = "测试一★\n(1-2节)1-8周/场地:2-X123\n测试二★\n(3-4节)2-6周/场地:2-X456"
+    slots = _parse_cell_blocks(cell, 1, {}, [])
+    assert [(slot.name, slot.location) for slot in slots] == [
+        ("测试一", "2-X123"), ("测试二", "2-X456")
+    ]
+
+
+def test_pdf_wrapped_weekday_headers_and_fullwidth_separators():
+    table = [
+        ["节次", *[f"星\n期\n{day}" for day in "一二三四五六日"]],
+        [
+            "3", "", "", "", "", "", "",
+            "测试课●\n（3-4节）1-8周（单）／校区：下沙校区／上课地点：2-X456／教师：示例",
+        ],
+    ]
+    slots, _ = _parse_page(FakePage(table), None, {}, [])
+    assert len(slots) == 1
+    assert slots[0].weekday == 6
+    assert slots[0].weeks == [1, 3, 5, 7]
+    assert slots[0].location == "2-X456"
+    assert slots[0].campus == "下沙校区"
+
+
+@pytest.mark.parametrize(
+    "detail", ["(1-2节)1-8周,54周", "(3-1节)1-8周", "(25节)1-8周", "(1-2节)/备注:8周"]
+)
+def test_pdf_invalid_time_never_uses_partial_weeks_or_a_note(detail):
+    warnings = []
+    assert _parse_cell_blocks("合成课★\n" + detail, 1, {}, warnings) == []
+    assert warnings
+
+
 def test_name_only_then_detail_on_next_page():
     pending: dict[int, list[str]] = {}
     warnings: list[str] = []

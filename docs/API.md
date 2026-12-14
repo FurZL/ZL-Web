@@ -362,7 +362,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 |---|---|---|---|
 | GET | `/schedule/mine` | Bearer | 我的课表列表（按拖动顺序，含 `is_archived`） |
 | PUT | `/schedule/order` | Bearer，本人 | 课表架拖动排序（提交本人全部课表完整顺序） |
-| POST | `/schedule/manual` | Bearer | 创建手工课表（默认私有，返回 201） |
+| POST | `/schedule/manual` | Bearer | 创建私有课表，支持可选的 `Idempotency-Key` 请求头，返回 201 |
 | POST | `/schedule/pdf-preview` | Bearer | 解析 PDF 课表并返回预览（multipart，内存解析，不保存原文件） |
 | POST | `/schedule/text-preview` | Bearer | 解析 HTML/CSV 课表并返回预览（multipart，内存解析，不保存原文件） |
 | PUT | `/schedule/{schedule_id}/slots` | Bearer，本人 | 保存课程及个人日程；版本冲突返回 409 |
@@ -379,6 +379,12 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 **编辑与日程（2026-11-18）**：
 
 - `POST /schedule/manual` 接受 `{ "name": "我的学期课表", "slots": [], "timing": null }`；名称去首尾空白后 1–255 字符，slots 和 timing 可省略。提供 timing 时按完整作息规则校验，并确认其节数覆盖所有课程；省略时根据课程节次生成默认作息。返回完整 `ScheduleRecord`，`format="manual"`、`is_public=false`、`is_archived=false`、`revision=0`，无需上传文件。
+- 同一个导入草稿的每次提交使用同一随机 `Idempotency-Key`（1–128 个字符）。不同用户相互独立。服务端按用户与请求标识生成课表主键，在 `parsed_json` 内保存校验后的创建请求摘要。并发及重试返回同一张表的当前内容和 201，不回滚后续编辑。相同标识更改创建内容会收到 409 `IMPORT_CONFLICT`。省略请求头仍按次创建。删除课表后去重记录一并消失。重新选择同一文件属于新的导入。
+- 安卓在个人课表页点击读取时，可确认将校方导出的完整 PDF 发到既有 `POST /schedule/pdf-preview`。此路径受 `file_import_enabled` 控制，不传递校方会话、链接或请求参数。识别到学期不符、仅一周或解析警告时停止。若没有可核对的 PDF 学期标题，在预览中提示本人核对查询学期。安卓“只读页面”和电脑扩展在本机整理课程。
+- 网页与 App 共用预览，确认保存前不调用建表接口。可核对逐段周次、改动条目和作息。缺周次必须补齐或移除，时间重叠需确认。CSV 无法识别周次时保留该行，返回空 `weeks` 和对应行号的 `warnings`。
+- CSV 周次列含越界周、反向区间或无法识别的片段时，整行周次均需核对，避免只导入部分周。节次超出 1–24 或结束早于开始时返回 422 `CSV_INVALID_LESSON`。多余的非空列返回 422 `CSV_EXTRA_FIELDS`，含英文逗号的字段请用双引号括起。CSV 解码后遇到格式错误或单字段过长时返回 422 `CSV_INVALID`。
+- ICS 和 TXT 仍通过 `upload-intent`、私有存储 PUT 和 `upload-complete` 直接新建课表。重复完成同一个对象仍返回 409 `DUPLICATE_UPLOAD`，并发提交也只保留一条存储记录。ICS 按最早事件所在周的周一起算，分别保留同课不同教室对应的周次。
+- 创建回执不明时，客户端联网读取 `GET /schedule/mine`，排除提交前已知的 ID，按课表名、格式和可用内容核对。断网时不凭缓存认定成功。恢复后只重试原有的建表标识或已上传对象。待核对状态仅限当前页面，离开后应先检查课表架。先更新后端再更新 App 和网页，旧后端缺少并发去重保障。无需数据库迁移。
 - 课表架（2026-11-23）：`PATCH /schedule/{schedule_id}` 接受 `{ "original_name": "2026 秋 · 大三上" }` 和/或 `{ "is_archived": true }`，至少提供一项；名称去空白后 1–255。存档后课表仍出现在 `GET /schedule/mine` 中并带 `is_archived=true`，但不会再被按用户名/owner 的公开查询返回，也不能设为公开（先恢复，否则 422 `ARCHIVED_SCHEDULE`）；存档会自动撤销 `is_public`。恢复只改变 `is_archived`，公开状态需要重新开启。该状态是新增列 `schedules.is_archived`（Alembic `c4a91e7d2b60`），旧记录默认 false；重命名与存档不递增 revision。
 - 课表架拖动排序（2026-11-23）：`PUT /schedule/order` 接受 `{ "ids": ["…", "…"] }`，必须是本人全部课表的完整顺序；遗漏、重复或包含他人课表返回 409 `ORDER_MISMATCH`。服务端按数组位置写入 `schedules.sort_order`（Alembic `e9b2f7c4a1d0`），`GET /schedule/mine` 按 `sort_order ASC, created_at DESC` 返回。新建课表 `sort_order=0`，会排在同为 0 的旧课表之前；排序不递增 revision，也不改变存档或公开状态。
 - PDF 课表导入（2026-11-24）：`POST /schedule/pdf-preview` 接收 multipart 字段 `file`（仅 PDF，≤10 MB、≤5 页，需登录），在内存中用 `pdfplumber` 解析教务文字层表格，返回 `{suggested_name, slots, warnings}`。支持同一格多门课、合并节次和跨页续接（第 2 页 10–12 节详情与上一页课程名拼接）；页眉姓名/学号等个人信息不返回。原 PDF 不落库、不写对象存储、不记录原文。解析失败返回 422：`PDF_NO_TEXT`（疑似扫描件）、`PDF_LAYOUT_UNSUPPORTED`、`PDF_NO_COURSE`、`PDF_TOO_LARGE` 等。PDF 只提供节次、没有具体上下课时间，确认预览时仍使用默认作息；保存仍走 `POST /schedule/manual`。
@@ -761,12 +767,12 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 | 函数 | 签名 | 对应接口 |
 |---|---|---|
-| `getMySchedules()` | `(): Promise<{items: ScheduleRecord[]}>` | `GET /schedule/mine` |
+| `getMySchedules(networkOnly?)` | `(networkOnly?: boolean): Promise<{items: ScheduleRecord[]}>` | `GET /schedule/mine`，传 true 时不走本地回退 |
 | `createScheduleUploadIntent(filename, sizeBytes)` | `(filename: string, sizeBytes: number): Promise<ScheduleUploadIntent>` | `POST /schedule/upload-intent` |
-| `completeScheduleUpload(intent, originalName)` | `(intent: ScheduleUploadIntent, originalName: string): Promise<ScheduleRecord>` | `POST /schedule/upload-complete` |
+| `completeScheduleUpload(intent, originalName)` | `intent` 只需提供 `bucket` 与 `object_key`，返回 `Promise<ScheduleRecord>` | `POST /schedule/upload-complete` |
 | `getSharedSchedule(username)` | `(username: string): Promise<ScheduleRecord>` | `GET /schedule/shared/{username}` |
 | `compareSchedules(slotsA, slotsB, week?)` | `week: number \| null = null`，返回 `Promise<ScheduleCompareResult>` | `POST /schedule/compare` |
-| `createManualSchedule(name, slots?, timing?)` | `(name: string, slots?: ScheduleSlot[], timing?: ScheduleTiming): Promise<ScheduleRecord>` | `POST /schedule/manual` |
+| `createManualSchedule(name, slots?, timing?, requestId?)` | `(name: string, slots?: ScheduleSlot[], timing?: ScheduleTiming, requestId?: string): Promise<ScheduleRecord>` | `POST /schedule/manual`，将 requestId 写入可选请求头 |
 | `previewSchedulePdf(file)` | `(file: File): Promise<{ suggested_name: string; slots: ScheduleSlot[]; warnings: string[] }>` | `POST /schedule/pdf-preview` |
 | `previewScheduleText(file)` | `(file: File): Promise<{ suggested_name: string; slots: ScheduleSlot[]; warnings: string[]; format: 'html' \| 'csv' }>` | `POST /schedule/text-preview` |
 | `createFixedAppointment(data)` | `(data: FixedMeetupInvite): Promise<AppointmentDetail>`；`FixedMeetupInvite` 含 schedule_id、invitee_username、title、location?、week、weekday、lesson_start、lesson_end | `POST /schedule/appointments/fixed` |

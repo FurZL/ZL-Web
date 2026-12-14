@@ -5,6 +5,7 @@ import { useDialog } from '@/composables/useDialog'
 import { fetchSiteConfig, useSiteConfig } from '@/composables/useSiteConfig'
 import { useAuthStore } from '@/stores/auth'
 import { resumeOnlineSession } from '@/api/bootstrap'
+import { CommitUnknownError } from '@/api/client'
 import { useOfflineState } from '@/utils/offlineCache'
 import {
   applyPendingCalendarOps,
@@ -26,6 +27,9 @@ import CalendarAgenda from '@/components/schedule/CalendarAgenda.vue'
 import ScheduleInvitationDialog from '@/components/schedule/ScheduleInvitationDialog.vue'
 import ScheduleSlotEditor from '@/components/schedule/ScheduleSlotEditor.vue'
 import ScheduleImportDialog from '@/components/schedule/ScheduleImportDialog.vue'
+import SchoolImportDialog from '@/components/schedule/SchoolImportDialog.vue'
+import { schoolImport, schoolImportAvailable, schoolSlots, takeSchoolPdf, type SchoolRoute } from '@/utils/schoolSchedule'
+import type { ScheduleUploadIntent } from '@/types'
 import ScheduleGroupPanel from '@/components/schedule/ScheduleGroupPanel.vue'
 import { DAYS, appendSchedulePeriod, calendarEntryGridPosition, mergeScheduleSlots, normalizeScheduleTiming, scheduleWeeks } from '@/components/schedule/calendar'
 import ScheduleTimingEditor from '@/components/schedule/ScheduleTimingEditor.vue'
@@ -62,14 +66,63 @@ const mySchedules = ref<ScheduleRecord[]>([])
 const activeSchedule = ref<ScheduleRecord | null>(null)
 const loadingMine = ref(true)
 const offlineBannerAt = ref<string | null>(null)
-const browserScheduleImport = ref<{ id: string; schedule: { name: string; slots: ScheduleSlot[] } } | null>(null)
-const browserScheduleImportSaving = ref(false)
-const browserScheduleImportError = ref('')
+type ScheduleInput = { name: string; slots: ScheduleSlot[]; timing: ScheduleTiming }
+type Preview = {
+  id: string; owner: string; title: string; name: string; slots: ScheduleSlot[]
+  notices?: string[]; extensionId?: string
+}
+const preview = ref<Preview | null>(null)
+const importSaving = ref(false)
+const importError = ref('')
+const pendingCheck = ref<{ value: ScheduleInput; knownIds: Set<string> } | null>(null)
+type DirectCreation = {
+  owner: string; name: string; id: string; knownIds: Set<string>
+  object?: Pick<ScheduleUploadIntent, 'bucket' | 'object_key'>
+}
+const pendingDirect = ref<DirectCreation | null>(null)
+const canRetryDirect = ref(false)
+const checkingDirect = ref(false)
+let listVersion = 0
+let disposed = false
+
+function newRequestId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function openPreview(data: Omit<Preview, 'id' | 'owner'>, owner = auth.user?.id) {
+  if (disposed || !owner || auth.user?.id !== owner || preview.value) return
+  preview.value = { ...data, owner, id: newRequestId() }
+  importError.value = ''
+  pendingCheck.value = null
+}
+
+function selectSchedule(schedule: ScheduleRecord) {
+  activeSchedule.value = schedule
+  if (auth.user?.id) {
+    try { localStorage.setItem('furzl_active_schedule:' + auth.user.id, schedule.id) } catch { /* 缓存不可写 */ }
+  }
+}
+
+function updateShelf() {
+  ++listVersion
+  loadingMine.value = false
+  if (auth.user?.id) void saveOfflineSchedules(auth.user.id, mySchedules.value)
+}
+
+function acceptCreated(record: ScheduleRecord) {
+  const created = normalizeSchedule(record)
+  mySchedules.value = [created, ...mySchedules.value.filter(s => s.id !== created.id)]
+  selectSchedule(created)
+  updateShelf()
+  result.value = null
+  step.value = 1
+}
 
 function normalizeSchedule(schedule: ScheduleRecord): ScheduleRecord {
   return {
     ...schedule,
-    slots: mergeScheduleSlots(schedule.slots ?? []),
+    // 编辑接口是整表写回。保留用户原始行，展示层的折叠结果不能作为写入源。
+    slots: schedule.slots ?? [],
     timing: normalizeScheduleTiming(schedule.timing),
   }
 }
@@ -95,15 +148,16 @@ function applyScheduleList(rawItems: ScheduleRecord[]) {
   const schedules = rawItems.map(normalizeSchedule)
   mySchedules.value = schedules
   const firstCurrent = schedules.find(item => !item.is_archived) ?? schedules[0] ?? null
-  if (activeSchedule.value) {
-    const fresh = schedules.find(item => item.id === activeSchedule.value!.id)
-    activeSchedule.value = fresh && !fresh.is_archived ? fresh : firstCurrent
-  } else {
-    activeSchedule.value = firstCurrent
-  }
+  let preferred: string | null = null
+  try { preferred = localStorage.getItem('furzl_active_schedule:' + auth.user?.id) } catch { /* 仅用内存 */ }
+  activeSchedule.value = schedules.find(item => item.id === preferred && !item.is_archived)
+    ?? schedules.find(item => item.id === activeSchedule.value?.id && !item.is_archived) ?? firstCurrent
 }
 
 async function loadMine(silent = false) {
+  const version = ++listVersion
+  const owner = auth.user?.id
+  const current = () => !disposed && version === listVersion && auth.user?.id === owner
   const hadData = mySchedules.value.length > 0
   if (!silent && !hadData) {
     loadingMine.value = true
@@ -111,6 +165,7 @@ async function loadMine(silent = false) {
 
   // 优先秒开本机缓存，实现离线/弱网零白屏、零闪烁
   const cached = auth.user?.id ? await loadOfflineSchedules(auth.user.id) : null
+  if (!current()) return
   if (!hadData && cached && cached.items.length) {
     applyScheduleList(cached.items)
     loadingMine.value = false
@@ -126,13 +181,15 @@ async function loadMine(silent = false) {
   }
 
   try {
-    const data = await getMySchedules()
+    const data = await getMySchedules(true)
+    if (!current()) return
     applyScheduleList(data.items)
     offlineBannerAt.value = null
     if (auth.user?.id) {
       void saveOfflineSchedules(auth.user.id, data.items)
     }
   } catch (e) {
+    if (!current()) return
     if (cached && cached.items.length) {
       if (!mySchedules.value.length) applyScheduleList(cached.items)
       offlineBannerAt.value = formatOfflineTime(cached.savedAt)
@@ -140,7 +197,7 @@ async function loadMine(silent = false) {
       showToast(e instanceof Error ? e.message : '课表加载失败')
     }
   } finally {
-    loadingMine.value = false
+    if (current()) loadingMine.value = false
   }
 }
 
@@ -155,30 +212,94 @@ function validBrowserImport(value: unknown) {
   const pending = value as { id?: unknown; targetOrigin?: unknown; schedule?: { name?: unknown; slots?: unknown } }
   if (typeof pending.id !== 'string' || pending.id.length > 64 || pending.targetOrigin !== window.location.origin) return null
   const schedule = pending.schedule
-  if (!schedule || typeof schedule.name !== 'string' || !Array.isArray(schedule.slots)
-    || !schedule.slots.length || schedule.slots.length > 500) return null
-  const slots: ScheduleSlot[] = []
-  for (const candidate of schedule.slots) {
-    if (!candidate || typeof candidate !== 'object') return null
-    const slot = candidate as Partial<ScheduleSlot>
-    if (typeof slot.name !== 'string' || !slot.name.trim() || slot.name.length > 255
-      || !Number.isInteger(slot.weekday) || slot.weekday! < 0 || slot.weekday! > 6
-      || !Number.isInteger(slot.lesson_start) || slot.lesson_start! < 1 || slot.lesson_start! > 24
-      || !Number.isInteger(slot.lesson_end) || slot.lesson_end! < slot.lesson_start! || slot.lesson_end! > 24
-      || !Array.isArray(slot.weeks) || !slot.weeks.length || slot.weeks.length > 53
-      || !slot.weeks.every((week) => Number.isInteger(week) && week >= 1 && week <= 53)) return null
-    slots.push({
-      kind: 'course',
-      name: slot.name.trim(),
-      location: typeof slot.location === 'string' ? slot.location.slice(0, 255) : '',
-      campus: typeof slot.campus === 'string' ? slot.campus.slice(0, 128) : null,
-      weekday: slot.weekday!,
-      lesson_start: slot.lesson_start!,
-      lesson_end: slot.lesson_end!,
-      weeks: [...new Set(slot.weeks)].sort((a, b) => a - b),
-    })
+  if (!schedule || typeof schedule.name !== 'string') return null
+  const slots = schoolSlots(schedule.slots)
+  return slots ? { id: pending.id, schedule: { name: schedule.name.slice(0, 255), slots } } : null
+}
+
+const uploadStep = ref<InstanceType<typeof Step1Upload> | null>(null)
+const schoolDialog = ref(schoolImportAvailable && route.query.import === 'school')
+const schoolId = ref('')
+const schoolError = ref('')
+const readingSchoolPdf = ref(false)
+
+function closeSchool() {
+  schoolDialog.value = false
+  schoolId.value = ''
+  schoolError.value = ''
+  readingSchoolPdf.value = false
+}
+
+function handleSchoolBack(event: Event) {
+  if (!schoolDialog.value) return
+  event.preventDefault()
+  if (!schoolId.value) closeSchool()
+}
+
+function pickFile() {
+  closeSchool()
+  uploadStep.value?.openFile()
+}
+
+async function openSchool(route: SchoolRoute) {
+  const owner = auth.user?.id
+  if (!owner || schoolId.value || !schoolDialog.value || !schoolImportAvailable || preview.value
+    || uploading.value || importSaving.value || isEffectivelyOffline.value) return
+  const id = newRequestId()
+  const current = () => !disposed && auth.user?.id === owner && schoolId.value === id
+  schoolId.value = id
+  schoolError.value = ''
+  try {
+    const allowPdf = scheduleConfig.value.file_import_enabled && !loadingMine.value
+    const result = await schoolImport.open({ id, route, allowPdf })
+    if (!current() || 'cancelled' in result) return
+    if (result.id !== id) throw new Error('教务导入已过期，请重新读取。')
+    if ('pdf' in result) {
+      if (!allowPdf || !scheduleConfig.value.file_import_enabled) throw new Error('PDF 导入已关闭，请改用页面读取。')
+      readingSchoolPdf.value = true
+      const file = await takeSchoolPdf(id)
+      if (!current()) return
+      if (isEffectivelyOffline.value) throw new Error('当前离线，PDF 未发送。请联网后重新读取。')
+      const data = await previewSchedulePdf(file)
+      if (!current()) return
+      const slots = schoolSlots(data.slots)
+      if (!slots || new Set(slots.flatMap(slot => slot.weeks)).size < 2 || data.warnings.length) {
+        throw new Error('PDF 中有课程无法完整识别或只包含一周，未保存。请重新查询整学期，或选“只读页面”。')
+      }
+      const term = data.suggested_name.match(/^(20\d{2})-(20\d{2})-([123]) 课表$/)
+      if (term && result.term !== term[1] + '–' + term[2] + ' 第' + '一二三'[Number(term[3]) - 1] + '学期') {
+        throw new Error('PDF 与查询的学期不一致，未保存。请在教务页重新查询后再读取。')
+      }
+      closeSchool()
+      openPreview({
+        title: '核对教务 PDF 课表',
+        name: result.term + '课表',
+        slots,
+        notices: [term ? '小站已解析学校导出的 PDF。请核对周次和教室，确认后才会新建私有课表。'
+          : 'PDF 中没有可核对的学期标题，已采用查询页的学期。请逐项核对后再保存。'],
+      }, owner)
+      return
+    }
+    const slots = schoolSlots(result.slots)
+    if (!slots) {
+      schoolError.value = '没有读到完整的课表，请重新查询全部周次。'
+      return
+    }
+    closeSchool()
+    openPreview({
+      title: '核对教务课表',
+      name: result.term ? result.term + '课表' : '浙江理工大学课表',
+      slots,
+      notices: ['请对照学校课表核对学期、周次和教室。当前只在手机上预览。'],
+    }, owner)
+  } catch (error) {
+    if (current()) schoolError.value = error instanceof Error ? error.message : '无法打开教务窗口，请尝试文件导入。'
+  } finally {
+    if (current()) {
+      schoolId.value = ''
+      readingSchoolPdf.value = false
+    }
   }
-  return { id: pending.id, schedule: { name: schedule.name.slice(0, 255), slots } }
 }
 
 function onScheduleExtensionMessage(event: MessageEvent) {
@@ -186,9 +307,8 @@ function onScheduleExtensionMessage(event: MessageEvent) {
   const message = event.data
   if (message?.source !== 'furzl-schedule-extension' || message.type !== 'SCHEDULE_IMPORT') return
   const imported = validBrowserImport(message.payload)
-  if (!imported || browserScheduleImport.value?.id === imported.id) return
-  browserScheduleImport.value = imported
-  browserScheduleImportError.value = ''
+  if (!imported || preview.value || schoolDialog.value || uploading.value || creating.value || pendingDirect.value || importSaving.value) return
+  openPreview({ ...imported.schedule, title: '确认导入教务课表', extensionId: imported.id })
 }
 
 function acknowledgeBrowserImport(importId: string) {
@@ -199,10 +319,29 @@ onMounted(() => {
   void fetchSiteConfig(true)
   void loadMine()
   window.addEventListener('message', onScheduleExtensionMessage)
+  window.addEventListener('furzl:native-back', handleSchoolBack)
   window.postMessage({ source: 'furzl-schedule-page', type: 'READY' }, window.location.origin)
 })
 onUnmounted(() => {
+  disposed = true
+  pendingDirect.value = null
+  closeSchool()
+  window.removeEventListener('furzl:native-back', handleSchoolBack)
+  preview.value = null
+  pendingCheck.value = null
   window.removeEventListener('message', onScheduleExtensionMessage)
+})
+
+watch(() => auth.user?.id, () => {
+  ++listVersion
+  closeSchool()
+  pendingDirect.value = null
+  uploadError.value = ''
+  preview.value = null
+  pendingCheck.value = null
+  mySchedules.value = []
+  activeSchedule.value = null
+  if (auth.user?.id) void loadMine()
 })
 
 // ---------- 课表内的约定邀请 ----------
@@ -458,49 +597,184 @@ function applyScheduleUpdate(updated: ScheduleRecord) {
   const normalized = normalizeSchedule(updated)
   mySchedules.value = mySchedules.value.map(item => item.id === normalized.id ? normalized : item)
   if (activeSchedule.value?.id === normalized.id) activeSchedule.value = normalized
+  updateShelf()
   result.value = null
   return normalized
 }
 
 async function createBlank(name: string) {
-  if (creating.value) return
+  const owner = auth.user?.id
+  if (!owner || creating.value || uploading.value || pendingDirect.value || preview.value) return
+  if (isEffectivelyOffline.value) return showToast('当前离线，请联网后再新建课表')
   creating.value = true
   try {
-    const record = normalizeSchedule(await createManualSchedule(name))
-    mySchedules.value.unshift(record)
-    activeSchedule.value = record
-  } catch (error) {
-    showToast(error instanceof Error ? error.message : '创建失败')
+    await submitDirect({ owner, name, id: newRequestId(), knownIds: new Set(mySchedules.value.map(s => s.id)) })
   } finally { creating.value = false }
 }
 
-function closeBrowserImport() {
-  const current = browserScheduleImport.value
-  if (!current || browserScheduleImportSaving.value) return
-  acknowledgeBrowserImport(current.id)
-  browserScheduleImport.value = null
-  browserScheduleImportError.value = ''
+// 空表和 ICS / TXT 没有预览弹窗。回执不明时留在课表架，只保留原创建标识或对象键。
+async function submitDirect(entry: DirectCreation) {
+  const current = () => !disposed && auth.user?.id === entry.owner
+  if (!current()) return
+  uploadError.value = ''
+  try {
+    const record = entry.object
+      ? await completeScheduleUpload(entry.object, entry.name)
+      : await createManualSchedule(entry.name, undefined, undefined, entry.id)
+    if (!current()) return
+    pendingDirect.value = null
+    acceptCreated(record)
+    if (entry.object) showToast('已导入 ' + record.slots.length + ' 条，默认仅自己可见')
+  } catch (error) {
+    if (!current()) return
+    if (error instanceof CommitUnknownError) {
+      pendingDirect.value = entry
+      await verifyDirect(entry)
+    } else {
+      pendingDirect.value = null
+      uploadError.value = error instanceof Error ? error.message : '无法新建课表'
+    }
+  }
 }
 
-async function saveBrowserImport(value: { importId: string; name: string; slots: ScheduleSlot[]; timing: ScheduleTiming }) {
-  const current = browserScheduleImport.value
-  if (!current || current.id !== value.importId || browserScheduleImportSaving.value) return
-  browserScheduleImportSaving.value = true
-  browserScheduleImportError.value = ''
+async function verifyDirect(entry: DirectCreation) {
+  const current = () => !disposed && auth.user?.id === entry.owner && pendingDirect.value?.id === entry.id
+  canRetryDirect.value = false
+  uploadError.value = '正在核对「' + entry.name + '」的保存结果…'
   try {
-    const created = normalizeSchedule(await createManualSchedule(value.name, value.slots, value.timing))
-    mySchedules.value = [created, ...mySchedules.value.filter((schedule) => schedule.id !== created.id)]
-    activeSchedule.value = created
-    result.value = null
-    step.value = 1
-    acknowledgeBrowserImport(current.id)
-    browserScheduleImport.value = null
-    showToast('教务课表已导入，当前为仅自己可见')
-  } catch (error) {
-    browserScheduleImportError.value = error instanceof Error ? error.message : '课表导入失败，请重试'
-  } finally {
-    browserScheduleImportSaving.value = false
+    const { items } = await getMySchedules(true)
+    if (!current()) return
+    const format = entry.object ? entry.name.split('.').pop()?.toLowerCase() : 'manual'
+    const matches = items.filter(s => !entry.knownIds.has(s.id) && s.original_name === entry.name && s.format === format)
+    if (!matches.length) {
+      canRetryDirect.value = true
+      uploadError.value = '在线课表架暂未找到「' + entry.name + '」，可以重试本次保存。'
+      return
+    }
+    pendingDirect.value = null
+    const record = matches[0]
+    if (matches.length === 1 && !record.is_public && !record.is_archived && (entry.object || !record.slots.length)) {
+      uploadError.value = ''
+      acceptCreated(record)
+      showToast('课表架中已找到「' + entry.name + '」，请核对内容')
+    } else {
+      applyScheduleList(items)
+      updateShelf()
+      uploadError.value = '课表架出现同名记录，请核对后再继续。'
+    }
+  } catch {
+    if (current()) uploadError.value = '无法确认「' + entry.name + '」是否已保存，请联网后核对。'
   }
+}
+
+async function resumeDirect() {
+  const entry = pendingDirect.value
+  if (!entry || checkingDirect.value || uploading.value || creating.value || entry.owner !== auth.user?.id) return
+  checkingDirect.value = true
+  try {
+    if (canRetryDirect.value) await submitDirect(entry)
+    else await verifyDirect(entry)
+  } finally { checkingDirect.value = false }
+}
+
+async function discardDirect() {
+  if (checkingDirect.value || !pendingDirect.value) return
+  const id = pendingDirect.value.id
+  if (await showConfirm('这次保存可能已完成。放弃核对后请先检查课表架，避免重复导入。')) {
+    if (pendingDirect.value?.id !== id || checkingDirect.value) return
+    pendingDirect.value = null
+    uploadError.value = ''
+    void loadMine()
+  }
+}
+
+function closeImport() {
+  if (importSaving.value) return
+  const current = preview.value
+  if (current?.extensionId) acknowledgeBrowserImport(current.extensionId)
+  preview.value = null
+  importError.value = ''
+  if (pendingCheck.value) {
+    showToast('保存状态待核对，请先检查课表架')
+    pendingCheck.value = null
+    void loadMine()
+  }
+}
+
+function completeImport(current: Preview, created: ScheduleRecord) {
+  if (disposed || current.owner !== auth.user?.id || preview.value?.id !== current.id) return
+  acceptCreated(created)
+  if (current.extensionId) acknowledgeBrowserImport(current.extensionId)
+  preview.value = null
+  pendingCheck.value = null
+  showToast(`已导入 ${created.slots.length} 条，默认仅自己可见`)
+}
+
+function matchesDraft(record: ScheduleRecord, value: ScheduleInput) {
+  if (record.format !== 'manual' || record.original_name !== value.name || record.is_public ||
+      record.is_archived || record.slots.length !== value.slots.length) return false
+  const timing = record.timing
+  if (timing.term_start !== value.timing.term_start ||
+      JSON.stringify(timing.periods) !== JSON.stringify(value.timing.periods)) return false
+  return record.slots.every((slot, i) => {
+    const expected = value.slots[i]
+    return slot.name === expected.name && slot.location === expected.location &&
+      (slot.kind ?? 'course') === (expected.kind ?? 'course') &&
+      (slot.campus ?? '') === (expected.campus ?? '') && slot.weekday === expected.weekday &&
+      slot.lesson_start === expected.lesson_start && slot.lesson_end === expected.lesson_end &&
+      slot.weeks.join(',') === expected.weeks.join(',')
+  })
+}
+
+async function checkImport() {
+  const current = preview.value
+  const pending = pendingCheck.value
+  if (!current || !pending || importSaving.value || current.owner !== auth.user?.id) return
+  importSaving.value = true
+  importError.value = '正在在线核对课表架…'
+  try {
+    // 不能用离线快照证明刚才的写操作是否成功。
+    const { items } = await getMySchedules(true)
+    if (disposed || preview.value?.id !== current.id || auth.user?.id !== current.owner) return
+    const added = items.filter(s => !pending.knownIds.has(s.id))
+    const matches = added.filter(s => matchesDraft(s, pending.value))
+    if (matches.length === 1) {
+      completeImport(current, matches[0])
+    } else if (added.some(s => s.original_name === pending.value.name)) {
+      importError.value = '有多条或内容不同的同名课表，请返回课表架核对，避免重复保存。'
+    } else {
+      pendingCheck.value = null
+      importError.value = '刚才的保存没有回执，在线课表架暂未发现新表。可以用本次导入标识重试。'
+    }
+  } catch {
+    importError.value = '暂时无法确认是否已保存，联网后请先核对保存结果。'
+  } finally {
+    importSaving.value = false
+  }
+}
+
+async function saveImport(value: ScheduleInput & { importId: string }) {
+  const current = preview.value
+  if (!current || current.id !== value.importId || importSaving.value || pendingCheck.value) return
+  if (current.owner !== auth.user?.id || disposed) return
+  if (isEffectivelyOffline.value) {
+    importError.value = '当前离线，请联网后再保存'
+    return
+  }
+  const knownIds = new Set(mySchedules.value.map(s => s.id))
+  importSaving.value = true
+  importError.value = ''
+  try {
+    const created = await createManualSchedule(value.name, value.slots, value.timing, current.id)
+    completeImport(current, created)
+  } catch (error) {
+    if (disposed || preview.value?.id !== current.id || auth.user?.id !== current.owner) return
+    if (error instanceof CommitUnknownError) pendingCheck.value = { value, knownIds }
+    else importError.value = error instanceof Error ? error.message : '课表导入失败，请重试'
+  } finally {
+    importSaving.value = false
+  }
+  if (pendingCheck.value) await checkImport()
 }
 
 function openEditor(index: number | null, weekday: number, lesson: number, week: number | null) {
@@ -660,111 +934,50 @@ async function reorderSchedules(ids: string[]) {
 // ---------- 上传 ----------
 const uploading = ref(false)
 const uploadError = ref('')
-const pdfPreview = ref<{ name: string; slots: ScheduleSlot[]; warnings: string[] } | null>(null)
-const pdfImportId = ref('')
-const pdfSaving = ref(false)
-const pdfError = ref('')
-const previewKind = ref<'pdf' | 'text'>('pdf')
-const previewImportTitle = computed(() => previewKind.value === 'text' ? '确认导入 HTML / CSV 课表' : '确认导入 PDF 课表')
-
-async function parseTextFile(file: File) {
-  if (uploading.value || pdfSaving.value) return
-  uploading.value = true
-  uploadError.value = ''
-  try {
-    const result = await previewScheduleText(file)
-    previewKind.value = 'text'
-    pdfPreview.value = {
-      name: result.suggested_name || '导入课表',
-      slots: result.slots,
-      warnings: result.warnings ?? [],
-    }
-    pdfImportId.value = `text-${Date.now()}`
-    pdfError.value = ''
-  } catch (error) {
-    uploadError.value = error instanceof Error ? error.message : 'HTML/CSV 解析失败，请检查文件'
-  } finally {
-    uploading.value = false
-  }
-}
-
-async function parsePdfFile(file: File) {
-  if (uploading.value || pdfSaving.value) return
-  uploading.value = true
-  uploadError.value = ''
-  try {
-    const result = await previewSchedulePdf(file)
-    previewKind.value = 'pdf'
-    pdfPreview.value = {
-      name: result.suggested_name || 'PDF 导入课表',
-      slots: result.slots,
-      warnings: result.warnings ?? [],
-    }
-    pdfImportId.value = `pdf-${Date.now()}`
-    pdfError.value = ''
-  } catch (error) {
-    uploadError.value = error instanceof Error ? error.message : 'PDF 解析失败，请改用 ICS / TXT'
-  } finally {
-    uploading.value = false
-  }
-}
-
-function closePdfPreview() {
-  if (pdfSaving.value) return
-  pdfPreview.value = null
-  pdfError.value = ''
-}
-
-async function savePdfImport(value: { importId: string; name: string; slots: ScheduleSlot[]; timing: ScheduleTiming }) {
-  if (!pdfPreview.value || value.importId !== pdfImportId.value || pdfSaving.value) return
-  pdfSaving.value = true
-  pdfError.value = ''
-  try {
-    const created = normalizeSchedule(await createManualSchedule(value.name, value.slots, value.timing))
-    mySchedules.value = [created, ...mySchedules.value.filter(s => s.id !== created.id)]
-    activeSchedule.value = created
-    pdfPreview.value = null
-    result.value = null
-    step.value = 1
-    showToast(`已导入 ${value.slots.length} 条课程，默认仅自己可见`)
-  } catch (error) {
-    pdfError.value = error instanceof Error ? error.message : '课表保存失败，请重试'
-  } finally {
-    pdfSaving.value = false
-  }
-}
-
 async function uploadFile(f: File) {
-  if (uploading.value) return
+  const owner = auth.user?.id
+  const current = () => !disposed && auth.user?.id === owner
+  if (uploading.value || creating.value || pendingDirect.value || preview.value || schoolDialog.value || !owner) return
   const name = f.name.toLowerCase()
-  if (name.endsWith('.pdf')) {
-    await parsePdfFile(f)
-    return
-  }
-  if (name.endsWith('.csv') || name.endsWith('.html') || name.endsWith('.htm')) {
-    await parseTextFile(f)
-    return
-  }
-  if (!name.endsWith('.ics') && !name.endsWith('.txt')) {
+  if (!/\.(pdf|csv|html?|ics|txt)$/.test(name)) {
     uploadError.value = '仅支持 .ics / .txt / .pdf / .csv / .html 文件'
     return
   }
+  if (isEffectivelyOffline.value) {
+    uploadError.value = '当前离线，请联网后再导入'
+    return
+  }
   uploading.value = true
   uploadError.value = ''
   try {
+    if (/\.(pdf|csv|html?)$/.test(name)) {
+      const pdf = name.endsWith('.pdf')
+      const data = await (pdf ? previewSchedulePdf(f) : previewScheduleText(f))
+      openPreview({
+        name: data.suggested_name || '导入课表',
+        slots: data.slots,
+        title: pdf ? '确认导入 PDF 课表' : '确认导入 HTML / CSV 课表',
+        notices: data.warnings,
+      }, owner)
+      return
+    }
+    const knownIds = new Set(mySchedules.value.map(s => s.id))
     const intent = await createScheduleUploadIntent(f.name, f.size)
+    if (!current()) return
     const put = await fetch(intent.upload_url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/octet-stream' },
       body: f,
     })
+    if (!current()) return
     if (!put.ok) throw new Error('文件上传到存储失败，请重试')
-    const record = await completeScheduleUpload(intent, f.name)
-    const normalized = normalizeSchedule(record)
-    mySchedules.value = [normalized, ...mySchedules.value]
-    activeSchedule.value = normalized
-  } catch (e) {
-    uploadError.value = e instanceof Error ? e.message : '上传失败'
+    await submitDirect({
+      owner, name: f.name, id: newRequestId(), knownIds,
+      object: { bucket: intent.bucket, object_key: intent.object_key },
+    })
+
+  } catch (error) {
+    if (current()) uploadError.value = error instanceof Error ? error.message : '课表导入失败'
   } finally {
     uploading.value = false
   }
@@ -968,7 +1181,7 @@ async function compareGroupMember(payload: GroupComparePayload) {
 
     <!-- 步骤指示 -->
     <div class="mt-8 flex max-w-2xl items-center gap-2 text-sm">
-      <template v-for="(label, i) in ['上传课表', '选择对象', '查看结果']" :key="label">
+      <template v-for="(label, i) in ['导入课表', '选择对象', '查看结果']" :key="label">
         <div class="flex shrink-0 items-center gap-2">
           <span
             class="flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold border-2 transition"
@@ -998,13 +1211,19 @@ async function compareGroupMember(payload: GroupComparePayload) {
     </div>
 
     <!-- Step 1 -->
+    <SchoolImportDialog v-if="schoolDialog" :busy="!!schoolId" :error="schoolError" :reading-pdf="readingSchoolPdf"
+      :offline="isEffectivelyOffline" :allow-file="scheduleConfig.file_import_enabled && !loadingMine"
+      @close="closeSchool" @open="openSchool" @file="pickFile" />
     <Step1Upload
+      ref="uploadStep"
       v-if="step === 1"
       :schedules="mySchedules"
       :active-schedule="activeSchedule"
       :loading="loadingMine"
       :creating="creating"
       :uploading="uploading"
+      :pending-creation="pendingDirect ? (canRetryDirect ? 'retry' : 'check') : null"
+      :checking-creation="checkingDirect"
       :upload-error="uploadError"
       :adding-lesson="timingAdding"
       :slot-moving="slotMoving"
@@ -1017,10 +1236,13 @@ async function compareGroupMember(payload: GroupComparePayload) {
       :calendar-entries="calendarEntries"
       :file-import-enabled="scheduleConfig.file_import_enabled"
       :public-share-enabled="scheduleConfig.public_share_enabled"
-      @select="activeSchedule = $event"
+      @select="selectSchedule"
       @toggle-share="toggleShare"
       @remove="removeSchedule"
       @upload="uploadFile"
+      @school="schoolDialog = true"
+      @verify-creation="resumeDirect"
+      @discard-creation="discardDirect"
       @create="createBlank"
       @edit="openEditor"
       @reload="loadMine"
@@ -1109,23 +1331,12 @@ async function compareGroupMember(payload: GroupComparePayload) {
     <ScheduleTimingEditor v-if="timingEditing" :initial="timingEditing.timing" :saving="timingSaving" :error="timingError"
       :used-lesson="usedLessonCount(timingEditing)"
       @close="!timingSaving && (timingEditing = null)" @save="persistTiming" />
-    <ScheduleImportDialog v-if="browserScheduleImport"
-      :import-id="browserScheduleImport.id"
-      :initial-name="browserScheduleImport.schedule.name"
-      :slots="browserScheduleImport.schedule.slots"
-      :saving="browserScheduleImportSaving || loadingMine"
-      :error="browserScheduleImportError"
-      @close="closeBrowserImport"
-      @save="saveBrowserImport" />
-    <ScheduleImportDialog v-if="pdfPreview"
-      :import-id="pdfImportId"
-      :initial-name="pdfPreview.name"
-      :slots="pdfPreview.slots"
-      :title="previewImportTitle"
-      :notices="pdfPreview.warnings"
-      :saving="pdfSaving"
-      :error="pdfError"
-      @close="closePdfPreview"
-      @save="savePdfImport" />
+    <ScheduleImportDialog v-if="preview" :key="preview.id"
+      :import-id="preview.id" :initial-name="preview.name" :slots="preview.slots"
+      :existing-names="mySchedules.map(item => item.original_name?.trim() || '')"
+      :title="preview.title" :notices="preview.notices" :checking="!!pendingCheck"
+      :saving="importSaving || loadingMine" :error="importError"
+      @close="closeImport" @check="checkImport" @save="saveImport" />
+
   </div>
 </template>

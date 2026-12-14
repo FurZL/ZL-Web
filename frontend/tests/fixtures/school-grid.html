@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>合成测试 · 学生课表查询</title>
+<style>table{border-collapse:collapse;width:100%}td,th{border:1px solid #aaa;padding:6px}td{vertical-align:top}.timetable_con span{display:block}</style>
+<select id="xnm"><option>2026-2027</option></select>
+<select id="xqm"><option>第一学期</option></select>
+<select id="zc"><option>全部周次</option><option>第2周</option></select>
+<table id="kbtable">
+  <tr><th colspan="2">节次</th><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th><th>星期六</th><th>星期日</th></tr>
+  <tr>
+    <th rowspan="3">上午</th><th>1</th>
+    <td rowspan="2"><div class="timetable_con">
+      <span class="title">高等数学</span>
+      <i class="glyphicon-time"></i><span class="font">(1-2节)1-8周,10-16周</span>
+      <i class="glyphicon-map-marker"></i><span>2-N130</span>
+      <i title="校区"></i><span>下沙校区</span>
+      <span class="teacher">不应返回教师字段</span>
+    </div></td>
+    <td></td><td></td><td></td><td></td><td></td><td></td>
+  </tr>
+  <tr><th>2</th><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><th>3</th><td></td><td></td><td></td><td></td>
+    <td>
+      <div class="timetable_con"><span class="title">换教室实验</span>
+        <i title="节/周"></i><span>（3-4节）1-15周（单周）</span>
+        <i title="教室"></i><span>实验楼 A101</span>
+      </div>
+      <div class="timetable_con"><span class="title">换教室实验</span>
+        <i title="节/周"></i><span>（3-4节）2-16周（双周）</span>
+        <i title="教室"></i><span>实验楼 B202</span>
+      </div>
+    </td>
+    <td></td><td></td>
+  </tr>
+</table>

@@ -36,10 +36,12 @@ _DAY_LABELS = {
     "星期天": 6,
 }
 _DAY_NAMES = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-_DETAIL_RE = re.compile(r"\((\d+)(?:-(\d+))?节\)")
+_DETAIL_RE = re.compile(r"[（(]\s*第?\s*(\d{1,3})(?:\s*[-—–~～至到]\s*(\d{1,3}))?\s*节\s*[）)]")
 _TERM_RE = re.compile(r"(\d{4})\s*[-—–]\s*(\d{4})\s*学年\s*第\s*([12])\s*学期")
-_CAMPUS_RE = re.compile(r"校区[:：]\s*([^/]+)")
-_LOCATION_RE = re.compile(r"场地[:：]\s*([^/]+)")
+_FIELD_RE = re.compile(
+    r"((?:上课)?(?:周次|校区|地点)|教学地点|场地|教室|(?:任课|授课|上课)?教师(?:姓名)?|老师|"
+    r"教学班(?:名称|组成)?|课程序号|课程性质|考核方式|备注|学分|(?:总|周)?学时|姓名|学号)\s*[:：]\s*"
+)
 _METADATA_PREFIXES = (
     "校区",
     "场地",
@@ -115,7 +117,9 @@ def _parse_cell_blocks(
         match = _DETAIL_RE.search(detail_line)
         if not match:
             continue
-        end_index = detail_indices[position + 1] if position + 1 < len(detail_indices) else len(lines)
+        end_index = (
+            detail_indices[position + 1] if position + 1 < len(detail_indices) else len(lines)
+        )
         prefix = detail_line[: match.start()].strip()
         name = _clean_name(prefix)
         if not name:
@@ -134,26 +138,36 @@ def _parse_cell_blocks(
             warnings.append(f"{_DAY_NAMES[weekday]} 有一条课程详情缺少课程名，已跳过")
             continue
 
-        metadata = "".join(
-            part.strip() for part in [detail_line[match.end() :], *lines[line_index + 1 : end_index]]
-        )
-        weeks = parse_weeks(metadata)
+        # 下一条详情的课程名可能独占上一行，不能把它拼到本条的最后一个字段。
+        if end_index < len(lines) and _DETAIL_RE.match(lines[end_index]):
+            if end_index > line_index + 1 and _is_name_line(lines[end_index - 1]):
+                end_index -= 1
+        metadata = detail_line[match.end() :].strip() + "".join(lines[line_index + 1 : end_index])
+        # PDF 可能用空格代替斜线。先按字段名隔开，备注中的周次和教师信息均不进入课程。
+        parts = _FIELD_RE.split(metadata.replace("／", "/"))
+        fields = {
+            key: value.partition("/")[0].strip() for key, value in zip(parts[1::2], parts[2::2])
+        }
+        week_text = fields.get("上课周次", fields.get("周次", parts[0].partition("/")[0])).strip()
+        weeks = parse_weeks(week_text, week_column=True) if "周" in week_text else []
         if not weeks:
             warnings.append(f"{name} 未识别到周次，已跳过")
             continue
         start = int(match.group(1))
         end = int(match.group(2) or match.group(1))
-        campus_match = _CAMPUS_RE.search(metadata)
-        location_match = _LOCATION_RE.search(metadata)
+        if not 1 <= start <= end <= 24:
+            warnings.append(f"{name} 的节次超出范围或顺序异常，已跳过")
+            continue
+        room_keys = ("上课地点", "教学地点", "场地", "地点", "教室")
         slots.append(
             CourseSlot(
                 name=name,
-                location=location_match.group(1).strip() if location_match else "",
+                location=next((fields[k] for k in room_keys if fields.get(k)), ""),
                 weekday=weekday,
                 lesson_start=start,
                 lesson_end=end,
                 weeks=weeks,
-                campus=campus_match.group(1).strip() if campus_match else None,
+                campus=fields.get("上课校区") or fields.get("校区") or None,
             )
         )
     return slots
@@ -162,7 +176,7 @@ def _parse_cell_blocks(
 def _day_columns(header_row: Iterable[str | None]) -> dict[int, int]:
     columns: dict[int, int] = {}
     for index, cell in enumerate(header_row):
-        text = _normalize(cell).replace(" ", "")
+        text = re.sub(r"\s+", "", _normalize(cell))
         for label, weekday in _DAY_LABELS.items():
             if label in text:
                 columns[index] = weekday
@@ -279,6 +293,6 @@ def parse_pdf_schedule(data: bytes) -> PdfParseResult:
         suggested_name = "PDF 导入课表"
         term_match = _TERM_RE.search(text)
         if term_match:
-            suggested_name = f"{term_match.group(1)}-{term_match.group(2)}-{term_match.group(3)} 课表"
+            suggested_name = "-".join(term_match.groups()) + " 课表"
 
         return PdfParseResult(slots=ordered, warnings=warnings, suggested_name=suggested_name)
