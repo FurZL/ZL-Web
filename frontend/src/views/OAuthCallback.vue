@@ -26,8 +26,9 @@ const provider = computed<OauthProviderId>(() => {
 })
 const providerLabel = computed(() => (provider.value === 'vds' ? 'VDS 账户' : 'QQ'))
 
-const status = ref<'loading' | 'bind' | 'error'>('loading')
+const status = ref<'loading' | 'app-handoff' | 'bind' | 'error'>('loading')
 const error = ref('')
+const appDeepLink = ref('')
 const nickname = ref('')
 const oauthToken = ref('')
 const returnTo = ref('')
@@ -46,8 +47,30 @@ function finishSession(accessToken: string, user: OauthProvidedUser) {
   })
 }
 
+function buildAppDeepLink(): string {
+  const params = new URLSearchParams()
+  for (const key of ['code', 'state', 'error', 'error_description'] as const) {
+    const val = route.query[key]
+    if (typeof val === 'string' && val) {
+      params.set(key, val)
+    }
+  }
+  return `furzl://oauth/${provider.value}?${params.toString()}`
+}
+
 async function handleCallback() {
   const label = providerLabel.value
+  const state = route.query.state
+
+  // 由原生 App（ZL-FUR）发起的授权带 app_ 前缀：网页端不消耗 code/state，直接经 furzl:// 唤回 App 完成登录
+  if (typeof state === 'string' && state.startsWith('app_')) {
+    const link = buildAppDeepLink()
+    appDeepLink.value = link
+    status.value = 'app-handoff'
+    window.location.href = link
+    return
+  }
+
   const queryError = route.query.error
   if (typeof queryError === 'string' && queryError) {
     status.value = 'error'
@@ -61,7 +84,6 @@ async function handleCallback() {
   }
 
   const code = route.query.code
-  const state = route.query.state
   if (typeof code !== 'string' || typeof state !== 'string') {
     status.value = 'error'
     error.value = `${label} 回调参数缺失，请重新登录`
@@ -130,6 +152,13 @@ onMounted(handleCallback)
       <div v-if="status === 'loading'" class="text-center py-4">
         <div class="spinner mx-auto"></div>
         <p class="mt-3 text-sm text-sub">正在完成 {{ providerLabel }} 登录…</p>
+      </div>
+
+      <div v-else-if="status === 'app-handoff'" class="text-center py-2">
+        <span class="sticker mint mb-3"><span class="dot"></span>授权已完成</span>
+        <h1 class="font-display text-xl font-bold text-ink">正在返回 ZL-FUR…</h1>
+        <p class="mt-1.5 text-xs sm:text-sm text-sub">若页面未自动唤起应用，请点击下方按钮继续完成 {{ providerLabel }} 登录。</p>
+        <a :href="appDeepLink" class="btn-primary mt-5 w-full">打开 ZL-FUR 完成登录</a>
       </div>
 
       <div v-else-if="status === 'error'" class="text-center py-2">
