@@ -268,14 +268,23 @@ async function copyProfileLink() {
 
 const hasPage = computed(() => blocks.value.length > 0)
 
+function onOnlineResumed() {
+  void refreshRuntimeData()
+  if (isSelf.value) {
+    void loadPhotos()
+  }
+}
+
 onMounted(() => {
   void refreshAll()
   document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('furzl-online-resumed', onOnlineResumed)
   dataRefreshTimer = window.setInterval(onVisibility, DATA_REFRESH_INTERVAL_MS)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibility)
+  window.removeEventListener('furzl-online-resumed', onOnlineResumed)
   if (dataRefreshTimer !== undefined) window.clearInterval(dataRefreshTimer)
 })
 

@@ -3,6 +3,13 @@ import { defineStore } from 'pinia'
 import type { MeResponse, Role, User } from '@/types'
 import { request, setUnauthorizedHandler } from '@/api/client'
 import { clearTokens, getNativeRefreshToken, setAccessToken, setNativeRefreshToken } from '@/api/token'
+import {
+  clearOfflineUser,
+  clearOfflineUserCache,
+  saveOfflineUser,
+  setOfflineCacheUserId,
+  setOfflineSession,
+} from '@/utils/offlineCache'
 
 interface LoginResult {
   mfa_required?: boolean
@@ -44,15 +51,23 @@ export const useAuthStore = defineStore('auth', () => {
     () => user.value?.role === 'photographer' || user.value?.role === 'admin' || user.value?.role === 'super_admin',
   )
 
-  // 注册 401 处理器：令牌失效时登出
+  // 注册 401 处理器：令牌真正失效时登出并清理用户离线缓存
   setUnauthorizedHandler(() => {
     user.value = null
+    setOfflineCacheUserId(null)
+    setOfflineSession(false)
+    clearOfflineUserCache()
+    void clearOfflineUser()
   })
 
   async function applySession(accessToken: string, sessionUser: SessionUser, refreshToken?: string | null) {
     setAccessToken(accessToken)
     await setNativeRefreshToken(refreshToken)
-    user.value = toUser(sessionUser)
+    const normalized = toUser(sessionUser)
+    user.value = normalized
+    setOfflineCacheUserId(normalized.id)
+    setOfflineSession(false)
+    void saveOfflineUser(normalized)
   }
 
   async function login(account: string, password: string, captchaToken?: string): Promise<LoginOutcome> {
@@ -78,13 +93,27 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function fetchMe() {
     const data = await request<MeResponse>({ method: 'GET', url: '/auth/me' })
-    user.value = toUser(data)
+    const normalized = toUser(data)
+    user.value = normalized
+    setOfflineCacheUserId(normalized.id)
+    setOfflineSession(false)
+    void saveOfflineUser(normalized)
     return user.value
   }
 
   function setSession(accessToken: string, sessionUser: SessionUser) {
     setAccessToken(accessToken)
-    user.value = toUser(sessionUser)
+    const normalized = toUser(sessionUser)
+    user.value = normalized
+    setOfflineCacheUserId(normalized.id)
+    setOfflineSession(false)
+    void saveOfflineUser(normalized)
+  }
+
+  function restoreOfflineSession(cachedUser: User) {
+    user.value = cachedUser
+    setOfflineCacheUserId(cachedUser.id)
+    setOfflineSession(true)
   }
 
   async function logout() {
@@ -104,6 +133,10 @@ export const useAuthStore = defineStore('auth', () => {
   function clearSession() {
     clearTokens()
     user.value = null
+    setOfflineCacheUserId(null)
+    setOfflineSession(false)
+    clearOfflineUserCache()
+    void clearOfflineUser()
   }
 
   return {
@@ -117,6 +150,7 @@ export const useAuthStore = defineStore('auth', () => {
     applySession,
     fetchMe,
     setSession,
+    restoreOfflineSession,
     logout,
     clearSession,
   }

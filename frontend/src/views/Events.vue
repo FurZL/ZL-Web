@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { cancelEventRegistration, eventCheckin, listEvents, registerEvent } from '@/api/events'
 import { useDialog } from '@/composables/useDialog'
 import type { EventRecord } from '@/types'
@@ -11,20 +11,33 @@ const loading = ref(true)
 const error = ref('')
 const acting = ref<string | null>(null)
 
-async function load() {
-  loading.value = true
+async function load(silent = false) {
+  if (!silent && !events.value.length) loading.value = true
   error.value = ''
   try {
     const data = await listEvents()
     events.value = data.items
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '活动加载失败'
+    if (!events.value.length) {
+      error.value = e instanceof Error ? e.message : '活动加载失败'
+    }
   } finally {
     loading.value = false
   }
 }
 
-onMounted(load)
+function onOnlineResumed() {
+  void load(true)
+}
+
+onMounted(() => {
+  void load()
+  window.addEventListener('furzl-online-resumed', onOnlineResumed)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('furzl-online-resumed', onOnlineResumed)
+})
 
 const filter = ref<'all' | 'upcoming' | 'past'>('upcoming')
 

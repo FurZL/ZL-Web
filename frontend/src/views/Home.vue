@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import ImagePlaceholder from '@/components/ImagePlaceholder.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
@@ -24,7 +24,7 @@ const featuredImages = ref<GalleryImage[]>([])
 const clubIntro = ref<ClubIntro>({ title: '', content: '' })
 const clubStats = ref<ClubStats | null>(null)
 
-onMounted(async () => {
+async function loadHomeData() {
   const [annRes, imgRes, introRes, statsRes] = await Promise.allSettled([
     getPublishedAnnouncements(),
     request<{ items: GalleryImage[] }>({ method: 'GET', url: '/images/' }),
@@ -35,6 +35,19 @@ onMounted(async () => {
   if (imgRes.status === 'fulfilled') featuredImages.value = imgRes.value.items.slice(0, 6)
   if (introRes.status === 'fulfilled') clubIntro.value = introRes.value
   if (statsRes.status === 'fulfilled') clubStats.value = statsRes.value
+}
+
+function onOnlineResumed() {
+  void loadHomeData()
+}
+
+onMounted(() => {
+  void loadHomeData()
+  window.addEventListener('furzl-online-resumed', onOnlineResumed)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('furzl-online-resumed', onOnlineResumed)
 })
 
 function fmtDate(iso: string | null) {

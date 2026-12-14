@@ -6,10 +6,12 @@ import AppHeader from '@/components/AppHeader.vue'
 import AppTabBar from '@/components/AppTabBar.vue'
 import AppDialog from '@/components/AppDialog.vue'
 import AppUpdateDialog from '@/components/AppUpdateDialog.vue'
-import { bootstrapAuth } from '@/api/bootstrap'
+import { App as CapApp } from '@capacitor/app'
+import { bootstrapAuth, resumeOnlineSession } from '@/api/bootstrap'
 import { attachContentBounce } from '@/composables/useContentBounce'
 import { useGradeSync } from '@/stores/gradeSync'
 import { ROOT_TAB_PATHS, initNativeShell, isAppMode, isNativeApp } from '@/utils/native'
+import { setBrowserOnlineFlag, useOfflineState } from '@/utils/offlineCache'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,8 +19,31 @@ const gradeSync = useGradeSync()
 const detachGrades = gradeSync.attach()
 const nativeApp = isNativeApp()
 const appMode = isAppMode()
+const { isEffectivelyOffline } = useOfflineState()
+const retryingOnline = ref(false)
+const showGlobalOfflineStrip = computed(() => isEffectivelyOffline.value && route.path !== '/schedule')
 const showTabBarSpace = computed(() => appMode && !route.path.startsWith('/admin') && route.path !== '/profile/me/edit')
 const isFixedViewportPage = computed(() => appMode && (route.path === '/login' || route.path === '/register'))
+
+async function handleManualReconnect() {
+  if (retryingOnline.value) return
+  retryingOnline.value = true
+  try {
+    setBrowserOnlineFlag(typeof navigator === 'undefined' ? true : navigator.onLine)
+    await resumeOnlineSession()
+  } finally {
+    retryingOnline.value = false
+  }
+}
+
+function onBrowserOnline() {
+  setBrowserOnlineFlag(true)
+  void resumeOnlineSession()
+}
+
+function onBrowserOffline() {
+  setBrowserOnlineFlag(false)
+}
 
 const wipeCovering = ref(false)
 const showToTop = ref(false)
@@ -34,6 +59,7 @@ let scrollAnimId: number | null = null
 let cursorCleanup: (() => void) | null = null
 let nativeCleanup: (() => void) | null = null
 let bounceCleanup: (() => void) | null = null
+let appStateCleanup: (() => void) | null = null
 
 function updateToTopVisibility() {
   const maxScroll = document.documentElement.scrollHeight - window.innerHeight
@@ -115,10 +141,13 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', updateToTopVisibility)
   window.removeEventListener('wheel', cancelSmoothScroll)
   window.removeEventListener('touchstart', cancelSmoothScroll)
+  window.removeEventListener('online', onBrowserOnline)
+  window.removeEventListener('offline', onBrowserOffline)
   cancelSmoothScroll()
   cursorCleanup?.()
   nativeCleanup?.()
   bounceCleanup?.()
+  appStateCleanup?.()
   if (wipeTimer) clearTimeout(wipeTimer)
 })
 
@@ -133,6 +162,19 @@ onMounted(() => {
   window.addEventListener('resize', updateToTopVisibility, { passive: true })
   window.addEventListener('wheel', cancelSmoothScroll, { passive: true })
   window.addEventListener('touchstart', cancelSmoothScroll, { passive: true })
+  window.addEventListener('online', onBrowserOnline)
+  window.addEventListener('offline', onBrowserOffline)
+  if (nativeApp) {
+    const handlePromise = CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive && navigator.onLine !== false) {
+        setBrowserOnlineFlag(true)
+        void resumeOnlineSession()
+      }
+    })
+    appStateCleanup = () => {
+      void handlePromise.then((h) => h.remove()).catch(() => {})
+    }
+  }
 
   // 全局零延迟爪印光标（仅非原生 App 的桌面精细指针启用）
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)')
@@ -248,6 +290,24 @@ onMounted(() => {
       </svg>
     </div>
     <AppHeader />
+    <transition name="offline-strip">
+      <div
+        v-if="showGlobalOfflineStrip"
+        class="border-b border-dashed border-ink/25 bg-honey-soft/95 px-3 py-1.5 text-center text-[11.5px] font-medium text-ink"
+        role="status"
+        aria-live="polite"
+      >
+        <span>当前离线 · 已无缝使用本机缓存，联网后自动同步</span>
+        <button
+          type="button"
+          class="ml-2 inline-flex items-center rounded-full border border-ink/40 bg-white/85 px-2 py-0.5 text-[11px] font-bold text-ink transition hover:bg-white disabled:opacity-50"
+          :disabled="retryingOnline"
+          @click="handleManualReconnect"
+        >
+          {{ retryingOnline ? '重连中…' : '重连' }}
+        </button>
+      </div>
+    </transition>
     <main ref="mainRef" class="flex-1" :class="{ 'pb-20 lg:pb-0': showTabBarSpace && !isFixedViewportPage }">
       <RouterView />
     </main>
@@ -298,3 +358,15 @@ onMounted(() => {
     </button>
   </div>
 </template>
+
+<style scoped>
+.offline-strip-enter-active,
+.offline-strip-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.offline-strip-enter-from,
+.offline-strip-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+</style>

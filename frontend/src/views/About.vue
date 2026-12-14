@@ -36,9 +36,8 @@ function memberProfileRoute(m: MemberProfile) {
 const intro = ref<ClubIntro>({ title: '关于我们', content: '' })
 const loading = ref(true)
 
-onMounted(async () => {
-  updateMaxVisible()
-  window.addEventListener('resize', updateMaxVisible)
+async function loadAboutData(silent = false) {
+  if (!silent) loading.value = true
   try {
     intro.value = await getClubIntro()
   } catch {
@@ -53,10 +52,22 @@ onMounted(async () => {
   } catch {
     // 成员加载失败不阻断页面
   }
+}
+
+function onOnlineResumed() {
+  void loadAboutData(true)
+}
+
+onMounted(() => {
+  updateMaxVisible()
+  window.addEventListener('resize', updateMaxVisible)
+  window.addEventListener('furzl-online-resumed', onOnlineResumed)
+  void loadAboutData()
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', updateMaxVisible)
+  window.removeEventListener('furzl-online-resumed', onOnlineResumed)
 })
 
 const timeline = [

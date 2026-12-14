@@ -14,8 +14,8 @@ const scheduleConfig = ref<ScheduleConfig>({ file_import_enabled: true, group_jo
 const configLoaded = ref(false)
 let fetched = false
 
-export async function fetchSiteConfig(force = false) {
-  if (fetched && !force) return
+export async function fetchSiteConfig(force = false): Promise<boolean> {
+  if (fetched && !force) return true
   try {
     const cfg = await getPublicConfig()
     if (cfg.site_name) {
@@ -34,11 +34,13 @@ export async function fetchSiteConfig(force = false) {
       }
     }
     if (cfg.schedule_config) scheduleConfig.value = cfg.schedule_config
+    fetched = true
+    return true
   } catch {
-    // 保持默认值
+    // 离线无缓存时保留默认值，不锁死 fetched，以便联网后自动补拉
+    return false
   } finally {
     configLoaded.value = true
-    fetched = true
   }
 }
 

@@ -132,7 +132,8 @@
 | `statusStyles.ts` | 全站状态徽章配色共享常量（MODERATION/EVENT/PAGE/REG/ANNOUNCEMENT_STATUS），替代各组件重复 statusMap 定义 |
 | `native.ts` | Capacitor 原生桥接（状态栏、Android 硬件返回键双击退出、触觉反馈、Chrome Custom Tabs OAuth 授权、`furzl://` 深链路由与 Preferences 存储封装） |
 | `appIntegrity.ts` | 原生 `AppIntegrityPlugin` 前端桥接（读取 Hybrid PQC 启动校验状态、拉取 `/app/release` 并经原生 ML-DSA-65 验签核对官方更新源） |
-| `offlineSchedule.ts` | 课表本地离线快照缓存工具（App 断网或弱网时自动降级展示最近同步课表） |
+| `offlineCache.ts` | 全站离线优先缓存与网络状态中心（安全 GET 响应缓存、公共/用户域隔离、非敏感用户离线冷启动快照与在线自动恢复状态） |
+| `offlineSchedule.ts` | 课表、个人日程与约定双写离线快照缓存工具（Preferences + localStorage 双写，支持飞行模式冷启动 0ms 秒开与联网无感同步） |
 | `passkey.ts` | 统一 Passkey 适配层（Web 端调用 `navigator.credentials`，Android App 端桥接原生 `PasskeyPlugin` / Credential Manager） |
 
 #### src/layouts/ — 布局组件

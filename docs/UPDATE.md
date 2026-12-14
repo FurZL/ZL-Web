@@ -30,6 +30,11 @@
 
 ### 2026-12
 
+- **2026-12-14：全站离线优先缓存与在线/离线无缝切换（飞行模式冷启动可用课表）**：
+  - 新增 `utils/offlineCache.ts` 统一缓存全站安全只读 GET 接口（按公共与用户域隔离，登出/真 401 即清理），并双写持久化非敏感用户档案快照；`api/client.ts` 区分「真实 401 未授权」与「纯断网」，断网绝不误踢本地登录态，离线直出本机缓存零超时卡顿。
+  - 升级 `api/bootstrap.ts` 与 `stores/auth.ts`：飞行模式或断网冷启动时 0ms 恢复离线只读态，联网或切回前台时静默调用 `resumeOnlineSession()` 换取真实 JWT 并广播 `furzl-online-resumed` 原地无感刷新各页面数据（不重载页面、不丢失滚动与周次状态）。
+  - 扩展 `utils/offlineSchedule.ts` 与 `views/Schedule.vue`：同步缓存课表、个人日程与约定（Stale-While-Revalidate 秒开），确保彻底断网下课表与日程均可完整正常查看。
+
 - **2026-12-14：拆分独立「账号设置」页面（`/account/settings`）并分离网页端与 App 端导航形态**：
   - 将原 `Profile.vue` 中的「账号绑定（QQ / VDS）」与「通行密钥（Passkeys）」迁移至独立页面 `AccountSettings.vue`（`/account/settings`），并在顶部账号下拉菜单与移动端抽屉导航新增「账号设置」入口；第三方绑定回调默认跳转至 `/account/settings`。
   - 通过 `isAppMode()` 清晰区分网页端与 App/PWA 端：底部 5-Tab 玻璃底栏（`AppTabBar`）、内容区轻弹性回弹与紧凑双列抽屉仅在原生 App / PWA 启用；普通手机/桌面网页恢复原版完整宽度单列毛玻璃抽屉及对称留白登录/注册页。

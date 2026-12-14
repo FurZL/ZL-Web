@@ -7,7 +7,15 @@ import {
   setAccessToken,
   setNativeRefreshToken,
 } from './token'
-import { isNativeApp } from '@/utils/native'
+import { isAppMode, isNativeApp } from '@/utils/native'
+import {
+  isCacheableGet,
+  markOfflineFallback,
+  markOnline,
+  readApiCache,
+  useOfflineState,
+  writeApiCache,
+} from '@/utils/offlineCache'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
@@ -81,32 +89,47 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorized = fn
 }
 
-// 正在刷新中的 Promise，避免并发多次刷新
-let refreshing: Promise<string | null> | null = null
+export type RefreshOutcome =
+  | { status: 'ok'; token: string }
+  | { status: 'unauthorized' }
+  | { status: 'network-error' }
 
-async function doRefresh(): Promise<string | null> {
+// 正在刷新中的 Promise，避免并发多次刷新
+let refreshing: Promise<RefreshOutcome> | null = null
+
+async function doRefresh(): Promise<RefreshOutcome> {
   if (navigator.locks) {
     return navigator.locks.request('auth-refresh', () => performRefresh())
   }
   return performRefresh()
 }
 
-async function performRefresh(): Promise<string | null> {
+async function performRefresh(): Promise<RefreshOutcome> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { status: 'network-error' }
+  }
   try {
     const nativeRefresh = await getNativeRefreshToken()
     const payload = nativeRefresh ? { refresh_token: nativeRefresh } : {}
-    const res = await api.post('/auth/refresh', payload)
+    const res = await api.post('/auth/refresh', payload, {
+      timeout: isAppMode() ? 8000 : 15000,
+    })
     const data = res.data as ApiResponse<{ access_token: string; refresh_token?: string }>
     if (data.success && data.data) {
       setAccessToken(data.data.access_token)
       if (data.data.refresh_token) {
         await setNativeRefreshToken(data.data.refresh_token)
       }
-      return data.data.access_token
+      markOnline()
+      return { status: 'ok', token: data.data.access_token }
     }
-    return null
-  } catch {
-    return null
+    return { status: 'unauthorized' }
+  } catch (e) {
+    if (e instanceof AxiosError && !e.response) {
+      markOfflineFallback()
+      return { status: 'network-error' }
+    }
+    return { status: 'unauthorized' }
   }
 }
 
@@ -127,31 +150,75 @@ api.interceptors.response.use(
     if (status === 401 && !original._retried && original.url && !original.url.includes('/auth/refresh')) {
       original._retried = true
       refreshing = refreshing ?? doRefresh()
-      const newToken = await refreshing
+      const outcome = await refreshing
       refreshing = null
-      if (newToken) {
+      if (outcome.status === 'ok') {
         original.headers = original.headers ?? {}
-        original.headers.Authorization = `Bearer ${newToken}`
+        original.headers.Authorization = `Bearer ${outcome.token}`
         return api.request(original)
       }
-      clearTokens()
-      onUnauthorized?.()
+      // 仅在服务端明确返回未授权时清除登录态；纯断网不踢出本地会话
+      if (outcome.status === 'unauthorized') {
+        clearTokens()
+        onUnauthorized?.()
+      }
     }
     return Promise.reject(error)
   },
 )
 
-// 统一 API 调用封装：自动解包 { success, data, error }
+// 统一 API 调用封装：自动解包 { success, data, error }，GET 离线自动无缝回退本机缓存
 export async function request<T>(config: AxiosRequestConfig): Promise<T> {
+  const method = (config.method ?? 'GET').toUpperCase()
+  const url = config.url ?? ''
+  const cacheable = method === 'GET' && isCacheableGet(url)
+  const { isOfflineSession } = useOfflineState()
+  const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+
+  // 明确离线或处于离线冷启动态且尚未拿到 JWT 时，直接 0ms 返回本机缓存，不卡超时
+  if (cacheable && (browserOffline || (isOfflineSession.value && !getAccessToken()))) {
+    const cached = readApiCache<T>(url, config.params)
+    if (cached) {
+      markOfflineFallback()
+      return cached.data
+    }
+    if (browserOffline) {
+      markOfflineFallback()
+      throw new Error('当前暂无网络，该页面尚无本机缓存，联网后会自动加载')
+    }
+  }
+
   try {
-    const res = await api.request<ApiResponse<T>>(config)
+    const effectiveConfig: AxiosRequestConfig =
+      cacheable && isAppMode() && config.timeout === undefined
+        ? { ...config, timeout: 8000 }
+        : config
+    const res = await api.request<ApiResponse<T>>(effectiveConfig)
     const body = res.data
     if (!body.success) {
       throw new Error(body.error?.message ?? '请求失败')
     }
+    if (cacheable) {
+      writeApiCache(url, config.params, body.data)
+    }
+    markOnline()
     return body.data as T
   } catch (e) {
     if (e instanceof AxiosError) {
+      if (!e.response) {
+        markOfflineFallback()
+        if (cacheable) {
+          const cached = readApiCache<T>(url, config.params)
+          if (cached) {
+            return cached.data
+          }
+        }
+        throw new Error(
+          method === 'GET'
+            ? '当前暂无网络，该内容尚无本机缓存，联网后会自动加载'
+            : '当前暂无网络，联网后重试即可',
+        )
+      }
       const data = e.response?.data
       // 业务校验失败返回 422 + 信封 { success:false, error:{ code, message } }
       const envelope = data?.error
@@ -175,16 +242,25 @@ export async function request<T>(config: AxiosRequestConfig): Promise<T> {
 }
 
 /**
+ * 确保内存中有有效的 access token，并区分「未授权」与「断网」。
+ */
+export async function ensureAccessTokenDetailed(): Promise<RefreshOutcome> {
+  const existing = getAccessToken()
+  if (existing) return { status: 'ok', token: existing }
+  refreshing = refreshing ?? doRefresh()
+  const outcome = await refreshing
+  refreshing = null
+  return outcome
+}
+
+/**
  * 确保内存中有有效的 access token。
  * 页面刷新后 access token 丢失，此函数用 refresh token 静默换取新 token，
  * 避免首次请求因缺少凭证而产生 401 噪音。
  */
 export async function ensureAccessToken(): Promise<string | null> {
-  if (getAccessToken()) return getAccessToken()
-  refreshing = refreshing ?? doRefresh()
-  const token = await refreshing
-  refreshing = null
-  return token
+  const outcome = await ensureAccessTokenDetailed()
+  return outcome.status === 'ok' ? outcome.token : null
 }
 
 /** 以 multipart/form-data 提交固定路径（如 PDF 预览），复用统一错误解包。 */

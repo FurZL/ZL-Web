@@ -4,7 +4,16 @@ import { useRoute } from 'vue-router'
 import { useDialog } from '@/composables/useDialog'
 import { fetchSiteConfig, useSiteConfig } from '@/composables/useSiteConfig'
 import { useAuthStore } from '@/stores/auth'
-import { loadOfflineSchedules, saveOfflineSchedules } from '@/utils/offlineSchedule'
+import { resumeOnlineSession } from '@/api/bootstrap'
+import { useOfflineState } from '@/utils/offlineCache'
+import {
+  loadOfflineAppointments,
+  loadOfflineCalendar,
+  loadOfflineSchedules,
+  saveOfflineAppointments,
+  saveOfflineCalendar,
+  saveOfflineSchedules,
+} from '@/utils/offlineSchedule'
 import Step1Upload from '@/components/schedule/Step1Upload.vue'
 import Step2Partner from '@/components/schedule/Step2Partner.vue'
 import Step3Result from '@/components/schedule/Step3Result.vue'
@@ -41,6 +50,7 @@ const route = useRoute()
 const auth = useAuthStore()
 const { showToast, showConfirm } = useDialog()
 const { scheduleConfig } = useSiteConfig()
+const { isEffectivelyOffline } = useOfflineState()
 
 // ---------- 我的课表 ----------
 const mySchedules = ref<ScheduleRecord[]>([])
@@ -67,41 +77,72 @@ function usedLessonCount(schedule: ScheduleRecord) {
   return Math.max((schedule.slots ?? []).reduce((max, slot) => Math.max(max, slot.lesson_end), 0), 0)
 }
 
-async function loadMine() {
-  loadingMine.value = true
+function formatOfflineTime(iso: string): string {
+  return new Date(iso).toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function applyScheduleList(rawItems: ScheduleRecord[]) {
+  const schedules = rawItems.map(normalizeSchedule)
+  mySchedules.value = schedules
+  const firstCurrent = schedules.find(item => !item.is_archived) ?? schedules[0] ?? null
+  if (activeSchedule.value) {
+    const fresh = schedules.find(item => item.id === activeSchedule.value!.id)
+    activeSchedule.value = fresh && !fresh.is_archived ? fresh : firstCurrent
+  } else {
+    activeSchedule.value = firstCurrent
+  }
+}
+
+async function loadMine(silent = false) {
+  const hadData = mySchedules.value.length > 0
+  if (!silent && !hadData) {
+    loadingMine.value = true
+  }
+
+  // 优先秒开本机缓存，实现离线/弱网零白屏、零闪烁
+  const cached = auth.user?.id ? await loadOfflineSchedules(auth.user.id) : null
+  if (!hadData && cached && cached.items.length) {
+    applyScheduleList(cached.items)
+    loadingMine.value = false
+  }
+
+  // 明确离线或离线冷启动态：直接停留在缓存课表，不发无意义超时请求
+  if (isEffectivelyOffline.value) {
+    if (cached && cached.items.length) {
+      offlineBannerAt.value = formatOfflineTime(cached.savedAt)
+    }
+    loadingMine.value = false
+    return
+  }
+
   try {
     const data = await getMySchedules()
-    const schedules = data.items.map(normalizeSchedule)
-    mySchedules.value = schedules
+    applyScheduleList(data.items)
     offlineBannerAt.value = null
     if (auth.user?.id) {
       void saveOfflineSchedules(auth.user.id, data.items)
     }
-    const firstCurrent = schedules.find(item => !item.is_archived) ?? null
-    if (activeSchedule.value) {
-      const fresh = schedules.find(item => item.id === activeSchedule.value!.id)
-      activeSchedule.value = fresh && !fresh.is_archived ? fresh : firstCurrent
-    } else {
-      activeSchedule.value = firstCurrent
-    }
   } catch (e) {
-    const cached = auth.user?.id ? await loadOfflineSchedules(auth.user.id) : null
     if (cached && cached.items.length) {
-      const schedules = cached.items.map(normalizeSchedule)
-      mySchedules.value = schedules
-      activeSchedule.value = schedules.find(item => !item.is_archived) ?? schedules[0] ?? null
-      offlineBannerAt.value = new Date(cached.savedAt).toLocaleString('zh-CN', {
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    } else {
+      if (!mySchedules.value.length) applyScheduleList(cached.items)
+      offlineBannerAt.value = formatOfflineTime(cached.savedAt)
+    } else if (!silent) {
       showToast(e instanceof Error ? e.message : '课表加载失败')
     }
   } finally {
     loadingMine.value = false
   }
+}
+
+async function retryOnlineSync() {
+  loadingMine.value = true
+  await resumeOnlineSession()
+  await Promise.all([loadMine(true), loadAppointments(true)])
 }
 
 function validBrowserImport(value: unknown) {
@@ -249,9 +290,30 @@ watch(
 
 const calendarEntries = ref<CalendarEntry[]>([])
 let generation = 0
-async function loadAppointments() {
+async function loadAppointments(silent = false) {
   const version = ++generation
-  appointmentLoading.value = true
+  const uid = auth.user?.id
+
+  // 优先秒开本机缓存日程与约定
+  if (!appointments.value.length && !calendarEntries.value.length && uid) {
+    const [cachedMeals, cachedCal] = await Promise.all([
+      loadOfflineAppointments(uid),
+      loadOfflineCalendar(uid),
+    ])
+    if (version !== generation) return
+    if (cachedMeals?.items.length) appointments.value = cachedMeals.items
+    if (cachedCal?.items.length) calendarEntries.value = cachedCal.items
+  }
+
+  if (isEffectivelyOffline.value) {
+    appointmentError.value = ''
+    appointmentLoading.value = false
+    return
+  }
+
+  if (!silent && !calendarEntries.value.length) {
+    appointmentLoading.value = true
+  }
   try {
     const [meals, calendar] = await Promise.all([getAppointments(), getCalendar()])
     if (version !== generation) return
@@ -259,10 +321,26 @@ async function loadAppointments() {
     if (newlyConfirmed) showToast(newlyConfirmed.title + '已约定，已加入我的日程')
     appointments.value = meals.items
     calendarEntries.value = calendar.items
+    appointmentError.value = ''
+    if (uid) {
+      void saveOfflineAppointments(uid, meals.items)
+      void saveOfflineCalendar(uid, calendar.items)
+    }
     window.dispatchEvent(new CustomEvent('schedule-notices-changed'))
   } catch (error) {
     if (version !== generation) return
-    appointmentError.value = error instanceof Error ? error.message : '邀请加载失败'
+    if (uid && (!appointments.value.length || !calendarEntries.value.length)) {
+      const [cachedMeals, cachedCal] = await Promise.all([
+        loadOfflineAppointments(uid),
+        loadOfflineCalendar(uid),
+      ])
+      if (version !== generation) return
+      if (cachedMeals?.items.length) appointments.value = cachedMeals.items
+      if (cachedCal?.items.length) calendarEntries.value = cachedCal.items
+    }
+    if (!isEffectivelyOffline.value && !silent) {
+      appointmentError.value = error instanceof Error ? error.message : '邀请加载失败'
+    }
   } finally {
     if (version === generation) appointmentLoading.value = false
   }
@@ -270,12 +348,20 @@ async function loadAppointments() {
 
 let poll: ReturnType<typeof setInterval> | null = null
 function refreshVisible() {
-  if (!document.hidden && !appointmentWorking.value && !appointmentLoading.value) void loadAppointments()
+  if (!document.hidden && !isEffectivelyOffline.value && !appointmentWorking.value && !appointmentLoading.value) {
+    void loadAppointments(true)
+  }
+}
+function onOnlineResumed() {
+  void fetchSiteConfig(true)
+  void loadMine(true)
+  void loadAppointments(true)
 }
 onMounted(() => {
   void loadAppointments()
   poll = setInterval(refreshVisible, 30000)
   window.addEventListener('focus', refreshVisible)
+  window.addEventListener('furzl-online-resumed', onOnlineResumed)
   document.addEventListener('visibilitychange', refreshVisible)
 })
 onUnmounted(() => {
@@ -288,6 +374,7 @@ onUnmounted(() => {
     focusedGroupTimer = null
   }
   window.removeEventListener('focus', refreshVisible)
+  window.removeEventListener('furzl-online-resumed', onOnlineResumed)
   document.removeEventListener('visibilitychange', refreshVisible)
 })
 
@@ -884,13 +971,15 @@ async function compareGroupMember(payload: GroupComparePayload) {
       </template>
     </div>
 
-    <!-- 离线缓存提示 -->
-    <div v-if="offlineBannerAt" class="note-card pinned mb-5 flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+    <!-- 离线缓存提示（轻量静默条，联网后自动淡出） -->
+    <div v-if="offlineBannerAt || isEffectivelyOffline" class="note-card pinned mb-5 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm">
       <div class="min-w-0">
-        <p class="font-bold text-ink">离线模式 · 正在展示本机缓存课表</p>
-        <p class="text-xs text-sub mt-0.5">上次同步于 {{ offlineBannerAt }}，恢复网络后可随时重新拉取。</p>
+        <p class="font-bold text-ink text-[13px]">当前离线 · 课表与日程可正常离线查看</p>
+        <p class="text-xs text-sub mt-0.5">
+          {{ offlineBannerAt ? `上次同步于 ${offlineBannerAt}，` : '' }}恢复网络后会自动静默更新。
+        </p>
       </div>
-      <button type="button" class="btn-sm-primary shrink-0" :disabled="loadingMine" @click="loadMine">重新同步</button>
+      <button type="button" class="btn-sm-primary shrink-0" :disabled="loadingMine" @click="retryOnlineSync">重新同步</button>
     </div>
 
     <!-- Step 1 -->

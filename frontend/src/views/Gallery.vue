@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ImagePlaceholder from '@/components/ImagePlaceholder.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
@@ -30,8 +30,8 @@ const allTags = computed(() => {
   return ['全部', ...Array.from(set).sort()]
 })
 
-async function loadImages() {
-  loading.value = true
+async function loadImages(silent = false) {
+  if (!silent && !images.value.length) loading.value = true
   loadError.value = ''
   try {
     const data = await request<{ items: GalleryImage[]; pagination: { total: number } }>({
@@ -40,7 +40,9 @@ async function loadImages() {
     })
     images.value = data.items
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : '图片加载失败'
+    if (!images.value.length) {
+      loadError.value = e instanceof Error ? e.message : '图片加载失败'
+    }
   } finally {
     loading.value = false
   }
@@ -80,7 +82,18 @@ function closeUpload() {
   if (route.query.upload) router.replace({ query: {} })
 }
 
-onMounted(loadImages)
+function onOnlineResumed() {
+  void loadImages(true)
+}
+
+onMounted(() => {
+  void loadImages()
+  window.addEventListener('furzl-online-resumed', onOnlineResumed)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('furzl-online-resumed', onOnlineResumed)
+})
 </script>
 
 <template>
