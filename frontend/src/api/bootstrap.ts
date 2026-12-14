@@ -16,6 +16,8 @@ import {
   setOfflineSession,
   useOfflineState,
 } from '@/utils/offlineCache'
+import { flushOfflineCalendarQueue } from '@/utils/offlineQueue'
+import { scheduleOfflineWarmup } from '@/utils/offlineWarmup'
 
 let pending: Promise<void> | null = null
 let done = false
@@ -42,9 +44,11 @@ export function bootstrapAuth(): Promise<void> {
     try {
       const outcome = await ensureAccessTokenDetailed()
       if (outcome.status === 'ok') {
-        await useAuthStore().fetchMe()
+        const me = await useAuthStore().fetchMe()
         setOfflineSession(false)
         markOnline()
+        void flushOfflineCalendarQueue(me.id)
+        scheduleOfflineWarmup(me.id)
         return
       }
       if (outcome.status === 'network-error' && cachedUser) {
@@ -113,8 +117,13 @@ export function resumeOnlineSession(): Promise<boolean> {
     }
 
     if (recovered) {
+      const uid = useAuthStore().user?.id ?? null
+      if (uid) {
+        await flushOfflineCalendarQueue(uid)
+      }
       void fetchSiteConfig(true)
       window.dispatchEvent(new CustomEvent('furzl-online-resumed'))
+      scheduleOfflineWarmup(uid)
     }
     return recovered
   })().finally(() => {

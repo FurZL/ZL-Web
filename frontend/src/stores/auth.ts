@@ -10,6 +10,8 @@ import {
   setOfflineCacheUserId,
   setOfflineSession,
 } from '@/utils/offlineCache'
+import { clearOfflineCalendarQueue } from '@/utils/offlineQueue'
+import { scheduleOfflineWarmup } from '@/utils/offlineWarmup'
 
 interface LoginResult {
   mfa_required?: boolean
@@ -68,6 +70,7 @@ export const useAuthStore = defineStore('auth', () => {
     setOfflineCacheUserId(normalized.id)
     setOfflineSession(false)
     void saveOfflineUser(normalized)
+    scheduleOfflineWarmup(normalized.id, true)
   }
 
   async function login(account: string, password: string, captchaToken?: string): Promise<LoginOutcome> {
@@ -108,6 +111,7 @@ export const useAuthStore = defineStore('auth', () => {
     setOfflineCacheUserId(normalized.id)
     setOfflineSession(false)
     void saveOfflineUser(normalized)
+    scheduleOfflineWarmup(normalized.id, true)
   }
 
   function restoreOfflineSession(cachedUser: User) {
@@ -131,12 +135,16 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function clearSession() {
+    const prevUserId = user.value?.id ?? null
     clearTokens()
     user.value = null
     setOfflineCacheUserId(null)
     setOfflineSession(false)
     clearOfflineUserCache()
     void clearOfflineUser()
+    if (prevUserId) {
+      void clearOfflineCalendarQueue(prevUserId)
+    }
   }
 
   return {

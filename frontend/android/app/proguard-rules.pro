@@ -4,6 +4,7 @@
 -keep class cn.furzl.app.AppIntegrityPlugin { *; }
 -keep class cn.furzl.app.PasskeyPlugin { *; }
 -keep class cn.furzl.app.SecureStoragePlugin { *; }
+-keep class cn.furzl.app.AppCachePlugin { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
 -keepclassmembers class * {
     @com.getcapacitor.annotation.PluginMethod <methods>;

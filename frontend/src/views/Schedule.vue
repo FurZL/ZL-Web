@@ -7,6 +7,11 @@ import { useAuthStore } from '@/stores/auth'
 import { resumeOnlineSession } from '@/api/bootstrap'
 import { useOfflineState } from '@/utils/offlineCache'
 import {
+  applyPendingCalendarOps,
+  flushOfflineCalendarQueue,
+  loadOfflineCalendarQueue,
+} from '@/utils/offlineQueue'
+import {
   loadOfflineAppointments,
   loadOfflineCalendar,
   loadOfflineSchedules,
@@ -293,16 +298,18 @@ let generation = 0
 async function loadAppointments(silent = false) {
   const version = ++generation
   const uid = auth.user?.id
+  const pendingOps = uid ? await loadOfflineCalendarQueue(uid) : []
+  if (version !== generation) return
 
-  // 优先秒开本机缓存日程与约定
-  if (!appointments.value.length && !calendarEntries.value.length && uid) {
+  // 优先秒开本机缓存日程与约定（叠加离线待同步变更）
+  if (uid && (!appointments.value.length || !calendarEntries.value.length || isEffectivelyOffline.value)) {
     const [cachedMeals, cachedCal] = await Promise.all([
       loadOfflineAppointments(uid),
       loadOfflineCalendar(uid),
     ])
     if (version !== generation) return
     if (cachedMeals?.items.length) appointments.value = cachedMeals.items
-    if (cachedCal?.items.length) calendarEntries.value = cachedCal.items
+    calendarEntries.value = applyPendingCalendarOps(cachedCal?.items ?? [], pendingOps)
   }
 
   if (isEffectivelyOffline.value) {
@@ -315,12 +322,19 @@ async function loadAppointments(silent = false) {
     appointmentLoading.value = true
   }
   try {
+    // 联网时先静默回放断网期间暂存的个人日程变更
+    if (uid && pendingOps.length) {
+      await flushOfflineCalendarQueue(uid)
+      if (version !== generation) return
+    }
     const [meals, calendar] = await Promise.all([getAppointments(), getCalendar()])
+    if (version !== generation) return
+    const remainingOps = uid ? await loadOfflineCalendarQueue(uid) : []
     if (version !== generation) return
     const newlyConfirmed = meals.items.find(m => m.status === 'confirmed' && appointments.value.some(old => old.id===m.id && old.status !== 'confirmed'))
     if (newlyConfirmed) showToast(newlyConfirmed.title + '已约定，已加入我的日程')
     appointments.value = meals.items
-    calendarEntries.value = calendar.items
+    calendarEntries.value = applyPendingCalendarOps(calendar.items, remainingOps)
     appointmentError.value = ''
     if (uid) {
       void saveOfflineAppointments(uid, meals.items)
@@ -329,14 +343,15 @@ async function loadAppointments(silent = false) {
     window.dispatchEvent(new CustomEvent('schedule-notices-changed'))
   } catch (error) {
     if (version !== generation) return
-    if (uid && (!appointments.value.length || !calendarEntries.value.length)) {
-      const [cachedMeals, cachedCal] = await Promise.all([
+    if (uid) {
+      const [cachedMeals, cachedCal, latestOps] = await Promise.all([
         loadOfflineAppointments(uid),
         loadOfflineCalendar(uid),
+        loadOfflineCalendarQueue(uid),
       ])
       if (version !== generation) return
       if (cachedMeals?.items.length) appointments.value = cachedMeals.items
-      if (cachedCal?.items.length) calendarEntries.value = cachedCal.items
+      calendarEntries.value = applyPendingCalendarOps(cachedCal?.items ?? [], latestOps)
     }
     if (!isEffectivelyOffline.value && !silent) {
       appointmentError.value = error instanceof Error ? error.message : '邀请加载失败'

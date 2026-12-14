@@ -3,7 +3,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteConfig } from '@/composables/useSiteConfig'
+import { useDialog } from '@/composables/useDialog'
 import { isAppMode } from '@/utils/native'
+import { clearAllAppCaches, formatCacheSize, getTotalAppCacheBytes } from '@/utils/offlineCache'
+import { scheduleOfflineWarmup } from '@/utils/offlineWarmup'
 import { getAppointments } from '@/api/schedule'
 import { getPublishedAnnouncements } from '@/api/site'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -13,11 +16,13 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const appMode = isAppMode()
+const { showConfirm, showToast } = useDialog()
 const { siteName, siteSubtitle, registrationConfig } = useSiteConfig()
 
 const accountOpen = ref(false)
 const mobileOpen = ref(false)
 const noticeOpen = ref(false)
+const clearingCache = ref(false)
 const triggerRef = ref<HTMLElement | null>(null)
 const noticeTriggerRef = ref<HTMLElement | null>(null)
 const noticePanelRef = ref<HTMLElement | null>(null)
@@ -267,6 +272,27 @@ function logoutAndRedirect() {
   void auth.logout().finally(() => {
     window.location.href = '/'
   })
+}
+
+async function handleClearCache() {
+  if (clearingCache.value) return
+  clearingCache.value = true
+  try {
+    const stats = await getTotalAppCacheBytes()
+    const sizeText = formatCacheSize(stats.totalBytes)
+    const confirmed = await showConfirm(
+      `当前本机缓存约 ${sizeText}（含图片与离线数据），清除不会退出登录。确定清除吗？`,
+    )
+    if (!confirmed) return
+    const freed = await clearAllAppCaches(auth.user?.id ?? null)
+    closeMobileMenu()
+    showToast(`已清除缓存（释放约 ${formatCacheSize(freed)}）`)
+    if (navigator.onLine !== false) {
+      scheduleOfflineWarmup(auth.user?.id ?? null, true)
+    }
+  } finally {
+    clearingCache.value = false
+  }
 }
 
 watch(mobileOpen, async (open) => {
@@ -624,7 +650,7 @@ onBeforeUnmount(() => {
                 </RouterLink>
               </div>
 
-              <template v-if="mobileAccountLinks.length">
+              <template v-if="mobileAccountLinks.length || appMode">
                 <div class="flex items-center gap-2 px-1 pt-3 pb-1.5">
                   <span class="text-[10.5px] font-bold tracking-[0.12em] text-faint">个人与账号</span>
                   <span class="h-px flex-1 border-t border-dashed border-ink/20"></span>
@@ -641,6 +667,14 @@ onBeforeUnmount(() => {
                     <span class="drawer-nav-dot h-1.5 w-1.5 shrink-0 rounded-full border border-ink bg-mint opacity-0 transition-opacity" aria-hidden="true"></span>
                     <span class="truncate">{{ link.label }}</span>
                   </RouterLink>
+                  <button
+                    type="button"
+                    class="drawer-nav-link flex items-center justify-center gap-1.5 rounded-[14px] border-2 border-ink/15 bg-white/75 px-2.5 py-2 text-[13px] font-bold text-sub shadow-[2px_2px_0_rgba(214,225,221,0.75)] transition hover:border-ink/35 hover:bg-honey-soft/85 hover:text-ink disabled:opacity-50"
+                    :disabled="clearingCache"
+                    @click="handleClearCache"
+                  >
+                    <span class="truncate">{{ clearingCache ? '清理中…' : '清除缓存' }}</span>
+                  </button>
                 </div>
               </template>
             </nav>

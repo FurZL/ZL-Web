@@ -133,7 +133,9 @@
 | `statusStyles.ts` | 全站状态徽章配色共享常量（MODERATION/EVENT/PAGE/REG/ANNOUNCEMENT_STATUS），替代各组件重复 statusMap 定义 |
 | `native.ts` | Capacitor 原生桥接（状态栏、Android 硬件返回键双击退出、触觉反馈、Chrome Custom Tabs OAuth 授权、`furzl://` 深链路由与 Preferences 存储封装） |
 | `appIntegrity.ts` | 原生 `AppIntegrityPlugin` 前端桥接（读取 Hybrid PQC 启动校验状态、拉取 `/app/release` 并经原生 ML-DSA-65 验签核对官方更新源） |
-| `offlineCache.ts` | 全站离线优先缓存与网络状态中心（安全 GET 响应缓存、公共/用户域隔离、非敏感用户离线冷启动快照与在线自动恢复状态） |
+| `offlineCache.ts` | 全站离线优先缓存与网络状态中心（安全 GET 响应缓存、公共/用户域隔离、非敏感用户离线冷启动快照、在线自动恢复状态与一键清缓存统计/清理） |
+| `offlineQueue.ts` | 断网个人日程离线暂存队列（离线新增/编辑/删除乐观展示与联网自动顺序回放同步） |
+| `offlineWarmup.ts` | 静默后台预热中心（App 联网登录/恢复在线/清缓存后静默预拉课表、日程、公告、活动与图库首屏） |
 | `offlineSchedule.ts` | 课表、个人日程与约定双写离线快照缓存工具（Preferences + localStorage 双写，支持飞行模式冷启动 0ms 秒开与联网无感同步） |
 | `passkey.ts` | 统一 Passkey 适配层（Web 端调用 `navigator.credentials`，Android App 端桥接原生 `PasskeyPlugin` / Credential Manager） |
 
@@ -152,7 +154,7 @@
 | `AppTabBar.vue` | 仅原生 App / PWA（`isAppMode()`）显示的固定底部 5-Tab 玻璃手账导航栏（首页 / 课表 / 活动 / 图库 / 我的或登录，支持触觉反馈） |
 | `AppUpdateDialog.vue` | 原生 App 经 ML-DSA-65 验签的官方版本更新提示弹窗（支持可选更新与最低版本强制升级，展示官方安装包 SHA-256） |
 | `PasskeyManagerCard.vue` | 个人空间通行密钥（Passkeys）手账管理卡片（添加设备、重命名、移除及管理员一次性应急恢复码查看/重置） |
-| `AppHeader.vue` | 顶部导航栏（桌面横向导航与账号下拉菜单[含「账号设置」]；网页端窄屏保留原版完整单列毛玻璃手账抽屉，App 端自动切换紧凑双列不滚动抽屉并置底退出按钮；消息铃铛与通知面板防溢出） |
+| `AppHeader.vue` | 顶部导航栏（桌面横向导航与账号下拉菜单[含「账号设置」]；网页端窄屏保留原版完整单列毛玻璃手账抽屉，App 端自动切换紧凑双列不滚动抽屉、个人与账号区含「清除缓存」并置底退出按钮；消息铃铛与通知面板防溢出） |
 | `AppFooter.vue` | 页脚（从 /site/footer API 拉取版权/备案/协议链接；请求失败或链接为空时回退到四个法律页面） |
 | `UserAvatar.vue` | 用户头像组件（支持真实头像图片 + 首字母圆形回退、可调尺寸、渐变背景、加载失败自动回退） |
 | `ImageLightbox.vue` | 图片详情弹窗（大图展示、描述、拍摄者、下载按钮，Gallery 与私有相册共用） |
@@ -278,6 +280,7 @@
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` ML-DSA-65 验签能力） |
 | `frontend/android/app/src/main/java/cn/furzl/app/PasskeyPlugin.java` | Capacitor 自定义原生插件（直接调用 Android 14/15 原生 `android.credentials.CredentialManager`，零 GMS 强依赖支持系统/第三方 Passkey 提供商） |
 | `frontend/android/app/src/main/java/cn/furzl/app/SecureStoragePlugin.java` | Capacitor 自定义原生插件（基于 Android Keystore StrongBox/TEE 硬件级 `AES-256-GCM + AAD` 加密存储原生 `refresh_token`，键名 SHA-256 哈希化，零外部依赖） |
+| `frontend/android/app/src/main/java/cn/furzl/app/AppCachePlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getCacheSize()` 与 `clearImageCache()`，清理 COS 图片磁盘缓存与 WebView HTTP 缓存且保留登录态） |
 | `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 构建与离线签名工具（生成 ML-DSA-65 密钥对、对 `assets/public` 生成 SHA3-512 清单并签发 `integrity.pqc.sig`、离线签发与校验 `release-manifest`） |
 | `frontend/android/scripts/build-release.ps1` | 一键打包脚本（自动同步前端、ML-DSA-65 签发资源清单、构建 ECDSA P-384 v2+v3 Release APK、`apksigner` 验签并生成后端签名发布清单） |
 | `frontend/android/build.gradle` / `settings.gradle` / `variables.gradle` / `gradle.properties` / `capacitor.settings.gradle` / `app/capacitor.build.gradle` / `gradlew` / `gradlew.bat` | Gradle 根构建脚本、Capacitor 插件自动装配、Android SDK 版本变量（compileSdk 37）与 Wrapper 启动脚本 |

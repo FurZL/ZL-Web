@@ -32,8 +32,9 @@
 
 - **2026-12-14：Android App 升级至 `v1.0.1`（`versionCode 2`）— 纯本地字体、GB2312 常用汉字全内置与 COS 图片磁盘缓存**：
   - **0ms 纯本地字体**：`frontend/public/fonts/loader.js` 在 App（`app.furzl.cn`）或离线环境下直接加载 APK 内置字体，彻底取消对 Google Fonts 的 3 秒等待与外网流量开销。
-  - **内置常用汉字字库扩充**：将 `HarmonyOS_Sans_SC_{Regular,Bold}.woff2` 由 1,258 字扩充至 **4,549 字形**（完整覆盖 GB2312 一级 3,755 常用简体汉字 + 标点符号 + 全站文案），课表与昵称离线字体完全统一。
-  - **公开 COS 图片原生磁盘缓存**：新增 `CosImageCache.java` 并挂载至 `MainActivity` 的 `BridgeWebViewClient`，对 `https://cos.ap-zl.furzl.cn/` 公开不可变图片（头像、图库、活动图）启用 80 MB LRU 持久化磁盘缓存（离线 ~1ms 直出，绝不缓存 `api.furzl.cn` 私有图）。
+  - **内置常用汉字字库与手账楷体扩充**：将 `HarmonyOS_Sans_SC_{Regular,Bold}.woff2` 由 1,258 字扩充至 **4,549 字形**（完整覆盖 GB2312 一级 3,755 常用简体汉字），并内置开源手账楷体 **霞鹜文楷 `LXGWWenKai_Regular.woff2`（3,920 字形）** 接入 `--font-hand`，安卓拍立得图注与手账批注零流量呈现温润楷体。
+  - **公开 COS 图片原生磁盘缓存与一键清除缓存**：新增 `CosImageCache.java`（80 MB LRU 磁盘缓存，离线 ~1ms 直出，绝不缓存 `api.furzl.cn` 私有图）与 `AppCachePlugin.java`，并在 App 侧栏「个人与账号」新增 **「清除缓存」** 入口（显示当前体积、清理图片与离线数据且不退出登录）。
+  - **后台静默预热与断网日程离线队列**：新增 `offlineWarmup.ts`（登录后后台自动静默预热课表/日程/公告/活动/图库首屏）与 `offlineQueue.ts`（断网可新增/编辑/删除个人日程并标记「待联网同步」，恢复网络自动静默回放提交）。
   - **发版与清单升级**：`app/build.gradle` 升至 `versionCode 2` / `versionName "1.0.1"`，`build-release.ps1` 支持独立控制 `MinSupportedVersionCode`（默认 `1`，对 `1.0.0` 提供平滑可选升级提示）。
 
 - **2026-12-14：全站离线优先缓存与在线/离线无缝切换（飞行模式冷启动可用课表）**：

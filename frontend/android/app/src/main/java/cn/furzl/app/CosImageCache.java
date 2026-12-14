@@ -53,6 +53,33 @@ public final class CosImageCache {
         }
     }
 
+    public static long getCacheSizeBytes(Context context) {
+        File dir = new File(context.getApplicationContext().getCacheDir(), CACHE_DIR_NAME);
+        File[] files = dir.listFiles();
+        if (files == null) return 0L;
+        long total = 0L;
+        for (File f : files) {
+            if (f.isFile()) total += f.length();
+        }
+        return total;
+    }
+
+    public static long clearAll(Context context) {
+        File dir = new File(context.getApplicationContext().getCacheDir(), CACHE_DIR_NAME);
+        File[] files = dir.listFiles();
+        if (files == null) return 0L;
+        long freed = 0L;
+        for (File f : files) {
+            if (f.isFile()) {
+                long len = f.length();
+                if (f.delete()) {
+                    freed += len;
+                }
+            }
+        }
+        return freed;
+    }
+
     public WebResourceResponse maybeIntercept(WebResourceRequest request) {
         if (request == null || !"GET".equalsIgnoreCase(request.getMethod())) {
             return null;

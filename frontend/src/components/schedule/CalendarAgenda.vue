@@ -2,6 +2,13 @@
 import { computed, ref } from 'vue'
 import { deleteCalendarEntry, saveCalendarEntry } from '@/api/schedule'
 import { useDialog } from '@/composables/useDialog'
+import { useAuthStore } from '@/stores/auth'
+import { useOfflineState } from '@/utils/offlineCache'
+import {
+  enqueueOfflineCalendarDelete,
+  enqueueOfflineCalendarSave,
+  isOfflineTempCalendarId,
+} from '@/utils/offlineQueue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import type { AppointmentDetail, CalendarEntry } from '@/types'
 
@@ -20,7 +27,9 @@ const participantMap = computed(() => new Map(
 function participantsFor(entry: CalendarEntry) {
   return entry.appointment_id ? participantMap.value.get(entry.appointment_id) ?? [] : []
 }
-const { showConfirm } = useDialog()
+const auth = useAuthStore()
+const { showConfirm, showToast } = useDialog()
+const { isEffectivelyOffline } = useOfflineState()
 const title = ref('')
 const location = ref('')
 const start = ref('')
@@ -40,24 +49,48 @@ function edit(entry?: CalendarEntry) {
   error.value = ''
 }
 
+function isNetworkFailure(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  return /暂无网络|网络|timeout|Network Error|Failed to fetch/i.test(err.message)
+}
+
 async function save() {
   if (busy.value) return
   if (end.value <= start.value) {
     error.value = '结束时间必须晚于开始时间'
     return
   }
+  const payload = {
+    title: title.value,
+    location: location.value || null,
+    starts_at: start.value + ':00+08:00',
+    ends_at: end.value + ':00+08:00',
+  }
   busy.value = true
   try {
-    await saveCalendarEntry(id.value, {
-      title: title.value,
-      location: location.value || null,
-      starts_at: start.value + ':00+08:00',
-      ends_at: end.value + ':00+08:00',
-    })
+    if (isEffectivelyOffline.value || isOfflineTempCalendarId(id.value)) {
+      if (auth.user?.id) {
+        await enqueueOfflineCalendarSave(auth.user.id, id.value, payload)
+        opened.value = false
+        error.value = ''
+        showToast('已暂存到本机，联网后将自动同步')
+        emit('refresh')
+        return
+      }
+    }
+    await saveCalendarEntry(id.value, payload)
     opened.value = false
     error.value = ''
     emit('refresh')
   } catch (error_) {
+    if (auth.user?.id && isNetworkFailure(error_)) {
+      await enqueueOfflineCalendarSave(auth.user.id, id.value, payload)
+      opened.value = false
+      error.value = ''
+      showToast('当前离线，已暂存到本机，联网后将自动同步')
+      emit('refresh')
+      return
+    }
     error.value = (error_ as Error).message
   } finally {
     busy.value = false
@@ -68,11 +101,29 @@ async function remove(entry: CalendarEntry) {
   if (busy.value || !(await showConfirm('删除这条个人日程？'))) return
   busy.value = true
   try {
+    if (isEffectivelyOffline.value || isOfflineTempCalendarId(entry.id)) {
+      if (auth.user?.id) {
+        await enqueueOfflineCalendarDelete(auth.user.id, entry.id)
+        error.value = ''
+        if (id.value === entry.id) opened.value = false
+        showToast(isOfflineTempCalendarId(entry.id) ? '已删除本地暂存日程' : '已标记删除，联网后将自动同步')
+        emit('refresh')
+        return
+      }
+    }
     await deleteCalendarEntry(entry.id)
     error.value = ''
     if (id.value === entry.id) opened.value = false
     emit('refresh')
   } catch (error_) {
+    if (auth.user?.id && isNetworkFailure(error_)) {
+      await enqueueOfflineCalendarDelete(auth.user.id, entry.id)
+      error.value = ''
+      if (id.value === entry.id) opened.value = false
+      showToast('当前离线，已标记删除，联网后将自动同步')
+      emit('refresh')
+      return
+    }
     error.value = (error_ as Error).message
   } finally {
     busy.value = false
@@ -121,6 +172,12 @@ function jumpToTimetable(entry: CalendarEntry) {
       <div class="flex flex-wrap items-center gap-2">
         <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-500" aria-hidden="true"></span>
         <strong class="text-teal-950">{{ entry.title }}</strong>
+        <span
+          v-if="isOfflineTempCalendarId(entry.id)"
+          class="rounded-full border border-ink/30 bg-honey-soft px-2 py-0.5 text-[10.5px] font-bold text-ink"
+        >
+          待联网同步
+        </span>
         <span class="text-xs text-teal-700/80">
           {{ entry.appointment_id ? '已确认约定' : '个人安排' }} · {{ entry.location || '未填地点' }}
         </span>

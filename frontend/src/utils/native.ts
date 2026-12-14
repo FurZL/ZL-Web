@@ -18,7 +18,13 @@ interface SecureStoragePluginInterface {
   remove(options: { key: string }): Promise<void>
 }
 
+interface AppCachePluginInterface {
+  getCacheSize(): Promise<{ imageBytes: number }>
+  clearImageCache(): Promise<{ clearedBytes: number }>
+}
+
 const SecureStorage = registerPlugin<SecureStoragePluginInterface>('SecureStorage')
+const AppCache = registerPlugin<AppCachePluginInterface>('AppCache')
 
 export const ROOT_TAB_PATHS = new Set(['/', '/schedule', '/events', '/gallery', '/profile'])
 
@@ -177,6 +183,28 @@ export async function removeSecureValue(key: string): Promise<void> {
     await SecureStorage.remove({ key })
   } catch {
     // ignore
+  }
+}
+
+/** 获取原生 COS 图片磁盘缓存字节数（仅 Android 原生 App 生效）。 */
+export async function getNativeImageCacheBytes(): Promise<number> {
+  if (!isNativeApp()) return 0
+  try {
+    const { imageBytes } = await AppCache.getCacheSize()
+    return typeof imageBytes === 'number' && Number.isFinite(imageBytes) ? imageBytes : 0
+  } catch {
+    return 0
+  }
+}
+
+/** 清理原生 COS 图片磁盘缓存与 WebView 临时 HTTP 缓存（绝不清除登录态）。 */
+export async function clearNativeImageCache(): Promise<number> {
+  if (!isNativeApp()) return 0
+  try {
+    const { clearedBytes } = await AppCache.clearImageCache()
+    return typeof clearedBytes === 'number' && Number.isFinite(clearedBytes) ? clearedBytes : 0
+  } catch {
+    return 0
   }
 }
 

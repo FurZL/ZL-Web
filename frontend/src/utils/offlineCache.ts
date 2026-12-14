@@ -6,7 +6,13 @@
  */
 import { computed, ref } from 'vue'
 import type { User } from '@/types'
-import { getStoredValue, removeStoredValue, setStoredValue } from '@/utils/native'
+import {
+  clearNativeImageCache,
+  getNativeImageCacheBytes,
+  getStoredValue,
+  removeStoredValue,
+  setStoredValue,
+} from '@/utils/native'
 
 const CACHE_PREFIX = 'furzl_api_cache_v1:'
 const USER_KEY = 'furzl_offline_user_v1'
@@ -253,4 +259,70 @@ export async function clearOfflineUser(): Promise<void> {
     // ignore
   }
   await removeStoredValue(USER_KEY)
+}
+
+const CLEARABLE_PREFIXES = [
+  CACHE_PREFIX,
+  'furzl_offline_schedules_v1:',
+  'furzl_offline_calendar_v1:',
+  'furzl_offline_appointments_v1:',
+]
+
+/** 估算本地数据缓存 + 原生图片磁盘缓存总占用字节数。 */
+export async function getTotalAppCacheBytes(): Promise<{ totalBytes: number; imageBytes: number; dataBytes: number }> {
+  let dataBytes = 0
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i)
+      if (!k || !CLEARABLE_PREFIXES.some((p) => k.startsWith(p))) continue
+      const val = localStorage.getItem(k) || ''
+      dataBytes += (k.length + val.length) * 2
+    }
+  } catch {
+    // ignore
+  }
+  const imageBytes = await getNativeImageCacheBytes()
+  return { totalBytes: imageBytes + dataBytes, imageBytes, dataBytes }
+}
+
+/**
+ * 一键清理图片磁盘缓存、WebView HTTP 缓存与本地接口/课表缓存：
+ * - 严格保留 Keystore refresh_token、auth_session 与离线用户标识，清理后无需重新登录；
+ * - 保留未同步的离线日程变更队列，避免丢失用户断网编辑内容。
+ */
+export async function clearAllAppCaches(userId?: string | null): Promise<number> {
+  const before = await getTotalAppCacheBytes()
+  await clearNativeImageCache()
+
+  try {
+    const keysToDelete: string[] = []
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i)
+      if (k && CLEARABLE_PREFIXES.some((p) => k.startsWith(p))) {
+        keysToDelete.push(k)
+      }
+    }
+    for (const k of keysToDelete) {
+      localStorage.removeItem(k)
+    }
+  } catch {
+    // ignore
+  }
+
+  if (userId) {
+    await Promise.allSettled([
+      removeStoredValue(`furzl_offline_schedules_v1:${userId}`),
+      removeStoredValue(`furzl_offline_calendar_v1:${userId}`),
+      removeStoredValue(`furzl_offline_appointments_v1:${userId}`),
+    ])
+  }
+
+  return before.totalBytes
+}
+
+export function formatCacheSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }

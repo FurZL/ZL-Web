@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppIntegrityPlugin.class);
         registerPlugin(PasskeyPlugin.class);
         registerPlugin(SecureStoragePlugin.class);
+        registerPlugin(AppCachePlugin.class);
         AppIntegrityGuard.Result integrity = AppIntegrityGuard.getOrVerify(this);
 
         super.onCreate(savedInstanceState);

@@ -179,6 +179,7 @@ curl.exe -sS https://api.furzl.cn/api/v1/app/release
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | 向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` |
 | `frontend/android/app/src/main/java/cn/furzl/app/PasskeyPlugin.java` | 原生 Android 14/15 `android.credentials.CredentialManager` 通行密钥桥接（零 GMS 强依赖） |
 | `frontend/android/app/src/main/java/cn/furzl/app/SecureStoragePlugin.java` | Android Keystore（优先 StrongBox / 降级 TEE）硬件级 `AES-256-GCM + AAD` 安全存储，加密保存 `refresh_token` |
+| `frontend/android/app/src/main/java/cn/furzl/app/AppCachePlugin.java` | 原生缓存统计与一键清理插件（清理 `CosImageCache` 与 WebView HTTP 缓存，绝不清除登录态） |
 | `frontend/android/app/proguard-rules.pro` | R8 混淆保留规则（保留全部自定义 `@CapacitorPlugin` 与 Bouncy Castle `ML-DSA-65` / `SHA3` 类） |
 | `frontend/android/app/src/main/res/xml/network_security_config.xml` | 禁明文 HTTP、Release 仅信系统根证书并启用 Certificate Transparency |
 | `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 离线后量子签名与验签工具 |
