@@ -30,6 +30,12 @@
 
 ### 2026-12
 
+- **2026-12-14：Android App 刷新令牌升级 Android Keystore 硬件级 `AES-256-GCM + AAD` 加密存储，并加固线上 Redis 强制认证**：
+  - 新增原生插件 `SecureStoragePlugin.java`（优先 StrongBox、自动降级 TEE，12 字节随机 IV + 键名绑定 AAD + 键名 SHA-256 哈希化，零外部依赖），替换原先 `@capacitor/preferences` 明文落盘。
+  - 更新 `native.ts` 与 `token.ts`：强制走硬件加密读写且不回退明文，首次读取自动将存量明文 `refresh_token` 迁入加密库并清除旧明文；在 MuMu Android 15 实测验证密文落盘与开机重启持久会话。
+  - 线上 `furzl` Redis 8.8.4 启用 48 位高熵随机 `requirepass`（保留 `127.0.0.1` 监听与 `600` 权限）并同步更新 `/etc/furry-zjut/api.env`，实测未认证拒绝（`NOAUTH`）且 `/api/v1/ready` 正常。
+  - 教务成绩快照 `edu_grade_snapshots.grades` 升级独立 HKDF 域（`aead:edu_grades:v1`）`AES-256-GCM + AAD(user_id, school_binding)` JSONB 密文信封静态加密（零 DDL 锁表、双轨兼容读取），新增 `services/edu_grades.py` 与幂等存量加密脚本 `scripts/encrypt_edu_grades.py`；`users.email` / `phone_e164` 保持原样未改动。
+
 - **2026-12-14：Android App 与 PWA 展示名统一更名为「啫喱小站」**：
   - 将 `capacitor.config.ts`、`strings.xml`、`site.webmanifest`（`short_name`）以及 App 内退出提示、更新弹窗、OAuth 唤回文案、完整性告警与默认 Passkey 设备名统一更新为 `啫喱小站`（包名保持 `cn.furzl.app` 兼容覆盖升级）。
 

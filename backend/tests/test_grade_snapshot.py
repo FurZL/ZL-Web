@@ -12,7 +12,9 @@ from app.api.deps import get_current_user
 from app.api.v1.endpoints import grade_snapshot
 from app.core.config import settings
 from app.core.database import get_db
+from app.models.edu_grades import EduGradeSnapshot
 from app.models.user import User
+from app.services.edu_grades import is_encrypted_grade_payload
 
 
 @pytest.mark.skipif(
@@ -74,6 +76,10 @@ def test_private_snapshot_ownership_and_atomic_replace():
                                 saved.status_code == 200 and saved.json()["data"]["revision"] == 1
                             )
                             assert saved.headers["cache-control"] == "private, no-store"
+                            raw_snap = await db.get(EduGradeSnapshot, current.id)
+                            assert raw_snap is not None
+                            assert is_encrypted_grade_payload(raw_snap.grades)
+                            assert "模拟课" not in str(raw_snap.grades)
                             assert (await api.put(url, json=body)).status_code == 409
                             assert (
                                 await api.put(

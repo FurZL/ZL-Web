@@ -28,6 +28,11 @@ from app.core.security import (
     verify_password,
 )
 from app.services.auth import create_access_token, decode_access_token
+from app.services.edu_grades import (
+    decrypt_grade_rows,
+    encrypt_grade_rows,
+    is_encrypted_grade_payload,
+)
 from app.services.third_party_auth import decrypt_third_party_token, encrypt_third_party_token
 
 
@@ -153,3 +158,51 @@ def test_argon2_rehash_detection():
     fresh_argon2 = hash_password("SecretPass123")
     assert verify_password("SecretPass123", fresh_argon2) is True
     assert password_needs_rehash(fresh_argon2) is False
+
+
+def test_edu_grade_snapshot_aead_encryption_domain_and_aad():
+    uid = uuid.uuid4()
+    other_uid = uuid.uuid4()
+    binding = "a" * 64
+    other_binding = "b" * 64
+    rows = [
+        {
+            "year": "2025-2026",
+            "semester": "1",
+            "course_code": "CS101",
+            "course_name": "密码学导论",
+            "credits": "3.0",
+            "score": "96",
+            "grade_point": "4.6",
+        }
+    ]
+
+    enc1 = encrypt_grade_rows(rows, user_id=uid, school_binding=binding)
+    enc2 = encrypt_grade_rows(rows, user_id=uid, school_binding=binding)
+    assert is_encrypted_grade_payload(enc1)
+    assert enc1["__enc"] == "v1"
+    assert enc1["ciphertext"] != enc2["ciphertext"]
+    assert "密码学导论" not in enc1["ciphertext"]
+    assert "96" not in enc1["ciphertext"]
+
+    # 正常解密
+    assert decrypt_grade_rows(enc1, user_id=uid, school_binding=binding) == rows
+
+    # 独立 HKDF 域密钥隔离（不可用 OAuth 令牌域密钥解密）
+    assert derive_subkey("aead:edu_grades:v1") != derive_subkey("aead:oauth_token:v1")
+    with pytest.raises(ValueError):
+        decrypt_secret(
+            enc1["ciphertext"],
+            aad=f"edu_grade_snapshots:{uid}:{binding}:grades".encode(),
+            domain="aead:oauth_token:v1",
+        )
+
+    # AAD 防跨账号、防篡改 school_binding 密文替换
+    with pytest.raises(ValueError):
+        decrypt_grade_rows(enc1, user_id=other_uid, school_binding=binding)
+    with pytest.raises(ValueError):
+        decrypt_grade_rows(enc1, user_id=uid, school_binding=other_binding)
+
+    # 兼容存量明文列表双轨读取
+    assert decrypt_grade_rows(rows, user_id=uid, school_binding=binding) == rows
+    assert decrypt_grade_rows(None, user_id=uid, school_binding=binding) == []

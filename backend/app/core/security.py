@@ -156,20 +156,30 @@ def is_encrypted_secret(value: str | None) -> bool:
     return isinstance(value, str) and value.startswith(_ENC_V1_PREFIX)
 
 
-def encrypt_secret(plaintext: str | None, *, aad: bytes) -> str | None:
+def encrypt_secret(
+    plaintext: str | None,
+    *,
+    aad: bytes,
+    domain: str = "aead:oauth_token:v1",
+) -> str | None:
     """使用 AES-256-GCM + AAD 加密敏感字段，输出带版本前缀 `enc:v1:`（已加密值幂等返回）。"""
     if plaintext is None or plaintext == "":
         return plaintext
     if is_encrypted_secret(plaintext):
         return plaintext
-    key = derive_subkey("aead:oauth_token:v1")
+    key = derive_subkey(domain)
     nonce = os.urandom(_AEAD_NONCE_BYTES)
     ct = AESGCM(key).encrypt(nonce, plaintext.encode("utf-8"), aad)
     encoded = base64.urlsafe_b64encode(nonce + ct).decode("ascii")
     return f"{_ENC_V1_PREFIX}{encoded}"
 
 
-def decrypt_secret(stored: str | None, *, aad: bytes) -> str | None:
+def decrypt_secret(
+    stored: str | None,
+    *,
+    aad: bytes,
+    domain: str = "aead:oauth_token:v1",
+) -> str | None:
     """解密 `enc:v1:` 字段；非密文前缀按存量明文原样返回，实现零中断双轨兼容。"""
     if stored is None or stored == "":
         return stored
@@ -180,7 +190,7 @@ def decrypt_secret(stored: str | None, *, aad: bytes) -> str | None:
         raise ValueError("Invalid encrypted secret payload")
     nonce = raw[:_AEAD_NONCE_BYTES]
     ct = raw[_AEAD_NONCE_BYTES:]
-    key = derive_subkey("aead:oauth_token:v1")
+    key = derive_subkey(domain)
     try:
         pt = AESGCM(key).decrypt(nonce, ct, aad)
     except InvalidTag as exc:

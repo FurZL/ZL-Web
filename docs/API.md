@@ -678,8 +678,8 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `getAccessToken()` | `(): string \| null` | 获取内存中的 access token |
 | `setAccessToken(access)` | `(access: string): void` | 保存内存 access token，并写入 `localStorage.auth_session` 会话标记 |
 | `hasSessionMarker()` | `(): boolean` | 是否存在本地会话标记（避免游客触发无意义的刷新请求） |
-| `getNativeRefreshToken()` | `(): Promise<string \| null>` | 仅 Capacitor 原生 App 生效：从 `@capacitor/preferences` 读取持久化的刷新令牌 |
-| `setNativeRefreshToken(token)` | `(string \| undefined \| null): Promise<void>` | 仅 Capacitor 原生 App 生效：写入刷新令牌至原生存储，Web 浏览器为空操作 |
+| `getNativeRefreshToken()` | `(): Promise<string \| null>` | 仅 Capacitor 原生 App 生效：通过 `SecureStoragePlugin`（Android Keystore `AES-256-GCM + AAD`）解密读取刷新令牌，并自动迁移清除历史明文 `Preferences` 副本 |
+| `setNativeRefreshToken(token)` | `(string \| undefined \| null): Promise<void>` | 仅 Capacitor 原生 App 生效：通过 Android Keystore `AES-256-GCM + AAD` 加密写入刷新令牌并清理旧明文，Web 浏览器为空操作 |
 | `clearTokens()` | `(): void` | 清除内存 token、本地会话标记及原生 App 持久化刷新令牌（登出/刷新失败） |
 
 浏览器 Cookie 由后端设置：`key=AUTH_COOKIE_NAME`（默认 `refresh_token`）、`HttpOnly`、`Path=/api/v1/auth`、有效期 `REFRESH_TOKEN_TTL_DAYS`（默认 7 天）、生产环境 `Secure`、`SameSite=AUTH_COOKIE_SAMESITE`（默认 `lax`）。前端保存的 `localStorage.auth_session` 只是“可能已登录”的标记，不包含访问令牌或刷新令牌。
@@ -1159,7 +1159,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `hash_token(token) -> str` / `token_hash_candidates(token)` | 刷新令牌带域密钥 HMAC-SHA256 哈希及双轨平滑兼容候选值（含旧 SHA-256） |
 | `hash_target(target) -> str` / `target_hash_candidates(target)` | 邮箱/手机号带域密钥盲索引（Blind Index）及双轨兼容候选值 |
 | `hash_code(code) -> str` / `verify_code_hash(stored, code)` | OTP 独立域密钥 HMAC-SHA256 哈希与双轨常量时间校验 |
-| `encrypt_secret(plaintext, *, aad)` / `decrypt_secret(stored, *, aad)` / `is_encrypted_secret(val)` | 字段级 `AES-256-GCM + AAD` 加密（前缀 `enc:v1:`），兼容平滑读取旧明文 |
+| `encrypt_secret(plaintext, *, aad, domain?)` / `decrypt_secret(stored, *, aad, domain?)` / `is_encrypted_secret(val)` | 字段级 `AES-256-GCM + AAD` 加密（默认域 `aead:oauth_token:v1`，教务成绩快照使用独立域 `aead:edu_grades:v1`，前缀 `enc:v1:`），兼容平滑读取旧明文 |
 | `constant_time_equal(a, b) -> bool` | 恒定时间比较（防时序攻击） |
 
 ### `core/permissions.py` — RBAC 权限

@@ -24,7 +24,7 @@
 
 - Access Token 默认 15 分钟，仅保存在前端内存；Refresh Token 默认 7 天，由后端写入 `HttpOnly` Cookie（`Path=/api/v1/auth`，生产 `Secure`，默认 `SameSite=Lax`），前端不读取、不持久化令牌。
 - **HKDF-SHA512 域分离与盲索引（2026-12-14）**：主密钥 `SECRET_KEY` 通过 `HKDF-SHA512` 派生彼此隔离的独立业务子密钥，分别用于 Access Token JWT（`jwt:access`）、私有相册媒体票据 JWT（`jwt:profile_media`）、刷新令牌哈希（`hmac:refresh_token`）、OTP 验证码哈希（`hmac:otp_code`）、OTP 目标盲索引（`hmac:otp_target`）及 OAuth 令牌字段加密（`aead:oauth_token:v1`）；各链路支持新旧双轨平滑校验，确保发版零掉线、零裂图、零在途验证码失效。
-- **第三方 OAuth 令牌字段级 AEAD 加密（2026-12-14）**：`user_third_parties` 表的 `access_token` / `refresh_token` 扩列为 `TEXT` 并使用 **`AES-256-GCM` + AAD（绑定 `user_id + provider + field`）** 加密落库（带版本前缀 `enc:v1:`），防止数据库泄露后令牌明文外泄或跨账号密文替换；登录与凭据绑定成功后同时检测 `Argon2id` 参数并透明重哈希升级旧密码哈希。
+- **第三方 OAuth 令牌与教务成绩快照字段级 AEAD 加密（2026-12-14）**：`user_third_parties` 表的 `access_token` / `refresh_token` 扩列为 `TEXT` 并使用 **`AES-256-GCM` + AAD（绑定 `user_id + provider + field`，域 `aead:oauth_token:v1`）** 加密落库（前缀 `enc:v1:`）；`edu_grade_snapshots.grades`（JSONB）使用独立域密钥 `aead:edu_grades:v1` + AAD（绑定 `user_id + school_binding`）封装为 `{"__enc":"v1","ciphertext":"enc:v1:..."}` 静态加密落库并透明兼容读取存量明文，防止数据库泄露后 OAuth 令牌或成绩单明文外泄及跨账号密文替换；登录与凭据绑定成功后同时检测 `Argon2id` 参数并透明重哈希升级旧密码哈希。
 - 前端只保存 `localStorage.auth_session=1` 作为“可能已登录”的标记；退出登录、刷新失败或服务端撤销会话后清除。
 - Cookie 刷新和登出按 `FRONTEND_ORIGINS` 严格校验 Origin，缺失时检查 Referer；登录请求带 Origin 时也校验。无 Cookie 的显式 refresh body 客户端不依赖此校验。CORS 必须限定来源并允许凭据，禁止 `* + credentials`。
 - 每次刷新轮换令牌；重放已撤销令牌会撤销同一会话族，PostgreSQL 事务锁串行化同族刷新。浏览器支持 Web Locks 时跨标签页串行刷新；不支持时并发可能触发重放保护，需要重新登录。已签发 Access Token 在过期前仍有效。
@@ -35,7 +35,7 @@
 
 ## 原生 Android App（啫喱小站 / cn.furzl.app）安全基线（2026-12-14）
 
-- **原生刷新令牌严格隔离**：仅当请求 `Origin` 命中后端白名单 `NATIVE_APP_ORIGINS`（默认 `https://app.furzl.cn,capacitor://localhost`）且显式携带请求头 `X-Auth-Transport: body` 时，`/auth/login`、`/auth/refresh`、`/auth/oauth/{provider}/callback` 与 `/auth/oauth/{provider}/bind` 才在响应体下发 `refresh_token`，由 Capacitor 原生 `@capacitor/preferences` 持久化；普通 Web 浏览器（`www.furzl.cn`）无论是否伪造请求头均强制保持 HttpOnly Cookie 模式，JSON 永不暴露 `refresh_token`。
+- **原生刷新令牌严格隔离与硬件级静态加密**：仅当请求 `Origin` 命中后端白名单 `NATIVE_APP_ORIGINS`（默认 `https://app.furzl.cn,capacitor://localhost`）且显式携带请求头 `X-Auth-Transport: body` 时，`/auth/login`、`/auth/refresh`、`/auth/oauth/{provider}/callback` 与 `/auth/oauth/{provider}/bind` 才在响应体下发 `refresh_token`；原生端通过 `SecureStoragePlugin.java` 调用 **Android Keystore（优先 StrongBox，自动降级 TEE）硬件级 `AES-256-GCM + AAD`** 加密落盘（`cn_furzl_secure_vault`，前缀 `ks:v1:`，键名 SHA-256 哈希化，不回退明文 `Preferences`），并在首次读取时自动将历史明文令牌无缝迁入加密库后清除；普通 Web 浏览器（`www.furzl.cn`）无论是否伪造请求头均强制保持 HttpOnly Cookie 模式，JSON 永不暴露 `refresh_token`。
 - **Hybrid PQC 启动完整性自检（ECDSA P-384 + NIST FIPS 204 ML-DSA-65 + SHA3-512）**：
   - 正式 APK 使用高熵随机生成的 **ECDSA P-384（`secp384r1`）** 密钥签名，启用 **APK Signature Scheme v2 + v3**（禁用陈旧 v1 JAR 签名）；构建期同时使用离线 **ML-DSA-65** 私钥对全量 `assets/public` Web 产物的 **SHA3-512** 清单（含包名、版本号、APK 证书双指纹与根摘要）签发 `assets/integrity.pqc.sig`。
   - 原生启动守护（`AppIntegrityGuard.java`）在 Release 构建下强制执行常量时间双指纹校验（`SigningInfo` SHA-256 + SHA-512）、ML-DSA-65 后量子验签与全量 Web 文件哈希/注入校验；任一失败立即阻断 WebView 加载并提示从官网重新下载（Debug 构建自动放行便于开发）。
@@ -84,3 +84,4 @@
 
 - 只信任来自本机 Nginx 的 `X-Forwarded-For`，无条件信任客户端转发头会被利用。
 - 源站 `api.furzl.cn`（Nginx 1.30.6 + OpenSSL 3.5.4）已移除 `TLSv1.1`、弱套件 `3DES`/非 PFS `RSA` 与 `ssl_early_data`（0-RTT 重放风险），启用 `TLSv1.2 TLSv1.3`、现代 AEAD 套件、关闭 `ssl_session_tickets` 强化前向保密，配置 `ssl_ecdh_curve X25519MLKEM768:SecP256r1MLKEM768:X25519:prime256v1:secp384r1` 启用 NIST FIPS 203 后量子混合密钥交换，并补齐 `Strict-Transport-Security ... always` 与 API 严格 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`。
+- 本机 Redis（`127.0.0.1:6379`，Redis 8.8.4）已启用 48 位高熵随机 `requirepass` 强制认证（`protected-mode yes`、配置文件 `600 redis:redis`、`/etc/furry-zjut/api.env` `600 furry:furry`），未认证本地连接一律拒绝（`NOAUTH`）。

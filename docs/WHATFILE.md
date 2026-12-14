@@ -81,7 +81,7 @@
 | 文件 | 用途 |
 |---|---|
 | `client.ts` | Axios 实例封装（Bearer Token、`withCredentials` Cookie、原生 App 受限端点自动附带 `X-Auth-Transport: body`、401 刷新重试、响应解包与 FastAPI 422 中文化） |
-| `token.ts` | Token 管理（access_token 仅存内存；Web 端 refresh_token 由后端 HttpOnly Cookie 承载，原生 App 持久化至 `@capacitor/preferences`） |
+| `token.ts` | Token 管理（access_token 仅存内存；Web 端 refresh_token 由后端 HttpOnly Cookie 承载，原生 App 通过 Android Keystore `AES-256-GCM + AAD` 加密持久化并自动迁移清理旧明文） |
 | `bootstrap.ts` | 登录态初始化（bootstrapAuth 共享 Promise，供 App 和路由守卫等待会话恢复） |
 | `oauth.ts` | QQ / VDS 登录与绑定（含通用 `startOauthLogin`/`startOauthBind`/`exchangeOauthCallback`/`bindOauthWithAccount` 与 Provider 快捷封装）、本人第三方绑定查询/解绑 API 封装 |
 | `passkeys.ts` | WebAuthn / Passkeys API 封装（绑定、列举、重命名、移除、免密登录、恢复码重置与可选管理员 MFA 二次验证） |
@@ -270,10 +270,11 @@
 | `frontend/android/integrity-public.properties` | 公开完整性锚点（ECDSA P-384 证书 SHA-256/512 指纹与 ML-DSA-65 公钥 SPKI，不含任何私钥） |
 | `frontend/android/app/src/main/AndroidManifest.xml` | Android 清单（`furzl://` 深链 Intent Filter、Android 15+ Predictive Back、禁明文、禁备份与网络安全配置引用） |
 | `frontend/android/app/src/main/res/xml/network_security_config.xml` | 网络安全配置（全局禁 HTTP 明文、Release 仅信任系统根证书并启用 Certificate Transparency，Debug 允许抓包调试） |
-| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin` 与 `PasskeyPlugin`、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
+| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin`、`PasskeyPlugin` 与 `SecureStoragePlugin`、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityGuard.java` | Hybrid PQC 原生完整性守护（`SigningInfo` ECDSA P-384 双指纹常量时间校验 + NIST FIPS 204 ML-DSA-65 验签 + `assets/public` 全量 SHA3-512 校验） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` ML-DSA-65 验签能力） |
 | `frontend/android/app/src/main/java/cn/furzl/app/PasskeyPlugin.java` | Capacitor 自定义原生插件（直接调用 Android 14/15 原生 `android.credentials.CredentialManager`，零 GMS 强依赖支持系统/第三方 Passkey 提供商） |
+| `frontend/android/app/src/main/java/cn/furzl/app/SecureStoragePlugin.java` | Capacitor 自定义原生插件（基于 Android Keystore StrongBox/TEE 硬件级 `AES-256-GCM + AAD` 加密存储原生 `refresh_token`，键名 SHA-256 哈希化，零外部依赖） |
 | `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 构建与离线签名工具（生成 ML-DSA-65 密钥对、对 `assets/public` 生成 SHA3-512 清单并签发 `integrity.pqc.sig`、离线签发与校验 `release-manifest`） |
 | `frontend/android/scripts/build-release.ps1` | 一键打包脚本（自动同步前端、ML-DSA-65 签发资源清单、构建 ECDSA P-384 v2+v3 Release APK、`apksigner` 验签并生成后端签名发布清单） |
 | `frontend/android/build.gradle` / `settings.gradle` / `variables.gradle` / `gradle.properties` / `capacitor.settings.gradle` / `app/capacitor.build.gradle` / `gradlew` / `gradlew.bat` | Gradle 根构建脚本、Capacitor 插件自动装配、Android SDK 版本变量（compileSdk 37）与 Wrapper 启动脚本 |
@@ -452,6 +453,7 @@
 | `auth.py` | 认证服务（注册、登录、会话族刷新轮换和重放撤销、审批；Argon2id + JWT） |
 | `audit.py` | 管理操作的同事务审计，白名单记录状态变化并隐藏正文与敏感值，写入前自动经 `audit_chain.py` 串行封签 |
 | `audit_chain.py` | 审计日志 `SHA3-256` 防篡改哈希链（PostgreSQL 咨询锁串行封签与全链完整性验证 `verify_audit_chain`） |
+| `edu_grades.py` | 教务成绩快照字段级 AEAD 加密（独立 HKDF 域 `aead:edu_grades:v1` + `user_id/school_binding` AAD 封装 JSONB 密文信封，透明兼容存量明文） |
 | `reports.py` | 图片举报分页查询、处理与下架，同事务更新状态并记录审计 |
 | `third_party_auth.py` | QQ / VDS 第三方登录与绑定服务（Redis state / PKCE code_verifier 与 pending 凭证、身份解析、绑定关系查询/解绑、OAuth 开关校验、会话签发） |
 | `passkey.py` | WebAuthn / Passkeys 业务服务（`py_webauthn` 注册/登录验签、Redis 一次性挑战、Android `apk-key-hash` Origin 校验、可选管理员 MFA 与恢复码管理） |
@@ -555,6 +557,7 @@
 | `create_admin.py` | 管理员初始化脚本：账号不存在时创建；账号已存在时确保 `admin` 角色、`active` 状态和 `is_active=true`；仅传入 `--reset-password` 时重置密码 |
 | `reconcile_image_jobs.py` | 默认只统计未入队图片；旧 Worker 完全停止后可显式执行幂等补偿 |
 | `encrypt_third_party_tokens.py` | 幂等回填脚本：将存量 `user_third_parties` 中的明文 OAuth 令牌加密升级为 `enc:v1:`（AES-256-GCM + AAD） |
+| `encrypt_edu_grades.py` | 幂等回填脚本：将存量 `edu_grade_snapshots.grades` 明文 JSONB 数组加密升级为 `AES-256-GCM + AAD` 密文信封 |
 | `backfill_audit_chain.py` | 幂等回填脚本：按 `(created_at, id)` 顺序为存量 `audit_logs` 补齐 `SHA3-256` 哈希链并即刻验链 |
 | `cos_smoke_test.py` | COS 连通性冒烟测试（验证 SecretId/SecretKey/Bucket 配置正确） |
 | `setup_cos_cors.py` | 配置 COS 桶 CORS 规则（允许前端直传 PUT/POST，前端上传必需） |

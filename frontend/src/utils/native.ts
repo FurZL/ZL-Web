@@ -3,7 +3,7 @@
  * - 在 Android/iOS 原生容器中启用状态栏、硬件返回键、触觉反馈、深链与 Preferences 存储；
  * - 在普通 Web 浏览器中安全降级，无运行时副作用。
  */
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
@@ -11,6 +11,14 @@ import { Preferences } from '@capacitor/preferences'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import type { Router } from 'vue-router'
 import { useDialog } from '@/composables/useDialog'
+
+interface SecureStoragePluginInterface {
+  get(options: { key: string }): Promise<{ value: string | null }>
+  set(options: { key: string; value: string }): Promise<void>
+  remove(options: { key: string }): Promise<void>
+}
+
+const SecureStorage = registerPlugin<SecureStoragePluginInterface>('SecureStorage')
 
 export const ROOT_TAB_PATHS = new Set(['/', '/schedule', '/events', '/gallery', '/profile'])
 
@@ -134,6 +142,39 @@ export async function removeStoredValue(key: string): Promise<void> {
   }
   try {
     localStorage.removeItem(key)
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 硬件级安全存储（Android Keystore StrongBox / TEE + AES-256-GCM + AAD）：
+ * - 专用于原生 App 的高敏会话凭据（如 refresh_token），绝不回退到明文 SharedPreferences / localStorage。
+ */
+export async function getSecureValue(key: string): Promise<string | null> {
+  if (!isNativeApp()) return null
+  try {
+    const { value } = await SecureStorage.get({ key })
+    return value ?? null
+  } catch {
+    return null
+  }
+}
+
+export async function setSecureValue(key: string, value: string): Promise<boolean> {
+  if (!isNativeApp()) return false
+  try {
+    await SecureStorage.set({ key, value })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function removeSecureValue(key: string): Promise<void> {
+  if (!isNativeApp()) return
+  try {
+    await SecureStorage.remove({ key })
   } catch {
     // ignore
   }

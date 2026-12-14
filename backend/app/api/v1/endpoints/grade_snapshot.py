@@ -13,6 +13,7 @@ from app.api.response import ok
 from app.core.database import get_db
 from app.models.edu_grades import EduGradeSnapshot
 from app.models.user import User
+from app.services.edu_grades import decrypt_grade_rows, encrypt_grade_rows
 
 router = APIRouter(prefix="/educlient", tags=["educlient"])
 
@@ -38,12 +39,21 @@ class SnapshotWrite(BaseModel):
 
 def snapshot_response(response, user_id, snapshot):
     response.headers["Cache-Control"] = "private, no-store"
+    grades = (
+        decrypt_grade_rows(
+            snapshot.grades,
+            user_id=user_id,
+            school_binding=snapshot.school_binding,
+        )
+        if snapshot
+        else []
+    )
     return ok(
         {
             "owner_id": str(user_id),
             "revision": snapshot.revision if snapshot else 0,
             "synced_at": snapshot.synced_at.isoformat() if snapshot else None,
-            "grades": snapshot.grades if snapshot else [],
+            "grades": grades,
         }
     )
 
@@ -90,7 +100,11 @@ async def save_snapshot(
         snapshot = EduGradeSnapshot(user_id=user.id, school_binding=body.school_binding)
         db.add(snapshot)
     snapshot.revision = body.base_revision + 1
-    snapshot.grades = [row.model_dump() for row in body.grades]
+    snapshot.grades = encrypt_grade_rows(
+        [row.model_dump() for row in body.grades],
+        user_id=user.id,
+        school_binding=body.school_binding,
+    )
     snapshot.synced_at = datetime.now(UTC)
     await db.commit()
     return snapshot_response(response, user.id, snapshot)

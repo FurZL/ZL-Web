@@ -16,5 +16,5 @@ class EduGradeSnapshot(Base):
     )
     school_binding: Mapped[str] = mapped_column(String(64))
     revision: Mapped[int]
-    grades: Mapped[list[dict[str, str]]] = mapped_column(JSONB)
+    grades: Mapped[list[dict[str, str]] | dict[str, str]] = mapped_column(JSONB)
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
