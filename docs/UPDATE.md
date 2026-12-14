@@ -30,6 +30,10 @@
 
 ### 2026-12
 
+- **2026-12-14：传输层 TLS 1.3 后量子密钥交换（`X25519MLKEM768`）与源站 Nginx 安全加固**：
+  - 线上 `api.furzl.cn`（Nginx 1.30.6 + OpenSSL 3.5.4）移除已淘汰的 `TLSv1.1`、弱加密套件（`3DES`/非 PFS `RSA`）与存在 API 重放风险的 `ssl_early_data`，关闭 `ssl_session_tickets` 强化前向保密。
+  - 配置 `ssl_ecdh_curve X25519MLKEM768:SecP256r1MLKEM768:X25519:prime256v1:secp384r1` 启用 NIST FIPS 203 混合后量子密钥交换；补齐 `HSTS ... always` 与 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`，并同步更新仓库模板 `deploy/nginx/api.example.com.conf` 与 `docs/SECURITY.md`。
+
 - **2026-12-14：第二批密码学升级——WebAuthn Passkeys（Web + Android 原生 Credential Manager）与可选管理员 MFA**：
   - **后端 Passkeys 服务与端点**：引入 `webauthn>=2.5`，新增 `user_passkeys` 与 `user_recovery_codes`（迁移 `d4f8c2a19e30`），上线 `/api/v1/auth/passkeys/*` 11 个端点（OpenAPI 达 148 路径 / 173 端点）；支持 `RP_ID=furzl.cn`（本地兼容 `localhost`）及 Android 原生 `android:apk-key-hash:...` Origin 校验；Access Token 附带 `amr` 认证方式声明。默认 `ADMIN_REQUIRE_MFA=false` **不强制任何人绑定**，管理员首次绑定自动签发 8 个一次性应急恢复码。
   - **前端统一适配与手账 UI**：新增 `api/passkeys.ts`、`utils/passkey.ts`（自动分流 Web `navigator.credentials` 与 Android 原生 `PasskeyPlugin`）、个人空间 `PasskeyManagerCard.vue` 设备管理/恢复码弹窗，以及 `Login.vue` 一键免密登录按钮与可选 MFA 二次验证视图。

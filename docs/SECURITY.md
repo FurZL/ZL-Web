@@ -79,6 +79,7 @@
 默认采用「短时 Access Token + HttpOnly Refresh Cookie」组合；纯 Bearer 方案作为备选。
 详见架构文档附录 B5。
 
-## 信任代理
+## 信任代理与传输层加固（2026-12-14）
 
-只信任来自本机 Nginx 的 `X-Forwarded-For`，无条件信任客户端转发头会被利用。
+- 只信任来自本机 Nginx 的 `X-Forwarded-For`，无条件信任客户端转发头会被利用。
+- 源站 `api.furzl.cn`（Nginx 1.30.6 + OpenSSL 3.5.4）已移除 `TLSv1.1`、弱套件 `3DES`/非 PFS `RSA` 与 `ssl_early_data`（0-RTT 重放风险），启用 `TLSv1.2 TLSv1.3`、现代 AEAD 套件、关闭 `ssl_session_tickets` 强化前向保密，配置 `ssl_ecdh_curve X25519MLKEM768:SecP256r1MLKEM768:X25519:prime256v1:secp384r1` 启用 NIST FIPS 203 后量子混合密钥交换，并补齐 `Strict-Transport-Security ... always` 与 API 严格 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`。
