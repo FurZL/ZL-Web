@@ -7,6 +7,8 @@
 ## 核心功能
 
 - **门户与社团展示**：首页、社团介绍（动态故事与随机成员墙）、公开公告与活动展示。
+- **账号安全与现代认证**：4 步分步注册、服务端滑块人机验证、QQ / VDS OAuth 2.0、WebAuthn Passkeys 一键免密登录与可选管理员 MFA / 应急恢复码；后端采用 HKDF-SHA512 域分离与 OAuth 令牌 `AES-256-GCM + AAD` 加密落库。
+- **移动客户端（`ZL-FUR` Android App）**：基于 Capacitor 9 的原生 Android 工程（底部 5-Tab 玻璃手账导航、离线课表缓存、Android 14/15 原生 Credential Manager 通行密钥、Hybrid PQC `ECDSA P-384 + ML-DSA-65 + SHA3-512` 启动完整性保护与离线签名更新源校验）。
 - **公开图库与个人空间**：摄影师上传/审核/标签筛选/灯箱预览；成员私有相册、头像裁剪、12 栅格个人主页编辑器与访客公开主页。
 - **课表工具与教务助手**：支持 ICS / TXT / PDF / HTML / CSV 与浏览器扩展导入，课表架管理、作息设置、双人/群组忙闲对比、固定时间约定与我的日程；配套浙理教务助手扩展（成绩快照、培养计划、选课）。
 - **活动与管理后台**：活动报名/候补/签到、动态页面（`/p/:slug`）、用户审批与角色权限管理、内容审核、网站设置及操作审计。
@@ -83,9 +85,12 @@ npm run dev
 cd backend
 MEAL_TEST_LOCAL_DB=1 pytest -q
 
-# 前端类型检查与生产构建
+# 前端类型检查与生产构建（Web）
 cd frontend
 npm run build
+
+# 构建正式签名 Android Release APK（需本地 keystore.properties 与离线 PQC 私钥）
+powershell -ExecutionPolicy Bypass -File frontend/android/scripts/build-release.ps1
 ```
 
 ---
@@ -94,7 +99,7 @@ npm run build
 
 1. **前端（腾讯云 EdgeOne Pages）**：
    - 连接仓库 `main` 分支，构建目录设为 `frontend`，构建命令 `npm run build`，输出目录 `frontend/dist`。
-   - 配置 `VITE_API_BASE_URL` 指向生产 API 域名（如 `https://api.furzl.cn/api/v1`），并确保 `/sitemap.xml` 与 `/robots.txt` 不被 SPA fallback 覆盖。
+   - 配置 `VITE_API_BASE_URL` 指向生产 API 域名（如 `https://api.furzl.cn/api/v1`），并确保 `/sitemap.xml`、`/robots.txt` 与 `/.well-known/assetlinks.json` 不被 SPA fallback 覆盖。
 2. **后端（宝塔 2C2G + Nginx + systemd）**：
    - 使用独立发布目录（如 `/opt/furry-zjut/releases/<timestamp>/`）与 Python venv，配置 `/etc/furry-zjut/api.env`（务必设置 `APP_ENV=production`、强随机 `SECRET_KEY`、`OTP_DEV_MODE=false`、`FRONTEND_ORIGINS` 等）。
    - 执行 `alembic upgrade head` 后，通过 `uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1` 启动，并由 `systemd` 托管。
