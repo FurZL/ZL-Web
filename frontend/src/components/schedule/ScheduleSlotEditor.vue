@@ -13,19 +13,21 @@ const props = defineProps<{
   importing?: boolean
 }>()
 const emit = defineEmits<{ close: []; save: [slot: ScheduleSlot]; remove: [] }>()
-const dialog = ref<HTMLDialogElement>()
 const form = reactive({ ...props.initial })
 const weeksText = ref(props.initial.weeks.length ? formatWeeks(props.initial.weeks) : '')
 const validationError = ref('')
 const confirmDelete = ref(false)
 const title = computed(() => `${props.editing ? '编辑' : '添加'}${form.kind === 'event' ? '个人日程' : '课程'}`)
 let returnFocus: HTMLElement | null = null
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && !props.saving) emit('close')
+}
 onMounted(() => {
   returnFocus = document.activeElement as HTMLElement | null
-  dialog.value?.showModal()
+  window.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => {
-  dialog.value?.close()
+  window.removeEventListener('keydown', onKeydown)
   returnFocus?.focus()
 })
 
@@ -52,7 +54,8 @@ function quickWeeks(parity?: number) {
 
 <template>
   <Teleport to="body">
-    <dialog ref="dialog" class="slot-editor rounded-2xl bg-cream p-0 text-ink shadow-glass" aria-labelledby="slot-title" @cancel.prevent="!saving && emit('close')">
+    <div class="dialog-overlay !z-[300]" @click.self="!saving && emit('close')">
+      <div class="slot-editor glass-card p-0 text-ink" role="dialog" aria-modal="true" aria-labelledby="slot-title">
       <form class="space-y-5 p-5 sm:p-7" @submit.prevent="submit">
         <div class="flex items-center justify-between gap-3">
           <h2 id="slot-title" class="text-xl font-bold">{{ title }}</h2>
@@ -101,15 +104,11 @@ function quickWeeks(parity?: number) {
           <button type="submit" class="btn-primary" :disabled="saving">{{ saving ? '保存中…' : importing ? '应用到预览' : '保存' }}</button>
         </div>
       </form>
-    </dialog>
+      </div>
+    </div>
   </Teleport>
 </template>
 
 <style scoped>
 .slot-editor { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; }
-.slot-editor::backdrop {
-  background: rgba(38, 53, 49, 0.34);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-}
 </style>
