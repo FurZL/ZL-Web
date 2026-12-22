@@ -23,7 +23,7 @@ async function findCourse(query: string) {
     <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <span class="sticker honey"><span class="dot"></span>{{ schoolImportAvailable ? '手机教务' : '教务扩展联机' }}</span>
-        <h1 class="mt-3 font-display text-2xl font-bold text-ink sm:text-4xl">浙理教务助手</h1>
+        <h1 class="mt-3 font-display text-2xl font-bold text-ink sm:text-4xl">啫喱教务助手</h1>
         <p class="mt-2 max-w-2xl text-sm leading-6 text-sub">查成绩、核查培养计划、选课和导入课表。</p>
       </div>
       <RouterLink v-if="schoolImportAvailable" to="/schedule?import=school" class="btn-primary text-sm">从教务导入课表</RouterLink>

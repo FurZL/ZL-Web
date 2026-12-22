@@ -124,7 +124,7 @@ const navLinks = computed(() => [
   { to: '/about', label: '社团介绍' },
   { to: '/gallery', label: '图片展示' },
   { to: '/events', label: '活动' },
-  ...(auth.isLoggedIn ? [{ to: '/schedule', label: '课表' }, { to: '/educlient', label: '浙理教务' }] : []),
+  ...(auth.isLoggedIn ? [{ to: '/schedule', label: '课表' }, { to: '/educlient', label: '啫喱教务' }] : []),
 ])
 
 const mobileAccountLinks = computed(() => {
