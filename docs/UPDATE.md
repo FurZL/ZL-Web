@@ -1,4 +1,4 @@
-# 更新记录（Furry ZSTU / 啫喱小站）
+# 更新记录（ZL Furry / 啫喱小站）
 
 > 本文件归档项目的开发进度里程碑与历史变更记录。项目介绍与快速部署请见 [README.md](../README.md)，AI 设计与开发规范请见 [AGENTS.md](../AGENTS.md)。
 
