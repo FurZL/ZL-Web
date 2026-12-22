@@ -115,7 +115,7 @@ const miniCells = [
         <div class="v2-hero-copy">
           <span class="v2-hero-tag sticker">
             <svg class="w-3.5 h-3.5 text-orange-deep" aria-hidden="true"><use href="#v2-paw" /></svg>
-            浙江理工大学 · Furry 同好社团
+            啫喱福瑞圈 · Furry 同好社团
           </span>
           <h1>
             <span class="line"><span>毛茸茸的相遇</span></span>

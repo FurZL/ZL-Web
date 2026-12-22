@@ -111,7 +111,7 @@ const timeline = [
         <div class="rounded-[10px] overflow-hidden reveal-img">
           <ImagePlaceholder title="社团大合照" aspect="4/3" />
         </div>
-        <figcaption class="pt-2 px-1 font-hand text-xs text-sub">浙江理工 · 日常留影</figcaption>
+        <figcaption class="pt-2 px-1 font-hand text-xs text-sub">啫喱 · 日常留影</figcaption>
       </figure>
     </div>
 

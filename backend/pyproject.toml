@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "furry-zjut-backend"
 version = "0.1.0"
-description = "浙江理工福瑞圈（Furry ZJUT）后端 API"
+description = "啫喱福瑞圈（ZL Furry）后端 API"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.110",

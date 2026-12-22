@@ -26,7 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const form = reactive({
-  name: props.initialName || '浙江理工课表',
+  name: props.initialName || '我的课表',
   term_start: '',
   first_start: '08:00',
   lesson_minutes: 45,
