@@ -373,3 +373,36 @@ def test_csv_oversized_field_reports_a_parse_error():
     with pytest.raises(ScheduleParseError) as exc:
         parse_text_schedule(data.encode(), "test.csv")
     assert exc.value.code == "CSV_INVALID"
+
+
+def test_parse_ics_supports_rdate_and_exdate():
+    rdate_ics = """BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+SUMMARY:零散周次实验
+LOCATION:实验楼 201
+DTSTART;TZID=Asia/Shanghai:20260907T095500
+DTEND;TZID=Asia/Shanghai:20260907T122000
+RDATE;TZID=Asia/Shanghai:20260907T095500,20260921T095500,20260928T095500,20261026T095500
+END:VEVENT
+END:VCALENDAR
+""".encode()
+    rdate_slot = parse_ics(rdate_ics)[0]
+    assert rdate_slot.name == "零散周次实验"
+    assert rdate_slot.location == "实验楼 201"
+    assert rdate_slot.weeks == [1, 3, 4, 8]
+
+    exdate_ics = """BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+SUMMARY:调休剔除课程
+LOCATION:KA304
+DTSTART;TZID=Asia/Shanghai:20260914T095500
+DTEND;TZID=Asia/Shanghai:20260914T122000
+RRULE:FREQ=WEEKLY;COUNT=5
+EXDATE;TZID=Asia/Shanghai:20260928T095500,20261005T095500
+END:VEVENT
+END:VCALENDAR
+""".encode()
+    exdate_slot = parse_ics(exdate_ics)[0]
+    assert exdate_slot.weeks == [1, 2, 5]

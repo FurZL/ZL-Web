@@ -368,13 +368,26 @@ def _time_to_lesson(dt, is_end: bool = False) -> int:
     return max(1, min(_MAX_LESSON, lesson))
 
 
-def _extract_weeks(component, start: datetime) -> list[int]:
-    """提取周次列表；支持 COUNT、UNTIL、WEEKLY INTERVAL 的常见组合。"""
-    rrule = component.get("RRULE")
-    if rrule is None:
-        # 无 RRULE：单次事件，按项目现有约定视为第 1 周。
-        return [1]
+def _ics_date_list(raw) -> list[date]:
+    if raw is None:
+        return []
+    items = raw if isinstance(raw, list) else [raw]
+    dates: list[date] = []
+    for item in items:
+        dts = getattr(item, "dts", None)
+        if dts is not None:
+            for entry in dts:
+                parsed = _ics_date(getattr(entry, "dt", entry))
+                if parsed is not None:
+                    dates.append(parsed)
+        else:
+            parsed = _ics_date(getattr(item, "dt", item))
+            if parsed is not None:
+                dates.append(parsed)
+    return dates
 
+
+def _extract_rrule_weeks(rrule, start: datetime) -> set[int]:
     rule = {key.upper(): value for key, value in dict(rrule).items()}
     freq_values = rule.get("FREQ") or ["WEEKLY"]
     try:
@@ -382,7 +395,7 @@ def _extract_weeks(component, start: datetime) -> list[int]:
     except (IndexError, TypeError):
         freq = "WEEKLY"
     if freq not in {"WEEKLY", "DAILY"}:
-        return [1]
+        return {1}
 
     try:
         interval = max(1, int((rule.get("INTERVAL") or [1])[0]))
@@ -396,13 +409,11 @@ def _extract_weeks(component, start: datetime) -> list[int]:
         except (TypeError, ValueError):
             occurrences = 0
         if occurrences:
-            return sorted(
-                {
-                    1 + index * interval
-                    for index in range(occurrences)
-                    if 1 + index * interval <= 53
-                }
-            )
+            return {
+                1 + index * interval
+                for index in range(occurrences)
+                if 1 + index * interval <= 53
+            }
 
     until_values = rule.get("UNTIL")
     if until_values:
@@ -412,9 +423,37 @@ def _extract_weeks(component, start: datetime) -> list[int]:
             if weeks >= 0:
                 occurrences = weeks // interval + 1
                 if occurrences > 0:
-                    return [1 + index * interval for index in range(min(53, occurrences))]
+                    return {
+                        1 + index * interval
+                        for index in range(min(53, occurrences))
+                        if 1 + index * interval <= 53
+                    }
 
-    return [1]
+    return {1}
+
+
+def _extract_weeks(component, start: datetime) -> list[int]:
+    """提取周次列表；支持 RRULE、RDATE 与 EXDATE。"""
+    rrule = component.get("RRULE")
+    weeks: set[int] = _extract_rrule_weeks(rrule, start) if rrule is not None else {1}
+
+    start_day = start.date()
+    for rdate_day in _ics_date_list(component.get("RDATE")):
+        delta_days = (rdate_day - start_day).days
+        if delta_days >= 0:
+            w = delta_days // 7 + 1
+            if 1 <= w <= 53:
+                weeks.add(w)
+
+    ex_weeks: set[int] = set()
+    for ex_day in _ics_date_list(component.get("EXDATE")):
+        delta_days = (ex_day - start_day).days
+        if delta_days >= 0:
+            w = delta_days // 7 + 1
+            if 1 <= w <= 53:
+                ex_weeks.add(w)
+
+    return sorted(w for w in (weeks - ex_weeks) if 1 <= w <= 53)
 
 
 def parse_txt(data: bytes) -> list[CourseSlot]:
