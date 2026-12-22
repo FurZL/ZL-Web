@@ -616,7 +616,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 ---
 
-## 浙理教务助手
+## 啫喱教务助手
 
 以下为小站登录用户的接口。成绩与 PDF 预览响应均使用 `Cache-Control: private, no-store`。
 
@@ -864,7 +864,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 ---
 
-## 浙理教务与课表前端函数
+## 啫喱教务与课表前端函数
 
 | 函数 | 说明 |
 |---|---|
