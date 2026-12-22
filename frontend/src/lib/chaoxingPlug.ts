@@ -197,9 +197,45 @@ function hasChaoxingLessons(payload: unknown): boolean {
 }
 
 
+function buildCalendarHeader() {
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Chaoxing//超星课表//ZH',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-CALNAME:超星课表',
+    'X-WR-TIMEZONE:Asia/Shanghai',
+    'BEGIN:VTIMEZONE',
+    'TZID:Asia/Shanghai',
+    'X-LIC-LOCATION:Asia/Shanghai',
+    'BEGIN:STANDARD',
+    'TZOFFSETFROM:+0800',
+    'TZOFFSETTO:+0800',
+    'TZNAME:CST',
+    'DTSTART:19700101T000000',
+    'END:STANDARD',
+    'END:VTIMEZONE',
+  ]
+}
+
+function formatIcsUtcStamp(date: Date) {
+  return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`
+}
+
+function formatWeeksSummary(weeks: number[]) {
+  if (!weeks.length) return ''
+  const sorted = [...weeks].sort((a, b) => a - b)
+  const consecutive = sorted.every((w, i) => i === 0 || w === sorted[i - 1] + 1)
+  if (consecutive) {
+    return sorted.length === 1 ? `${sorted[0]}周` : `${sorted[0]}-${sorted[sorted.length - 1]}周`
+  }
+  return `${sorted.join(',')}周`
+}
+
 /** 每周独立的 ICS 合并为一个 ICS，并按 UID 去重。 */
 function icsMerger(icsList: string[]) {
-  const headerLines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Chaoxing//超星课表//ZH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH']
+  const headerLines = buildCalendarHeader()
   const events = new Map<string, string>()
 
   for (const ics of icsList) {
@@ -242,13 +278,8 @@ function singleChaoxingSchedule2singleIcs(cxSchedule: string) {
   if (!lessons.length) throw new Error('未在课表 JSON 中找到 lessonArray')
 
   const config = root?.curriculum
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Chaoxing//超星课表//ZH',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-  ]
+  const dtStamp = formatIcsUtcStamp(new Date())
+  const lines = buildCalendarHeader()
 
   for (const lesson of lessons) {
     const name = lesson.name?.trim() || lesson.className?.trim() || '未命名课程'
@@ -287,16 +318,20 @@ function singleChaoxingSchedule2singleIcs(cxSchedule: string) {
     const dayName = day === 1 ? 'MO' : day === 2 ? 'TU' : day === 3 ? 'WE' : day === 4 ? 'TH' : day === 5 ? 'FR' : day === 6 ? 'SA' : day === 7 ? 'SU' : null
     const teacher = lesson.teacherName?.trim()
     const location = lesson.location?.trim()
-    const summary = `${name}${teacher ? `｜${teacher}` : ''}${location ? ` ${location}` : ''}`
-    const description = [lesson.className, lesson.courseNo ? `课程号：${lesson.courseNo}` : '', `节次：${beginNumber}-${beginNumber + length - 1}`]
-      .filter(Boolean).join('\n')
+    const weeksSummary = formatWeeksSummary(selected)
+    const sectionText = `${beginNumber}-${beginNumber + length - 1}节`
+    const weekSectionLine = weeksSummary ? `周次节次：${weeksSummary}（${sectionText}）` : `节次：${sectionText}`
+    const description = [
+      teacher ? `任课教师：${teacher}` : '',
+      weekSectionLine,
+      lesson.className ? `班级：${lesson.className}` : '',
+      lesson.courseNo ? `课程号：${lesson.courseNo}` : '',
+    ].filter(Boolean).join('\n')
 
     lines.push('BEGIN:VEVENT')
     lines.push(`UID:${stableUid([lesson.lessonId, lesson.lessonConfigUuid, name, firstDate.toISOString(), beginNumber, length].join('|'))}`)
-    lines.push(`SUMMARY:${escapeText(summary)}`)
-    if (location) lines.push(`LOCATION:${escapeText(location)}`)
-    if (description) lines.push(`DESCRIPTION:${escapeText(description)}`)
-
+    lines.push(`DTSTAMP:${dtStamp}`)
+    lines.push(`SUMMARY:${escapeText(name)}`)
     const dtStartDate = formatIcsDate(firstDate)
     lines.push(`DTSTART;TZID=Asia/Shanghai:${dtStartDate}T${timeToText(range.start)}`)
     lines.push(`DTEND;TZID=Asia/Shanghai:${dtStartDate}T${timeToText(range.end)}`)
@@ -306,9 +341,9 @@ function singleChaoxingSchedule2singleIcs(cxSchedule: string) {
       const consecutive = sorted.every((week, index) => index === 0 || week === sorted[index - 1] + 1)
       const everyTwo = sorted.length > 1 && sorted.every((week, index) => index === 0 || week === sorted[index - 1] + 2)
       if (consecutive) {
-        lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${dayName};COUNT=${sorted.length}`)
+        lines.push(`RRULE:FREQ=WEEKLY;COUNT=${sorted.length}`)
       } else if (everyTwo) {
-        lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${dayName};INTERVAL=2;COUNT=${sorted.length}`)
+        lines.push(`RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=${sorted.length}`)
       } else {
         const firstWeek = timestampToDateOnly(config?.firstWeekDateReal ?? config?.firstWeekDate)
         const rdates: string[] = []
@@ -322,6 +357,13 @@ function singleChaoxingSchedule2singleIcs(cxSchedule: string) {
       }
     }
 
+    if (location) lines.push(`LOCATION:${escapeText(location)}`)
+    if (description) lines.push(`DESCRIPTION:${escapeText(description)}`)
+    lines.push('BEGIN:VALARM')
+    lines.push('ACTION:DISPLAY')
+    lines.push('DESCRIPTION:上课提醒')
+    lines.push('TRIGGER:-PT15M')
+    lines.push('END:VALARM')
     lines.push('END:VEVENT')
   }
 
