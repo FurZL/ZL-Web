@@ -671,6 +671,8 @@ const pdfError = ref('')
 const previewKind = ref<'pdf' | 'text'>('pdf')
 const previewImportTitle = computed(() => previewKind.value === 'text' ? '确认导入 HTML / CSV 课表' : '确认导入 PDF 课表')
 
+
+// ---------- txt处理逻辑 ----------
 async function parseTextFile(file: File) {
   if (uploading.value || pdfSaving.value) return
   uploading.value = true
@@ -692,6 +694,8 @@ async function parseTextFile(file: File) {
   }
 }
 
+
+// ---------- pdf处理逻辑 ----------
 async function parsePdfFile(file: File) {
   if (uploading.value || pdfSaving.value) return
   uploading.value = true
@@ -713,9 +717,12 @@ async function parsePdfFile(file: File) {
   }
 }
 
-async function parseharFile(file:File) {
-    try {
 
+// ---------- har处理逻辑 ----------
+async function parseharFile(file:File) {
+    uploading.value = true
+    uploadError.value = ''
+    try {
       const result:string = chaoxingSchedule2ics(await file.text())
       return result
     } catch (error) {
@@ -723,7 +730,6 @@ async function parseharFile(file:File) {
     } finally {
       uploading.value = false
     }
-    
     return ""
 }
 
@@ -752,10 +758,11 @@ async function savePdfImport(value: { importId: string; name: string; slots: Sch
   }
 }
 
-// 课表上传逻辑
+/** ---------- 课表上传 ---------- */
 async function uploadFile(f: File) {
   if (uploading.value) return
   const name = f.name.toLowerCase()
+  // ---------- 需要特殊处理，不上传的 ----------
   if (name.endsWith('.pdf')) {
     await parsePdfFile(f)
     return
@@ -764,6 +771,8 @@ async function uploadFile(f: File) {
     await parseTextFile(f)
     return
   }
+
+  // ---------- 需要特殊处理，转换后上传ics的 ----------
   if (name.endsWith('.har')){
     const resultTXT:string = await parseharFile(f)
 
@@ -773,12 +782,17 @@ async function uploadFile(f: File) {
     })
     
   }
+  // ---------- 除了三个要上传的文件，其他不认识的文件不上传处理 ----------
   if (!name.endsWith('.ics') && !name.endsWith('.txt') && !name.endsWith('.har')) {
     uploadError.value = '仅支持 .ics / .txt / .pdf / .csv / .html / .har 文件'
     return
   }
+
+  // 重置显示的上传状态
   uploading.value = true
   uploadError.value = ''
+
+  // fetch发送到cos
   try {
     const intent = await createScheduleUploadIntent(f.name, f.size)
     const put = await fetch(intent.upload_url, {
