@@ -52,7 +52,6 @@ import {
   setScheduleVisibility,
   updateScheduleMeta,
 } from '@/api/schedule'
-import CXManual from "@/components/schedule/CXScheduleImportManual.vue"
 import type { CalendarEntry, AppointmentDetail, CompareFreeSlot, ScheduleCompareResult, ScheduleGroupMember, ScheduleRecord, ScheduleSlot, ScheduleTiming } from '@/types'
 import {chaoxingSchedule2ics} from '@/lib/chaoxingPlug'
 
@@ -1365,6 +1364,5 @@ async function compareGroupMember(payload: GroupComparePayload) {
       :title="preview.title" :notices="preview.notices" :checking="!!pendingCheck"
       :saving="importSaving || loadingMine" :error="importError"
       @close="closeImport" @check="checkImport" @save="saveImport" />
-    <CXManual />
   </div>
 </template>

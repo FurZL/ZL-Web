@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 import EduCurriculum from '@/components/EduCurriculum.vue'
 import EduEnrollment from '@/components/EduEnrollment.vue'
 import EduGrades from '@/components/EduGrades.vue'
+import CXScheduleImportManual from '@/components/schedule/CXScheduleImportManual.vue'
 import { isNativeApp } from '@/utils/native'
 import { schoolImportAvailable } from '@/utils/schoolSchedule'
 
@@ -39,9 +40,11 @@ async function findCourse(query: string) {
       <a href="#local-grades-heading" class="link-sticker">我的成绩</a>
       <a href="#curriculum" class="link-sticker">培养计划核查</a>
       <a href="#enrollment-heading" class="link-sticker">选课工具</a>
+      <a href="#cx_manual" class="link-sticker">超星课表导入手册</a>
     </nav>
     <EduGrades />
     <EduCurriculum @search="findCourse" />
     <EduEnrollment :course-query="courseQuery" />
+    <CXScheduleImportManual />
   </main>
 </template>
