@@ -220,7 +220,7 @@ function onFileChange(e: Event) {
         @dragover.prevent
         @drop.prevent="onDrop"
       >
-        <input ref="fileInput" type="file" accept=".ics,.txt,.pdf,.csv,.html,.htm" class="hidden" :disabled="uploading" @change="onFileChange" />
+        <input ref="fileInput" type="file" accept=".ics,.txt,.pdf,.csv,.html,.htm,.har" class="hidden" :disabled="uploading" @change="onFileChange" />
         <div v-if="uploading" class="flex flex-col items-center">
           <div class="spinner"></div>
           <p class="mt-4 text-sm font-medium text-sub">正在解析课表…</p>
@@ -240,14 +240,15 @@ function onFileChange(e: Event) {
             </svg>
           </div>
           <p class="mt-4 font-display text-sm font-bold text-ink">拖入文件，或点击选择</p>
-          <p class="mt-2 text-xs leading-5 text-faint">支持 .ics / .txt / .pdf / .html / .csv<br />PDF / HTML / CSV 只解析预览，不保存原文件</p>
+          <p class="mt-2 text-xs leading-5 text-faint">支持 .ics / .txt / .pdf / .html / .csv / .har <br />PDF / HTML / CSV 只解析预览，不保存原文件</p>
         </div>
       </label>
       <p v-else class="mt-5 text-sm text-sub">文件导入暂不可用。</p>
 
       <div class="mt-5 space-y-2 rounded-2xl bg-ink/[0.04] p-4 text-xs leading-5 text-sub">
         <p class="font-semibold text-ink">上传前记得确认</p>
-        <p v-if="fileImportEnabled">· 上传 ICS / TXT / PDF / HTML / CSV，或使用浏览器扩展读取教务课表</p>
+        <p>· 超星使用HAR文件上传更方便，具体步骤查看<a href="#cx_manual" class="underline">页面下方</a></p>
+        <p v-if="fileImportEnabled">· 上传 ICS / TXT / PDF / HTML / CSV / HAR，或使用浏览器扩展读取教务课表</p>
         <p v-else>· 可使用浏览器扩展读取教务课表</p>
         <p>· 课表中的教室信息越完整，对比越准确</p>
         <p v-if="publicShareEnabled">· 课表可随时切换“仅自己 / 公开中”</p>

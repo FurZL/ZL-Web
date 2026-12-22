@@ -48,7 +48,11 @@ import {
   setScheduleVisibility,
   updateScheduleMeta,
 } from '@/api/schedule'
+import CXManual from "@/components/schedule/CXScheduleImportManual.vue"
 import type { CalendarEntry, AppointmentDetail, CompareFreeSlot, ScheduleCompareResult, ScheduleGroupMember, ScheduleRecord, ScheduleSlot, ScheduleTiming } from '@/types'
+import {chaoxingSchedule2ics} from '@/lib/chaoxingPlug'
+
+
 
 const step = ref(1)
 const route = useRoute()
@@ -709,6 +713,20 @@ async function parsePdfFile(file: File) {
   }
 }
 
+async function parseharFile(file:File) {
+    try {
+
+      const result:string = chaoxingSchedule2ics(await file.text())
+      return result
+    } catch (error) {
+      uploadError.value = error instanceof Error ? error.message : 'HAR 解析失败'
+    } finally {
+      uploading.value = false
+    }
+    
+    return ""
+}
+
 function closePdfPreview() {
   if (pdfSaving.value) return
   pdfPreview.value = null
@@ -734,6 +752,7 @@ async function savePdfImport(value: { importId: string; name: string; slots: Sch
   }
 }
 
+// 课表上传逻辑
 async function uploadFile(f: File) {
   if (uploading.value) return
   const name = f.name.toLowerCase()
@@ -745,8 +764,17 @@ async function uploadFile(f: File) {
     await parseTextFile(f)
     return
   }
-  if (!name.endsWith('.ics') && !name.endsWith('.txt')) {
-    uploadError.value = '仅支持 .ics / .txt / .pdf / .csv / .html 文件'
+  if (name.endsWith('.har')){
+    const resultTXT:string = await parseharFile(f)
+
+    f = new File([resultTXT],'schedule.ics',{
+      type: 'text/calendar',
+      lastModified: Date.now()
+    })
+    
+  }
+  if (!name.endsWith('.ics') && !name.endsWith('.txt') && !name.endsWith('.har')) {
+    uploadError.value = '仅支持 .ics / .txt / .pdf / .csv / .html / .har 文件'
     return
   }
   uploading.value = true
@@ -1127,5 +1155,6 @@ async function compareGroupMember(payload: GroupComparePayload) {
       :error="pdfError"
       @close="closePdfPreview"
       @save="savePdfImport" />
+    <CXManual />
   </div>
 </template>
