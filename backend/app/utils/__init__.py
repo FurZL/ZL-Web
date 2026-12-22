@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
+import re
 import uuid
+
+_LOG_CONTROL_RE = re.compile(r"[\r\n\x00-\x1f\x7f]+")
+
+
+def sanitize_log_value(value: object) -> str:
+    """移除日志中的换行与控制字符，防止日志注入。"""
+    return _LOG_CONTROL_RE.sub(" ", str(value)).strip()
 
 
 def new_request_id() -> str:
@@ -10,9 +18,10 @@ def new_request_id() -> str:
 
 
 def mask_email(email: str) -> str:
-    if "@" not in email:
+    clean = sanitize_log_value(email)
+    if "@" not in clean:
         return "***"
-    local, domain = email.split("@", 1)
+    local, domain = clean.split("@", 1)
     if len(local) <= 2:
         visible = local[0] + "*"
     else:
@@ -21,9 +30,10 @@ def mask_email(email: str) -> str:
 
 
 def mask_phone(phone: str) -> str:
-    if len(phone) <= 4:
+    clean = sanitize_log_value(phone)
+    if len(clean) <= 4:
         return "***"
-    return phone[:3] + "****" + phone[-4:]
+    return clean[:3] + "****" + clean[-4:]
 
 
 def mask_ip(ip: str) -> str:

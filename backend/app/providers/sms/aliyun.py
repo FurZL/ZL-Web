@@ -48,18 +48,22 @@ class AliyunSmsProvider(SmsProvider):
             template_param=json.dumps({"code": code}, ensure_ascii=False),
         )
 
+        from app.utils import mask_phone, sanitize_log_value
+
         try:
             response = await asyncio.to_thread(client.send_sms, request)
         except Exception as exc:
-            logger.warning("阿里云短信发送失败 phone=%s err=%s", phone, exc)
+            logger.warning("阿里云短信发送失败 phone=%s err=%s", mask_phone(phone), sanitize_log_value(exc))
             raise RuntimeError("短信发送失败，请稍后重试") from exc
 
         if response.body.code != "OK":
             logger.warning(
                 "阿里云短信 API 返回错误 phone=%s code=%s message=%s",
-                phone, response.body.code, response.body.message,
+                mask_phone(phone),
+                sanitize_log_value(response.body.code),
+                sanitize_log_value(response.body.message),
             )
             raise RuntimeError("短信发送失败，请稍后重试")
 
-        logger.info("阿里云短信发送成功 phone=%s biz_id=%s", phone, response.body.biz_id)
+        logger.info("阿里云短信发送成功 phone=%s biz_id=%s", mask_phone(phone), sanitize_log_value(response.body.biz_id))
         return response.body.biz_id or "sent"

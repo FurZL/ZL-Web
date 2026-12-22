@@ -148,8 +148,12 @@ class SmtpEmailProvider:
         try:
             await asyncio.to_thread(_do)
         except Exception as exc:
-            logger.warning("SMTP 发送失败 to=%s: %s", to, exc, exc_info=True)
+            from app.utils import mask_email, sanitize_log_value
+
+            logger.warning("SMTP 发送失败 to=%s: %s", mask_email(to), sanitize_log_value(exc), exc_info=True)
             raise RuntimeError("邮件发送失败") from exc
 
-        logger.info("SMTP sent to=%s subject=%s", to, subject)
+        from app.utils import mask_email, sanitize_log_value
+
+        logger.info("SMTP sent to=%s subject=%s", mask_email(to), sanitize_log_value(subject))
         return "ok"

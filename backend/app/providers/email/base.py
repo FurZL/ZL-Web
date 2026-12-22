@@ -28,8 +28,12 @@ class LogEmailProvider(EmailProvider):
         variables: dict,
     ) -> str:
         import logging
+        from app.utils import mask_email, sanitize_log_value
 
         logging.getLogger(__name__).info(
-            "Email (no-op) to=%s subject=%s template=%s", to, subject, template
+            "Email (no-op) to=%s subject=%s template=%s",
+            mask_email(to),
+            sanitize_log_value(subject),
+            sanitize_log_value(template),
         )
         return "noop"

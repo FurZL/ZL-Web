@@ -1,0 +1,7 @@
+name: "ZL-Web CodeQL Config"
+
+paths-ignore:
+  - design/**
+  - backend/tests/**
+  - frontend/tests/**
+  - browser-extension/tests/**

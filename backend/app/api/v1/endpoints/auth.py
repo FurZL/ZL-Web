@@ -50,17 +50,6 @@ def _check_cookie_origin(request: Request) -> None:
         raise HTTPException(status_code=403, detail={"code": "CSRF_ORIGIN_INVALID", "message": "请求来源不受信任"})
 
 
-def _refresh_cookie_opts() -> dict:
-    return {
-        "key": settings.auth_cookie_name,
-        "max_age": settings.refresh_token_ttl_days * 24 * 3600,
-        "path": f"{settings.api_v1_prefix}/auth",
-        "httponly": True,
-        "secure": settings.auth_cookie_secure or settings.is_production,
-        "samesite": settings.auth_cookie_samesite,
-    }
-
-
 def _wants_body_refresh(request: Request) -> bool:
     """仅允许受信任的原生 App 来源（如 Capacitor https://app.furzl.cn）使用显式 body 刷新令牌。"""
     if request.headers.get("x-auth-transport", "").strip().lower() != "body":
@@ -71,8 +60,15 @@ def _wants_body_refresh(request: Request) -> bool:
 
 
 def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
-    opts = _refresh_cookie_opts()
-    response.set_cookie(value=refresh_token, **opts)
+    response.set_cookie(
+        key=settings.auth_cookie_name,
+        value=refresh_token,
+        max_age=settings.refresh_token_ttl_days * 24 * 3600,
+        path=f"{settings.api_v1_prefix}/auth",
+        httponly=True,
+        secure=settings.auth_cookie_secure or settings.is_production,
+        samesite=settings.auth_cookie_samesite,
+    )
 
 
 def _clear_refresh_cookie(response: Response) -> None:
