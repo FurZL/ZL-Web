@@ -183,6 +183,9 @@
 | `Step3Result.vue` | Step 3：对比结果周课表网格；顶部用一行小标签显示共同空闲/同教室/冲突；课程按双方占用合并成共享块，推荐空闲/同教室/冲突全部在网格内呈现，表头可选中整列并浮起绿框；悬停空闲格出邀约二级浮窗，拖动连续空闲格选择多节、松手固定浮窗后发送（单击 1 节）；周次选择用紧凑模式，网格上方放约定周次与邀请状态 |
 | `ScheduleInvitationDialog.vue` | 课表网格邀请卡片的接受/婉拒弹窗：展示具体时间、选择参与课表、错误提示 |
 | `ScheduleInvitePopover.vue` | 对比页空闲格的二级邀约浮窗：显示邀约名称、参与人、拖动选择后的时间段、邀请按钮，支持悬停预览与点击固定 |
+| `CXScheduleImportManual.vue`| 超星获取日程表手册，没有任何js逻辑|
+
+
 #### 浙理教务助手
 
 | 项目内路径 | 用途 |
@@ -192,6 +195,7 @@
 | `frontend/src/components/EduCurriculum.vue` | 扩展同步或 PDF 导入、学分进度、修读状态、建议以及按账号缓存 |
 | `frontend/src/components/EduEnrollment.vue` | 选课连接、课程分类/查询、教学班和本人确认交互 |
 | `frontend/src/lib/curriculum.ts` | 校方修读状态和成绩快照匹配、学分统计、建议排序 |
+| `frontend/src/lib/chaoxingPlug.ts`| 超星的课表解决方案，里面仅有一个export函数 |
 | `frontend/src/stores/gradeSync.ts` | 成绩同步授权桥接、快照读写和跨标签页更新 |
 | `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.5.1 扩展安装包 |
 | `frontend/tests/schedule-import.test.mjs` | Node 回归测试，覆盖周次、换教室、时间冲突与导入数据校验 |

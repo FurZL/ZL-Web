@@ -333,6 +333,38 @@ export interface ScheduleCompareResult {
   overlaps: CompareConflict[]
 }
 
+// ---------- 超星课表转ics ------------
+
+export interface ChaoxingScheduleLesson {
+  name?: string
+  className?: string
+  teacherName?: string
+  location?: string
+  wholeDay?: string
+  dayOfWeek?: number
+  beginNumber?: number
+  length?: number
+  weeks?: string | number | number[]
+  weekType?: number
+  lessonId?: string | number
+  lessonConfigUuid?: string
+  courseNo?: string
+}
+
+export interface ChaoxingScheduleRoot {
+  curriculum?: {
+    firstWeekDate?: number | string
+    firstWeekDateReal?: number | string
+    lessonTimeConfigArray?: string[]
+    morningTime?: string
+    afternoonTime?: string
+    eveningTime?: string
+    sectionTime?: number
+    breakTime?: number
+  }
+  lessonArray?: ChaoxingScheduleLesson[]
+}
+
 // ---------- 站点配置 / 公告 ----------
 export interface PublicConfig {
   site_name: string

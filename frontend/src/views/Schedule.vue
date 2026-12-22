@@ -52,7 +52,11 @@ import {
   setScheduleVisibility,
   updateScheduleMeta,
 } from '@/api/schedule'
+import CXManual from "@/components/schedule/CXScheduleImportManual.vue"
 import type { CalendarEntry, AppointmentDetail, CompareFreeSlot, ScheduleCompareResult, ScheduleGroupMember, ScheduleRecord, ScheduleSlot, ScheduleTiming } from '@/types'
+import {chaoxingSchedule2ics} from '@/lib/chaoxingPlug'
+
+
 
 const step = ref(1)
 const route = useRoute()
@@ -934,13 +938,26 @@ async function reorderSchedules(ids: string[]) {
 // ---------- 上传 ----------
 const uploading = ref(false)
 const uploadError = ref('')
+
+async function parseHarToIcsFile(file: File): Promise<File | null> {
+  try {
+    const icsText = chaoxingSchedule2ics(await file.text())
+    return new File([icsText], 'schedule.ics', {
+      type: 'text/calendar',
+      lastModified: Date.now(),
+    })
+  } catch (error) {
+    uploadError.value = error instanceof Error ? error.message : 'HAR 解析失败'
+    return null
+  }
+}
 async function uploadFile(f: File) {
   const owner = auth.user?.id
   const current = () => !disposed && auth.user?.id === owner
   if (uploading.value || creating.value || pendingDirect.value || preview.value || schoolDialog.value || !owner) return
   const name = f.name.toLowerCase()
-  if (!/\.(pdf|csv|html?|ics|txt)$/.test(name)) {
-    uploadError.value = '仅支持 .ics / .txt / .pdf / .csv / .html 文件'
+  if (!/\.(pdf|csv|html?|ics|txt|har)$/.test(name)) {
+    uploadError.value = '仅支持 .ics / .txt / .pdf / .csv / .html / .har 文件'
     return
   }
   if (isEffectivelyOffline.value) {
@@ -949,6 +966,17 @@ async function uploadFile(f: File) {
   }
   uploading.value = true
   uploadError.value = ''
+
+  if (name.endsWith('.har')) {
+    const converted = await parseHarToIcsFile(f)
+    if (!converted) {
+      uploading.value = false
+      return
+    }
+    f = converted
+  }
+
+  // fetch发送到cos
   try {
     if (/\.(pdf|csv|html?)$/.test(name)) {
       const pdf = name.endsWith('.pdf')
@@ -1337,6 +1365,6 @@ async function compareGroupMember(payload: GroupComparePayload) {
       :title="preview.title" :notices="preview.notices" :checking="!!pendingCheck"
       :saving="importSaving || loadingMine" :error="importError"
       @close="closeImport" @check="checkImport" @save="saveImport" />
-
+    <CXManual />
   </div>
 </template>
