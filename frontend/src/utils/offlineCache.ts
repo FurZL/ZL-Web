@@ -44,6 +44,10 @@ export function setOfflineCacheUserId(userId: string | null): void {
   activeUserId = userId || null
 }
 
+export function getOfflineCacheUserId(): string | null {
+  return activeUserId
+}
+
 export function setOfflineSession(offline: boolean): void {
   isOfflineSession.value = offline
   if (offline) {

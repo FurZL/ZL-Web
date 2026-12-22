@@ -60,7 +60,7 @@ function exportCsv() {
   const url = URL.createObjectURL(new Blob(['\uFEFF', content], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = '浙理教务成绩.csv'
+  link.download = '啫喱教务成绩.csv'
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

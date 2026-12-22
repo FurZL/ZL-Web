@@ -7,12 +7,15 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import get_current_user
 from app.api.v1.endpoints.schedule import router
 from app.core.database import get_db
+from app.models.image import StoredObject
 from app.models.schedule import Schedule
 from app.models.user import User
+from app.services import schedule_service
 
 
 def entry(**changes):
@@ -64,7 +67,7 @@ class ScheduleDatabase:
         return SimpleNamespace(all=lambda: rows, first=lambda: rows[0] if rows else None)
 
     def add(self, value):
-        value.id = uuid.uuid4()
+        value.id = value.id or uuid.uuid4()
         value.created_at = datetime.now(UTC)
         self.rows[value.id] = value
 
@@ -89,6 +92,86 @@ def api():
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as client:
         yield client, app, db, owner, viewer
+
+
+def test_import_retry_is_scoped_to_owner_and_draft(api):
+    client, app, db, _, viewer = api
+    body = {"name": "重试", "slots": [entry()]}
+    headers = {"Idempotency-Key": str(uuid.uuid4())}
+    first = client.post("/schedule/manual", json=body, headers=headers)
+    retry = client.post("/schedule/manual", json=body, headers=headers)
+    assert first.status_code == retry.status_code == 201
+    assert first.json()["data"]["id"] == retry.json()["data"]["id"]
+    assert len(db.rows) == 1
+    other = client.post("/schedule/manual", json={**body, "name": "另一个草稿"}, headers=headers)
+    assert other.status_code == 409
+    assert client.post("/schedule/manual", json=body).status_code == 201
+    app.dependency_overrides[get_current_user] = lambda: viewer
+    second = client.post("/schedule/manual", json=body, headers=headers)
+    assert second.status_code == 201
+    assert second.json()["data"]["id"] != first.json()["data"]["id"]
+    assert len(db.rows) == 3
+
+
+def test_replayed_import_does_not_revert_an_edit(api):
+    client, _, db, _, _ = api
+    body = {"name": "课表", "slots": [entry()]}
+    headers = {"Idempotency-Key": "stable-request-1"}
+    saved = client.post("/schedule/manual", json=body, headers=headers).json()["data"]
+    changed = client.put(
+        f"/schedule/{saved['id']}/slots",
+        json={"slots": [entry(name="改过的名称")], "revision": 0},
+    )
+    assert changed.status_code == 200
+    replay = client.post("/schedule/manual", json=body, headers=headers)
+    assert replay.status_code == 201 and len(db.rows) == 1
+    assert replay.json()["data"] == changed.json()["data"]
+    assert "import_fingerprint" not in replay.json()["data"]
+    for invalid in ("", "X" * 129):
+        assert client.post(
+            "/schedule/manual", json=body, headers={"Idempotency-Key": invalid}
+        ).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_same_object_cannot_finish_twice_after_both_lookups_miss(monkeypatch):
+    owner = SimpleNamespace(id=uuid.uuid4())
+    key = f"private/schedules/{owner.id}/test"
+    stored = {}
+
+    class Store:
+        bucket = "test"
+
+        async def head_object(self, bucket, object_key):
+            return SimpleNamespace(exists=True, size_bytes=64)
+
+        async def get_object_bytes(self, bucket, object_key):
+            return "周一\t测试课★ (1-2节)1-16周/场地:A101".encode()
+
+    class DB(ScheduleDatabase):
+        async def scalar(self, statement):
+            return None  # 两个事务的首次查询都没有看到对方
+
+        async def flush(self):
+            row = next(r for r in self.rows.values() if isinstance(r, StoredObject))
+            if row.id in stored:
+                raise IntegrityError("insert", {}, RuntimeError("duplicate"))
+            stored[row.id] = row
+
+        async def rollback(self):
+            self.rows.clear()
+
+        async def get(self, model, key):
+            assert model is StoredObject
+            return stored.get(key)
+
+    monkeypatch.setattr(schedule_service, "get_storage_provider", Store)
+    kwargs = dict(user=owner, object_key=key, bucket="test", original_name="测试.txt")
+    await schedule_service.complete_schedule_upload(DB(owner), **kwargs)
+    with pytest.raises(schedule_service.ImageError) as failure:
+        await schedule_service.complete_schedule_upload(DB(owner), **kwargs)
+    assert failure.value.code == "DUPLICATE_UPLOAD"
+    assert len(stored) == 1
 
 
 def test_create_edit_reload_delete_and_stale_save(api):

@@ -57,7 +57,7 @@ async function doSendCode() {
     await request<{ dev_code?: string }>({
       method: 'POST',
       url: isEmail ? '/auth/verify/email' : '/auth/verify/phone',
-      data: { target: t, purpose: 'password_reset', verification_token: captchaVerifyToken },
+      data: { target: t, purpose: 'reset', verification_token: captchaVerifyToken },
     })
     cooldown.value = 120
     if (cooldownTimer !== null) clearInterval(cooldownTimer)

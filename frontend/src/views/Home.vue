@@ -179,7 +179,7 @@ const miniCells = [
 
           <div class="v2-badge">
             <svg class="w-6 h-6 text-orange-deep" viewBox="0 0 100 100"><use href="#v2-paw" /></svg>
-            <b>FURRY<br />ZSTU</b>
+            <b>ZL<br />FURRY</b>
           </div>
           <svg class="v2-doodle star-1" viewBox="0 0 30 30">
             <path d="M15 2l3.2 8.6L27 13l-8.8 2.4L15 24l-3.2-8.6L3 13l8.8-2.4z" fill="#F2C983" stroke="#263531" stroke-width="1.6" stroke-linejoin="round" />

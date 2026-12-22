@@ -35,6 +35,14 @@
 
         </activity>
 
+        <activity
+            android:name=".ScheduleImportActivity"
+            android:exported="false"
+            android:process=":timetable"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/AppTheme.NoActionBar" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

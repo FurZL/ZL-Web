@@ -318,22 +318,24 @@ onMounted(() => {
     <AppTabBar />
     <AppDialog />
     <AppUpdateDialog v-if="nativeApp" />
-    <div
-      ref="pawCursorRef"
-      class="paw-cursor"
-      :class="{ visible: pawCursorVisible, grow: pawCursorGrow, pressed: pawCursorPressed }"
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 100 100">
-        <g class="core">
-          <ellipse cx="50" cy="63" rx="21" ry="17" />
-          <ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)" />
-          <ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)" />
-          <ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)" />
-          <ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)" />
-        </g>
-      </svg>
-    </div>
+    <Teleport to="body">
+      <div
+        ref="pawCursorRef"
+        class="paw-cursor"
+        :class="{ visible: pawCursorVisible, grow: pawCursorGrow, pressed: pawCursorPressed }"
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 100 100">
+          <g class="core">
+            <ellipse cx="50" cy="63" rx="21" ry="17" />
+            <ellipse cx="25" cy="38" rx="8.5" ry="11.5" transform="rotate(-18 25 38)" />
+            <ellipse cx="75" cy="38" rx="8.5" ry="11.5" transform="rotate(18 75 38)" />
+            <ellipse cx="38" cy="21" rx="7.5" ry="10.5" transform="rotate(-8 38 21)" />
+            <ellipse cx="62" cy="21" rx="7.5" ry="10.5" transform="rotate(8 62 21)" />
+          </g>
+        </svg>
+      </div>
+    </Teleport>
     <div class="scroll-paw" aria-hidden="true">
       <span class="rail"></span>
       <svg class="walker" viewBox="0 0 100 100" :style="{ transform: pawWalkTransform }">

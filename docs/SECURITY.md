@@ -33,6 +33,19 @@
 
 ## 原生 Android App（啫喱小站 / cn.furzl.app）安全基线（2026-12-14）
 
+### 浙江理工大学课表导入
+
+- App 内的 `ScheduleImport.open({ id, route, allowPdf })` 接受本次会话标识、`webvpn` 或 `campus` 和是否提供 PDF 选项。入口由客户端固定，校外默认使用[校方建议的 WebVPN](https://one.zstu.edu.cn/zjlg_portal/guide.do?id=5C37A202-EC7A-4087-A2F2-90219DD1890C)。校方登录只在未导出的 `:timetable` 进程中打开。Android 9 以下不注册插件。使用 [WebView 独立数据目录](https://developer.android.com/reference/android/webkit/WebView#setDataDirectorySuffix(java.lang.String))，无法隔离时停止。
+- 首次打开教务时走[校方统一认证入口](https://gjy.zstu.edu.cn/info/1042/2309.htm)的 HTTPS 路径 `/sso/jasiglogin`。WebVPN 登录后若仍落到教务独立登录页 `/jwglxt/xtgl/login_slogin.html`，可由本人选择同一教务来源的统一认证一次，不携带原查询和片段，不自动重试或检查表单内容。网络访问提示页不开放读取。
+- [严格校验 HTTPS 来源](https://developer.android.com/privacy-and-security/risks/unsafe-uri-loading)。仅接受 `ScheduleOrigins` 列出的教务、WebVPN、统一认证主机，端口为默认或 443，拒绝用户信息和未知跳转。关闭本地文件、内容 URI、定位、混合内容、第三方 Cookie、校方窗口调试和截屏。遇到证书错误即取消。应用不代填校方登录信息、不代理认证、不读取 Cookie 或请求体。
+- 校方网站需要 JavaScript。该 WebView [不暴露原生桥](https://developer.android.com/privacy-and-security/risks/insecure-webview-native-bridges)。仅在点击读取时对个人课表页或教务首页的唯一可见同源个人课表框架执行 APK 内固定脚本。“只读页面”仅提取课表与学期，不向小站回传网页、原始响应、教师或身份信息。单周、缺字段、多个可见候选或超出 500 条时停止。若页面缺少明确的周次筛选器，须本人另行确认整学期范围。
+- 在文件导入开放且个人课表页提供唯一可见“输出 PDF”时，先提示完整文件可能含姓名、学号及教师。本人点“发送并预览”后才触发当次导出，使用该页提供的同源个人课表链接、同步打开的窗口地址或表单。对于直接跳转的按钮，仅在发起后的 1.5 秒内接收一次符合个人课表导出路径的同源 GET 导航。导出表单字段只在学校同源内使用。拒绝其他来源、服务器重定向、非 PDF、超过 10 MB 或学期发生变化的结果。取消或选择本机读取不请求 PDF。
+- 安卓进程间用[只读共享内存](https://developer.android.com/reference/android/os/SharedMemory)和[结果回调](https://developer.android.com/reference/android/os/ResultReceiver)交接文件。主窗口内的 `/_schedule/export.pdf` 是本机拦截的单次响应，要求该会话的随机标识，过期、重复或错误请求返回 404。文件用固定名称提交给小站已鉴权的 `/schedule/pdf-preview`，不附带学校链接、Cookie 或表单。该 API 不把原件写入数据库或对象存储。保存私有课表另需确认。
+- 12 分钟超时、退出或返回预览后销毁校方 WebView。支持批量清理的 WebView 使用 `deleteBrowsingData`，旧版清理独立缓存、Web 存储、历史和 Cookie。每次重新进入前再次清理。用户若需在学校服务端注销会话，仍应使用校方退出功能。
+- 原生和页面分别检查会话、来源与允许的字段。账号变更时丢弃旧草稿。课表导入和列表请求绑定当前账号，发送及 401 重试前检查令牌主体是否一致。该本机检查只用于拒绝错配请求，授权仍由服务端执行。禁止将口令、验证码、Cookie、原始网页、个人课表或令牌写入诊断日志。
+
+### App 会话与完整性
+
 - **原生刷新令牌严格隔离与硬件级静态加密**：仅当请求 `Origin` 命中后端白名单 `NATIVE_APP_ORIGINS`（默认 `https://app.furzl.cn,capacitor://localhost`）且显式携带请求头 `X-Auth-Transport: body` 时，`/auth/login`、`/auth/refresh`、`/auth/oauth/{provider}/callback` 与 `/auth/oauth/{provider}/bind` 才在响应体下发 `refresh_token`；原生端通过 `SecureStoragePlugin.java` 调用 **Android Keystore（优先 StrongBox，自动降级 TEE）硬件级 `AES-256-GCM + AAD`** 加密落盘（`cn_furzl_secure_vault`，前缀 `ks:v1:`，键名 SHA-256 哈希化，不回退明文 `Preferences`），并在首次读取时自动将历史明文令牌无缝迁入加密库后清除；普通 Web 浏览器（`www.furzl.cn`）无论是否伪造请求头均强制保持 HttpOnly Cookie 模式，JSON 永不暴露 `refresh_token`。
 - **Hybrid PQC 启动完整性自检（ECDSA P-384 + NIST FIPS 204 ML-DSA-65 + SHA3-512）**：
   - 正式 APK 使用高熵随机生成的 **ECDSA P-384（`secp384r1`）** 密钥签名，启用 **APK Signature Scheme v2 + v3**（禁用陈旧 v1 JAR 签名）；构建期同时使用离线 **ML-DSA-65** 私钥对全量 `assets/public` Web 产物的 **SHA3-512** 清单（含包名、版本号、APK 证书双指纹与根摘要）签发 `assets/integrity.pqc.sig`。

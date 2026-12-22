@@ -97,8 +97,8 @@ export function cancelAppointment(appointmentId: string) {
   return request<AppointmentDetail>({ method: 'POST', url: `/schedule/appointments/${appointmentId}/cancel` })
 }
 
-export function getMySchedules() {
-  return request<{ items: ScheduleRecord[] }>({ method: 'GET', url: '/schedule/mine' })
+export function getMySchedules(networkOnly = false) {
+  return request<{ items: ScheduleRecord[] }>({ method: 'GET', url: '/schedule/mine' }, { networkOnly })
 }
 
 export function createScheduleUploadIntent(filename: string, sizeBytes: number) {
@@ -110,7 +110,7 @@ export function createScheduleUploadIntent(filename: string, sizeBytes: number) 
 }
 
 export function completeScheduleUpload(
-  intent: ScheduleUploadIntent,
+  intent: Pick<ScheduleUploadIntent, 'bucket' | 'object_key'>,
   originalName: string,
 ) {
   return request<ScheduleRecord>({
@@ -121,7 +121,7 @@ export function completeScheduleUpload(
       object_key: intent.object_key,
       original_name: originalName,
     },
-  })
+  }, { verifyCommit: true })
 }
 
 export function getSharedSchedule(username: string) {
@@ -131,8 +131,11 @@ export function getSharedSchedule(username: string) {
   })
 }
 
-export function createManualSchedule(name: string, slots?: ScheduleSlot[], timing?: ScheduleTiming) {
-  return request<ScheduleRecord>({ method: 'POST', url: '/schedule/manual', data: { name, slots, timing } })
+export function createManualSchedule(name: string, slots?: ScheduleSlot[], timing?: ScheduleTiming, requestId?: string) {
+  return request<ScheduleRecord>({
+    method: 'POST', url: '/schedule/manual', data: { name, slots, timing },
+    headers: requestId ? { 'Idempotency-Key': requestId } : undefined,
+  }, { verifyCommit: true })
 }
 
 /** 课表架：重命名课表，或存档/恢复到历史列表。 */

@@ -50,16 +50,26 @@ def parse_weeks(text: str, *, week_column: bool = False) -> list[int]:
     """按每个带“周”的区间分别应用单双周。独立周次列还可只写数字区间。"""
     normalized = text.strip().translate(_WEEK_PUNCTUATION)
     weeks: set[int] = set()
+    cursor = 0
     for group in _WEEK_GROUP.finditer(normalized):
-        if not group["unit"] and not (week_column and group.span() == (0, len(normalized))):
+        if week_column:
+            # 独立周次列不能只保留能识别的部分。整行留给用户在预览中核对。
+            if not re.fullmatch(r"\s*[,;]?\s*第?\s*", normalized[cursor:group.start()]):
+                return []
+            cursor = group.end()
+        elif not group["unit"]:
             continue
         parity = group["paren"] or group["after"] or group["before"] or group["before_paren"]
         for interval in group["numbers"].split(","):
-            # 任意大的结束周最多取到 53，避免转换超长整数。
+            # 三位有效数字已经足以判定越界，避免转换超长整数。
             bounds = [int((part.strip().lstrip("0") or "0")[:3]) for part in interval.split("-")]
+            if week_column and not 1 <= bounds[0] <= bounds[-1] <= 53:
+                return []
             for week in range(max(1, bounds[0]), min(53, bounds[-1]) + 1):
                 if not parity or week % 2 == (1 if parity == "单" else 0):
                     weeks.add(week)
+    if week_column and normalized[cursor:].strip():
+        return []
     return sorted(weeks)
 
 
@@ -275,8 +285,10 @@ def parse_ics(data: bytes) -> list[CourseSlot]:
     if not components:
         raise ScheduleParseError("ICS_NO_EVENT", "ICS 中没有找到 VEVENT 课程事件")
 
-    groups: dict[tuple[str, int, int, int], dict] = {}
-    all_starts: list[datetime] = []
+    # 先按课程和时间归组，再按地点分开。没有明确地点且只有一个候选时
+    # 兼容以往的“未知教室”导出。两个明确地点之间不得互相覆盖。
+    groups: dict[tuple[str, int, int, int], dict[str, list[tuple[date, list[int]]]]] = {}
+    first_day: date | None = None
     skipped = 0
     for component in components:
         try:
@@ -285,18 +297,13 @@ def parse_ics(data: bytes) -> list[CourseSlot]:
                 skipped += 1
                 continue
             start = _ics_datetime(dtstart.dt)
-
             dtend = component.get("DTEND")
-            if dtend is None or not hasattr(dtend, "dt"):
-                end = start
-            else:
-                end = _ics_datetime(dtend.dt)
+            end = _ics_datetime(dtend.dt) if hasattr(dtend, "dt") else start
             if end < start:
                 skipped += 1
                 continue
 
-            has_rrule = component.get("RRULE") is not None
-            weeks = _extract_weeks(component, start) if has_rrule else []
+            weeks = _extract_weeks(component, start)
             summary = str(component.get("SUMMARY", "") or "").strip() or "未命名课程"
             location = str(component.get("LOCATION", "") or "").strip()
             key = (
@@ -305,63 +312,36 @@ def parse_ics(data: bytes) -> list[CourseSlot]:
                 _time_to_lesson(start),
                 _time_to_lesson(end, is_end=True),
             )
-            group = groups.setdefault(
-                key,
-                {
-                    "name": summary,
-                    "locations": {},
-                    "weekday": start.weekday(),
-                    "lesson_start": _time_to_lesson(start),
-                    "lesson_end": _time_to_lesson(end, is_end=True),
-                    "weeks": set(),
-                    "dates": [],
-                },
-            )
-            group["locations"][location] = group["locations"].get(location, 0) + 1
-            group["weeks"].update(weeks)
-            all_starts.append(start)
-            if not has_rrule:
-                group["dates"].append(start)
+            day = start.date()
+            first_day = min(first_day, day) if first_day else day
+            groups.setdefault(key, {}).setdefault(location, []).append((day, weeks))
         except (ValueError, TypeError, AttributeError, KeyError) as exc:
             skipped += 1
             logger.debug("跳过无效 ICS VEVENT: %s", exc, exc_info=True)
 
-    if not groups:
+    if first_day is None:
         raise ScheduleParseError(
             "ICS_NO_COURSE",
             "未从 ICS 中解析出有效课程，请检查事件是否包含 DTSTART、正确的结束时间和周次",
         )
 
     slots: list[CourseSlot] = []
-    base_date = min(value.date() for value in all_starts) if all_starts else None
-    for group in groups.values():
-        weeks = set(group["weeks"])
-        dates = group["dates"]
-        if not weeks and dates and base_date is not None:
-            weeks = {(value.date() - base_date).days // 7 + 1 for value in dates}
-        weeks = sorted(week for week in weeks if 1 <= week <= 53)
-        if not weeks:
-            skipped += 1
-            continue
-        known_locations = [
-            (location, count)
-            for location, count in group["locations"].items()
-            if location and location not in {"未知", "未知地点", "未知教室"}
-        ]
-        if known_locations:
-            location = max(known_locations, key=lambda item: item[1])[0]
-        else:
-            location = next((value for value in group["locations"] if value), "")
-        slots.append(
-            CourseSlot(
-                name=group["name"],
-                location=location,
-                weekday=group["weekday"],
-                lesson_start=group["lesson_start"],
-                lesson_end=group["lesson_end"],
-                weeks=weeks,
-            )
-        )
+    unknown = {"", "未知", "未知地点", "未知教室"}
+    for (name, weekday, start_lesson, end_lesson), locations in groups.items():
+        known = [room for room in locations if room not in unknown]
+        by_room: dict[str, set[int]] = {}
+        for room, occurrences in locations.items():
+            if room in unknown and len(known) == 1:
+                room = known[0]
+            weeks = by_room.setdefault(room, set())
+            for day, relative_weeks in occurrences:
+                offset = ((day - first_day).days + first_day.weekday()) // 7
+                weeks.update(offset + w for w in relative_weeks if 1 <= offset + w <= 53)
+        for room, weeks in by_room.items():
+            if not weeks:
+                skipped += 1
+                continue
+            slots.append(CourseSlot(name, room, weekday, start_lesson, end_lesson, sorted(weeks)))
 
     if not slots:
         raise ScheduleParseError("ICS_NO_COURSE", "未从 ICS 中解析出有效课程")

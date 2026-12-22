@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/school_root" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:orientation="vertical"
+    android:importantForAutofill="noExcludeDescendants">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <Button android:id="@+id/cancel_school" style="?attr/borderlessButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:minWidth="58dp" android:text="@string/school_close" />
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:gravity="center">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/school_title" android:textStyle="bold" android:textSize="15sp" />
+            <TextView android:id="@+id/school_host" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textColor="@color/colorPrimary"
+                android:textSize="12sp" android:gravity="center" android:textDirection="ltr" />
+        </LinearLayout>
+        <Button android:id="@+id/reopen_school" style="?attr/borderlessButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:minWidth="58dp" android:text="@string/school_home" />
+    </LinearLayout>
+    <ProgressBar android:id="@+id/school_progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="3dp" android:max="100" />
+    <FrameLayout android:id="@+id/school_page" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:saveEnabled="false" />
+    <TextView android:id="@+id/school_hint" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:paddingHorizontal="14dp" android:paddingTop="8dp"
+        android:accessibilityLiveRegion="polite" android:textSize="13sp" />
+    <Button android:id="@+id/school_sso" android:layout_width="match_parent"
+        android:layout_height="54dp" android:layout_marginHorizontal="12dp"
+        android:layout_marginBottom="6dp" android:visibility="gone"
+        android:backgroundTint="@color/colorPrimary" android:textColor="@android:color/white"
+        android:text="@string/school_sign_in" />
+    <Button android:id="@+id/read_schedule" android:layout_width="match_parent"
+        android:layout_height="54dp" android:layout_marginHorizontal="12dp"
+        android:layout_marginBottom="6dp" android:enabled="false"
+        android:backgroundTint="@color/colorPrimary" android:textColor="@android:color/white"
+        android:text="@string/school_read" />
+</LinearLayout>

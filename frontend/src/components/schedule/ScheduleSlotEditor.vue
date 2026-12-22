@@ -10,21 +10,24 @@ const props = defineProps<{
   error: string
   termWeeks: number[]
   maxLesson: number
+  importing?: boolean
 }>()
 const emit = defineEmits<{ close: []; save: [slot: ScheduleSlot]; remove: [] }>()
-const dialog = ref<HTMLDialogElement>()
 const form = reactive({ ...props.initial })
 const weeksText = ref(props.initial.weeks.length ? formatWeeks(props.initial.weeks) : '')
 const validationError = ref('')
 const confirmDelete = ref(false)
 const title = computed(() => `${props.editing ? '编辑' : '添加'}${form.kind === 'event' ? '个人日程' : '课程'}`)
 let returnFocus: HTMLElement | null = null
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && !props.saving) emit('close')
+}
 onMounted(() => {
   returnFocus = document.activeElement as HTMLElement | null
-  dialog.value?.showModal()
+  window.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => {
-  dialog.value?.close()
+  window.removeEventListener('keydown', onKeydown)
   returnFocus?.focus()
 })
 
@@ -51,14 +54,15 @@ function quickWeeks(parity?: number) {
 
 <template>
   <Teleport to="body">
-    <dialog ref="dialog" class="slot-editor rounded-2xl bg-cream p-0 text-ink shadow-glass" aria-labelledby="slot-title" @cancel.prevent="!saving && emit('close')">
+    <div class="dialog-overlay !z-[300]" @click.self="!saving && emit('close')">
+      <div class="slot-editor glass-card p-0 text-ink" role="dialog" aria-modal="true" aria-labelledby="slot-title">
       <form class="space-y-5 p-5 sm:p-7" @submit.prevent="submit">
         <div class="flex items-center justify-between gap-3">
           <h2 id="slot-title" class="text-xl font-bold">{{ title }}</h2>
           <button type="button" class="btn-sm" :disabled="saving" aria-label="关闭编辑" @click="emit('close')">✕</button>
         </div>
         <fieldset :disabled="saving" class="space-y-4">
-          <label class="label">类型
+          <label v-if="!importing" class="label">类型
             <select v-model="form.kind" class="input mt-1"><option value="course">课程</option><option value="event">个人日程（参与忙闲计算）</option></select>
           </label>
           <label class="label">名称
@@ -72,8 +76,8 @@ function quickWeeks(parity?: number) {
           <label class="label">发生周次
             <input v-model="weeksText" class="input mt-1" required placeholder="例如：1-16 或 1,3,5；仅第 8 周填 8" aria-describedby="week-help" />
           </label>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" class="btn-xs" @click="quickWeeks()">课表全部周次</button>
+          <div v-if="termWeeks.length" class="flex flex-wrap gap-2">
+            <button type="button" class="btn-xs" @click="quickWeeks()">{{ importing ? `第 1–${termWeeks.length} 周` : '课表全部周次' }}</button>
             <button type="button" class="btn-xs" @click="quickWeeks(1)">单周</button>
             <button type="button" class="btn-xs" @click="quickWeeks(0)">双周</button>
           </div>
@@ -97,18 +101,14 @@ function quickWeeks(parity?: number) {
         <div class="flex flex-wrap justify-end gap-2">
           <button v-if="editing" type="button" class="btn-sm-danger mr-auto" :disabled="saving" @click="confirmDelete = true">删除此条</button>
           <button type="button" class="btn-ghost" :disabled="saving" @click="emit('close')">取消</button>
-          <button type="submit" class="btn-primary" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
+          <button type="submit" class="btn-primary" :disabled="saving">{{ saving ? '保存中…' : importing ? '应用到预览' : '保存' }}</button>
         </div>
       </form>
-    </dialog>
+      </div>
+    </div>
   </Teleport>
 </template>
 
 <style scoped>
 .slot-editor { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; }
-.slot-editor::backdrop {
-  background: rgba(38, 53, 49, 0.34);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-}
 </style>

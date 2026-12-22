@@ -317,6 +317,7 @@ export function initNativeShell(router: Router): () => void {
   const { showToast } = useDialog()
 
   const backHandle = CapApp.addListener('backButton', ({ canGoBack }) => {
+    if (!window.dispatchEvent(new Event('furzl:native-back', { cancelable: true }))) return
     const path = router.currentRoute.value.path
     if (!ROOT_TAB_PATHS.has(path) && (canGoBack || window.history.length > 1)) {
       router.back()

@@ -46,6 +46,23 @@ test('rejects responses without recognized weeks or course time fields', () => {
   assert.equal(parsePortalResponse('<html>login required</html>'), null)
 })
 
-test('parses separate week ranges and even-week markers', () => {
-  assert.deepEqual(weekList('1-8周，10-16周(双周)'), [2, 4, 6, 8, 10, 12, 14, 16])
+test('each marked range applies its own parity, matching the file parser', () => {
+  assert.deepEqual(weekList('1-8周，10-16周(双周)'), [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16])
+  assert.deepEqual(weekList('1-8周(单周),10-16周(双周)'), [1, 3, 5, 7, 10, 12, 14, 16])
+  assert.deepEqual(weekList('1-8周（单），10-14周（双周），第17周'), [1, 3, 5, 7, 10, 12, 14, 17])
+  assert.deepEqual(weekList('1-3,5-9周(单)'), [1, 3, 5, 7, 9])
+  assert.deepEqual(weekList('1, 3, 5'), [1, 3, 5])
+  assert.deepEqual(weekList('1-54周'), [])
+  assert.deepEqual(weekList('2026年'), [])
+})
+
+test('rejects the whole visible list if a required field is missing', () => {
+  const course = { kcmc: 'A', xqj: '1', jcs: '1-2', zcd: '1-16周' }
+  assert.equal(parsePortalResponse({ kbList: [course, { ...course, zcd: '每周' }] }), null)
+})
+
+test('only consecutive period lists can be stored as a range', () => {
+  const read = jcs => parsePortalResponse([{ kcmc: '课', zcd: '1-16周', jcs, xqj: 5 }])
+  assert.equal(read('第3、4节')[0].lesson_end, 4)
+  for (const jcs of ['1,3', '1-2,4-6', '每周一次', '101-102', '25']) assert.equal(read(jcs), null)
 })

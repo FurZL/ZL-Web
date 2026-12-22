@@ -1,6 +1,7 @@
 package cn.furzl.app;
 
 import android.app.AlertDialog;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.WebResourceRequest;
@@ -11,6 +12,7 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+    SchedulePdfTransfer schedulePdf;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -18,6 +20,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PasskeyPlugin.class);
         registerPlugin(SecureStoragePlugin.class);
         registerPlugin(AppCachePlugin.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            schedulePdf = new SchedulePdfTransfer();
+            registerPlugin(ScheduleImportPlugin.class);
+        }
         AppIntegrityGuard.Result integrity = AppIntegrityGuard.getOrVerify(this);
 
         super.onCreate(savedInstanceState);
@@ -39,6 +45,10 @@ public class MainActivity extends BridgeActivity {
                 this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
                     @Override
                     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            WebResourceResponse pdf = schedulePdf.intercept(request);
+                            if (pdf != null) return pdf;
+                        }
                         WebResourceResponse cached = cosImageCache.maybeIntercept(request);
                         if (cached != null) {
                             return cached;

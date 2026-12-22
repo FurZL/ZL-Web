@@ -1,4 +1,4 @@
-# 浙江理工福瑞圈（Furry ZSTU / 啫喱小站）— AI 网页设计与工作规范
+# 浙江理工福瑞圈（ZL Furry / 啫喱小站）— AI 网页设计与工作规范
 
 > 本文件是面向 AI 助手与开发者的**工作总入口**。读取本文件即可了解项目各文档分工、工程边界、以及如何按统一视觉与交互规范设计和修改网页。
 
@@ -11,7 +11,7 @@
 | [README.md](README.md) | **项目介绍与部署启动手册**（核心功能、技术栈、本地 Docker/前后端启动、生产部署概览） | 环境搭建、启动服务、查看端口与部署边界时读取 |
 | [PAYLOAD.md](PAYLOAD.md) | **Android App 编译、签名与发版手册**（Capacitor 9、Hybrid PQC 签发、`build-release.ps1`、MuMu 验收与防踩雷清单） | 编译、调试、重打或发版 Android APK 时必读 |
 | [DESIGN-BRIEF.md](DESIGN-BRIEF.md) | **页面功能与交互说明书**（非技术视角：各角色权限、页面清单与用户操作流程） | 设计新页面或梳理业务交互流程时必读 |
-| [docs/API.md](docs/API.md) | **前后端接口与内部函数契约**（全部 `/api/v1` 端点、错误码、`src/api/*` 与 `services/*` 索引） | 联调或修改接口前必读；新增/变更端点或字段时**必须同步更新** |
+| [docs/API.md](docs/API.md) | **前后端接口与内部函数契约**（`/api/v1`、前端封装、原生插件、服务函数） | 联调前核对。变更路径、参数、请求头、返回值、错误码或重试行为时同步更新，区分 HTTP 和设备本机接口 |
 | [docs/SECURITY.md](docs/SECURITY.md) | **安全基线与现网风险台账**（15 项基线、Cookie/OAuth 会话、代理域风险、脱敏与留存） | 涉及认证、上传、隐私、权限或安全加固时必读与同步 |
 | [docs/WHATFILE.md](docs/WHATFILE.md) | **全仓库文件用途索引**（前后端/脚本/文档逐文件说明） | 定位文件时读取；**新增、重命名或删除文件时必须同步** |
 | [docs/UPDATE.md](docs/UPDATE.md) | **开发进度与版本更新记录**（阶段状态与历史变更归档） | 了解历史改动或完成阶段性功能后追加记录 |
@@ -105,8 +105,8 @@
 | `/about` | `About.vue` | 公开 | 社团故事（`/club/intro`）、社团统计（`/club/stats`）、“可爱的大家”随机成员网格（点击自己直接进 `/profile`）与加入指引 |
 | `/gallery` | `Gallery.vue` | 公开浏览；上传需摄影师+ | 标签筛选胶囊、搜索、图片墙、灯箱详情与下载；摄影师/管理员显示上传弹窗入口 |
 | `/events` | `Events.vue` | 公开 | 活动卡片（报名/候补/取消/签到，含幂等键）与置顶/历史公告列表 |
-| `/schedule` | `Schedule.vue` | 成员 | 课表架（命名/存档/拖拽排序）、周网格拖拽编辑、作息设置、ICS/TXT/PDF/HTML/CSV/扩展导入、群组逐人对比与固定时间邀约 |
-| `/educlient` | `EduClient.vue` | 成员 | 浙理教务助手扩展联机（成绩快照、培养计划 PDF 预览、选课工具） |
+| `/schedule` | `Schedule.vue` | 成员 | Android 教务导入、ICS/TXT/PDF/HTML/CSV 和电脑扩展导入、私有课表架（命名/存档/拖拽排序）、周网格拖拽编辑、作息设置、群组逐人对比与固定时间邀约 |
+| `/educlient` | `EduClient.vue` | 成员 | Android 支持时从 `/schedule?import=school` 进入教务导入。电脑扩展提供成绩快照、培养计划 PDF 预览、选课工具 |
 | `/login` `/register` `/register/pending` `/forgot-password` | 认证页组 | 公开（已登录访问登录/注册自动跳 `/profile`） | 居中紧凑悬浮贴纸卡片；滑块拼图验证；登录支持密码 / Passkey 一键免密 / QQ / VDS 及可选管理员 MFA；注册为 4 步向导（用户名查重+协议 → 邮箱/手机 OTP → 密码 → 身份/作品集）；OAuth 入口仅在登录页与个人空间展示 |
 | `/profile` `/profile/:username` `/profile/me/edit` `/account/settings` | 个人空间与账号设置组 | 成员 / 公开主页 | 本人资料编辑与 128×128 头像裁剪、私有相册、12 栅格个人主页编辑器；未公开他人主页仍展示头像与昵称并带返回按钮；独立账号设置页（`/account/settings`）集中管理 QQ/VDS 绑定与 Passkeys 通行密钥/恢复码 |
 | `/admin/*` | `AdminLayout.vue` + 子页 | 管理员 | 桌面侧栏 + 移动自适应导航：仪表盘、用户审批/详情、图片与举报/任务重试、活动、动态页面、公告、6 Tab 网站设置、课表运营、审计日志 |
@@ -120,3 +120,9 @@
 2. **改前端后**：运行 `vue-tsc --noEmit` 与 `vite build`（或 `npm run build`），并在浏览器实测桌面端与窄屏（约 390px）排版、毛玻璃顶栏、弹窗遮罩及控制台无报错。
 3. **改后端后**：运行 `MEAL_TEST_LOCAL_DB=1 pytest -q` 确保全部用例通过。
 4. **改完收尾**：同步更新 [docs/API.md](docs/API.md)、[docs/WHATFILE.md](docs/WHATFILE.md)（如增删文件）和 [docs/UPDATE.md](docs/UPDATE.md)（追加变更记录）。
+
+### 课表导入专项检查
+
+- 按 [安全说明](docs/SECURITY.md#浙江理工大学课表导入) 保持教务登录窗口独立。仅在本人选择“发送并预览”后获取并提交校方 PDF。“只读页面”在本机提取课程，关闭 `file_import_enabled` 后仍可使用。测试夹具只用合成数据。
+- PDF、HTML、CSV、教务页和扩展先预览，确认后用 `POST /schedule/manual` 新建私有课表。ICS/TXT 走私有上传。模拟回执丢失时要在线核对课表架，重试复用同一 `Idempotency-Key` 或原上传对象，切换账号后停止重试。
+- 在仓库根目录运行 `node --test frontend/tests/*.test.mjs browser-extension/tests/*.test.cjs`。修改教务页面读取或 Android 插件时，按 [Android 调试手册](PAYLOAD.md#教务导入回归) 验证浏览器脚本与原生窗口。分别记录合成页面和校方实际页面的验证范围。
