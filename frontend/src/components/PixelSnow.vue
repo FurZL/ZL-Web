@@ -487,11 +487,18 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
     const p = view.pixel
 
     if (pile.length && pile.some((h) => h > 0.4)) {
-      ctx.fillStyle = s.color
-      ctx.globalAlpha = s.opacity * 0.85
+      const baseAlpha = s.opacity * 0.88
       for (let i = 0; i < pile.length; i++) {
         const h = Math.round(pile[i])
-        if (h > 0) ctx.fillRect(i * p, view.height - h * p, p, h * p)
+        if (h > 0) {
+          const topY = view.height - h * p
+          ctx.fillStyle = s.color
+          ctx.globalAlpha = baseAlpha
+          ctx.fillRect(i * p, topY, p, h * p)
+          ctx.fillStyle = '#ffffff'
+          ctx.globalAlpha = baseAlpha * 0.45
+          ctx.fillRect(i * p, topY, p, p)
+        }
       }
     }
 
@@ -570,12 +577,24 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
         else if (f.x > view.width + 24) f.x -= view.width + 48
       }
       if (pile.length) {
-        const cap = Math.max(4, view.gridHeight * 0.08)
+        const cap = Math.max(6, view.gridHeight * 0.08)
         if (s.accumulate && s.speed > 0) {
-          const grow = (0.25 + s.density * 0.9) * dt * Math.min(1, s.speed)
+          const grow = (0.8 + s.density * 1.8) * dt * Math.min(1, s.speed)
           for (let i = 0; i < pile.length; i++) {
             const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
             if (pile[i] < cap * dune) pile[i] += grow * (0.6 + 0.8 * dune)
+          }
+        }
+        for (let pass = 0; pass < 2; pass++) {
+          const forward = pass === 0
+          for (let k = 0; k < pile.length - 1; k++) {
+            const i = forward ? k : pile.length - 2 - k
+            const difference = pile[i] - pile[i + 1]
+            if (Math.abs(difference) > 1.2) {
+              const move = (Math.abs(difference) - 1.2) * 0.5 * Math.sign(difference)
+              pile[i] -= move
+              pile[i + 1] += move
+            }
           }
         }
         for (let i = 0; i < pile.length; i++) {
@@ -903,9 +922,9 @@ onMounted(() => {
 
   const settlePile = (s: typeof settings, dt: number) => {
     if (!pile.length) return
-    const cap = Math.max(4, view.gridHeight * 0.08)
+    const cap = Math.max(6, view.gridHeight * 0.08)
     if (s.accumulate && s.speed > 0) {
-      const grow = (0.25 + s.density * 0.9) * dt * Math.min(1, s.speed)
+      const grow = (0.8 + s.density * 1.8) * dt * Math.min(1, s.speed)
       for (let i = 0; i < pile.length; i++) {
         const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
         if (pile[i] < cap * dune) pile[i] += grow * (0.6 + 0.8 * dune)
