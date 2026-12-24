@@ -296,6 +296,7 @@ const compile = (gl: WebGL2RenderingContext, type: number, source: string) => {
   gl.shaderSource(shader, source)
   gl.compileShader(shader)
   if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader
+  console.warn('[PixelSnow] shader compile failed:', gl.getShaderInfoLog(shader))
   gl.deleteShader(shader)
   return null
 }
@@ -322,6 +323,7 @@ const link = (
   gl.deleteShader(vertex)
   gl.deleteShader(fragment)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.warn('[PixelSnow] program link failed:', gl.getProgramInfoLog(program))
     gl.deleteProgram(program)
     return null
   }
@@ -415,7 +417,11 @@ watch(
   },
 )
 
-function startCanvas2DFallback(container: HTMLDivElement, canvas: HTMLCanvasElement) {
+function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasElement) {
+  const canvas = document.createElement('canvas')
+  canvas.className = oldCanvas.className
+  canvas.setAttribute('aria-hidden', 'true')
+  oldCanvas.replaceWith(canvas)
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
