@@ -523,9 +523,11 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
     populate(s)
     if (moving) {
       time += dt
+      pointer.vx *= Math.exp(-dt * 6)
+      pointer.vy *= Math.exp(-dt * 6)
       const windSpeed = s.wind * 46
       const settle = s.accumulate && s.speed > 0 && pile.length > 0
-      const radius = 120
+      const radius = 150
       for (const f of flakes) {
         const parallax = 1 - s.depth * (1 - (f.level + 1) / LEVELS) * 0.75
         const swing = Math.sin(time * f.rate + f.phase) * s.sway * (6 + f.level * 7)
@@ -540,8 +542,10 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
           const dist = Math.hypot(dx, dy)
           if (dist < radius && dist > 0.001) {
             const near = 1 - dist / radius
-            f.vx += (dx / dist) * near * near * 1200 * dt
-            f.vy += (dy / dist) * near * near * 1200 * dt
+            const repel = near * near * 2800 * dt
+            const carry = near * near * dt * 10
+            f.vx += (dx / dist) * repel + pointer.vx * carry
+            f.vy += (dy / dist) * repel + pointer.vy * carry
           }
         }
         f.x += f.vx * dt
@@ -611,9 +615,19 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
 
   const onPointerMove = (e: PointerEvent) => {
     const rect = container.getBoundingClientRect()
-    pointer.x = e.clientX - rect.left
-    pointer.y = e.clientY - rect.top
-    pointer.inside = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= rect.width && pointer.y <= rect.height
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    const now = performance.now()
+    if (pointer.inside && pointer.time) {
+      const elapsed = Math.max(1, now - pointer.time) / 1000
+      pointer.vx = clamp((x - pointer.x) / elapsed, -3000, 3000)
+      pointer.vy = clamp((y - pointer.y) / elapsed, -3000, 3000)
+    }
+    pointer.x = x
+    pointer.y = y
+    pointer.time = now
+    pointer.inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height
+    wake()
   }
   const onPointerLeave = () => { pointer.inside = false }
   const onVisibility = () => { last = 0; wake() }
@@ -829,7 +843,7 @@ onMounted(() => {
   const simulate = (s: typeof settings, dt: number) => {
     const fall = s.speed
     const windSpeed = s.wind * 46
-    const radius = 120
+    const radius = 150
     const pushing = state.push > 0.001 && pointer.inside
     const margin = 24
     const settle = s.accumulate && fall > 0 && pile.length > 0
@@ -852,8 +866,8 @@ onMounted(() => {
         const distance = Math.hypot(dx, dy)
         if (distance < radius && distance > 0.001) {
           const near = 1 - distance / radius
-          const repel = near * near * near * state.push * 1500 * dt
-          const carry = near * near * state.push * dt * 5
+          const repel = near * near * state.push * 2800 * dt
+          const carry = near * near * state.push * dt * 10
           flake.vx += (dx / distance) * repel + pointer.vx * carry
           flake.vy += (dy / distance) * repel + pointer.vy * carry
         }
