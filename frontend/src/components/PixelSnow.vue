@@ -415,17 +415,247 @@ watch(
   },
 )
 
+function startCanvas2DFallback(container: HTMLDivElement, canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  const rng = seeded(4271)
+  interface Flake2D {
+    level: number
+    x: number
+    y: number
+    vx: number
+    vy: number
+    phase: number
+    rate: number
+    drift: number
+    alt: boolean
+  }
+  const flakes: Flake2D[] = []
+  const view = { width: 1, height: 1, ratio: 1, pixel: 3, gridWidth: 1, gridHeight: 1 }
+  const pointer = { x: 0, y: 0, vx: 0, vy: 0, inside: false, time: 0 }
+  let pile = new Float32Array(0)
+  let time = 0
+  let raf = 0
+  let last = 0
+  let visible = true
+
+  const pickLevel = (r: number, s: typeof settings) => {
+    const shift = s.flakeSize - 1
+    let total = 0
+    const weights = LEVEL_WEIGHTS.map((weight, level) => weight * Math.pow(2.2, shift * (level - 1.5)))
+    const sum = weights.reduce((a, b) => a + b, 0)
+    for (let level = 0; level < LEVELS; level++) {
+      total += weights[level] / sum
+      if (r <= total) return level
+    }
+    return LEVELS - 1
+  }
+
+  const spawn = (f: Partial<Flake2D>, s: typeof settings, top: boolean): Flake2D => {
+    f.level = pickLevel(rng(), s)
+    f.x = rng() * (view.width + 40) - 20
+    f.y = top ? -10 - rng() * 30 : rng() * view.height
+    f.vx = 0
+    f.vy = LEVEL_FALL[f.level]
+    f.phase = rng() * Math.PI * 2
+    f.rate = 0.6 + rng() * 0.9
+    f.drift = 0.7 + rng() * 0.6
+    f.alt = rng() < 0.5
+    return f as Flake2D
+  }
+
+  const populate = (s: typeof settings) => {
+    const target = Math.round(clamp((view.width * view.height * s.density) / 1100, 0, MAX_FLAKES))
+    while (flakes.length < target) flakes.push(spawn({}, s, false))
+    if (flakes.length > target) flakes.length = target
+  }
+
+  const render = () => {
+    const s = settings
+    ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0)
+    ctx.clearRect(0, 0, view.width, view.height)
+    const variantName = VARIANTS[s.variant] || 'snowflake'
+    const sprites = SPRITES[variantName]
+    const p = view.pixel
+
+    if (pile.length && pile.some((h) => h > 0.4)) {
+      ctx.fillStyle = s.color
+      ctx.globalAlpha = s.opacity * 0.85
+      for (let i = 0; i < pile.length; i++) {
+        const h = Math.round(pile[i])
+        if (h > 0) ctx.fillRect(i * p, view.height - h * p, p, h * p)
+      }
+    }
+
+    ctx.fillStyle = s.color
+    for (const f of flakes) {
+      const slot = f.level >= 2 && f.alt ? f.level + 3 : f.level
+      const rows = sprites[slot] || sprites[0]
+      const depthLight = 1 - s.depth * (1 - LEVEL_LIGHT[f.level])
+      ctx.globalAlpha = clamp(depthLight * s.opacity * 0.9, 0.1, 1)
+      const ox = Math.floor(f.x / p) * p - Math.floor(rows.length * 0.5) * p
+      const oy = Math.floor(f.y / p) * p - Math.floor(rows.length * 0.5) * p
+      for (let y = 0; y < rows.length; y++) {
+        const line = rows[y]
+        for (let x = 0; x < line.length; x++) {
+          if (line[x] !== '.') ctx.fillRect(ox + x * p, oy + y * p, p, p)
+        }
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+
+  const step = (now: number) => {
+    raf = 0
+    if (!visible || document.hidden) return
+    const s = settings
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60
+    last = now
+    const moving = !s.paused && !reduce
+    populate(s)
+    if (moving) {
+      time += dt
+      const windSpeed = s.wind * 46
+      const settle = s.accumulate && s.speed > 0 && pile.length > 0
+      const radius = 120
+      for (const f of flakes) {
+        const parallax = 1 - s.depth * (1 - (f.level + 1) / LEVELS) * 0.75
+        const swing = Math.sin(time * f.rate + f.phase) * s.sway * (6 + f.level * 7)
+        const targetX = (windSpeed * parallax + swing) * f.drift
+        const targetY = LEVEL_FALL[f.level] * parallax * s.speed * f.drift
+        const ease = 1 - Math.exp(-dt * 2.2)
+        f.vx += (targetX - f.vx) * ease
+        f.vy += (targetY - f.vy) * ease
+        if (s.mouseInteraction && pointer.inside) {
+          const dx = f.x - pointer.x
+          const dy = f.y - pointer.y
+          const dist = Math.hypot(dx, dy)
+          if (dist < radius && dist > 0.001) {
+            const near = 1 - dist / radius
+            f.vx += (dx / dist) * near * near * 1200 * dt
+            f.vy += (dy / dist) * near * near * 1200 * dt
+          }
+        }
+        f.x += f.vx * dt
+        f.y += f.vy * dt
+        if (settle) {
+          const col = Math.floor(f.x / view.pixel)
+          if (col >= 0 && col < pile.length) {
+            const surface = view.height - pile[col] * view.pixel
+            if (f.y >= surface && pile[col] > 0.5) {
+              const reach = f.level
+              for (let k = -reach; k <= reach; k++) {
+                const idx = col + k
+                if (idx >= 0 && idx < pile.length) pile[idx] += (0.35 + f.level * 0.15) * (1 - Math.abs(k) / (reach + 1))
+              }
+              spawn(f, s, true)
+              continue
+            }
+          }
+        }
+        if (f.y > view.height + 24) spawn(f, s, true)
+        if (f.x < -24) f.x += view.width + 48
+        else if (f.x > view.width + 24) f.x -= view.width + 48
+      }
+      if (pile.length) {
+        const cap = Math.max(4, view.gridHeight * 0.08)
+        if (s.accumulate && s.speed > 0) {
+          const grow = (0.25 + s.density * 0.9) * dt * Math.min(1, s.speed)
+          for (let i = 0; i < pile.length; i++) {
+            const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
+            if (pile[i] < cap * dune) pile[i] += grow * (0.6 + 0.8 * dune)
+          }
+        }
+        for (let i = 0; i < pile.length; i++) {
+          const excess = Math.max(0, pile[i] - cap)
+          const rate = s.accumulate && s.speed > 0 ? excess * 0.8 : 2 + pile[i] * 0.6
+          pile[i] = Math.max(0, pile[i] - rate * dt)
+        }
+      }
+    }
+    render()
+    if (moving) raf = requestAnimationFrame(step)
+    else last = 0
+  }
+
+  const wake = () => {
+    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(step)
+  }
+
+  const resize = () => {
+    const s = settings
+    const width = Math.max(1, container.clientWidth)
+    const height = Math.max(1, container.clientHeight)
+    const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2)
+    view.width = width
+    view.height = height
+    view.ratio = ratio
+    view.pixel = Math.max(1, Math.round(s.pixelSize * ratio)) / ratio
+    canvas.width = Math.max(1, Math.round(width * ratio))
+    canvas.height = Math.max(1, Math.round(height * ratio))
+    view.gridWidth = Math.max(1, Math.ceil(width / view.pixel))
+    view.gridHeight = Math.max(1, Math.ceil(height / view.pixel))
+    if (pile.length !== view.gridWidth) pile = new Float32Array(view.gridWidth)
+    populate(s)
+    render()
+    wake()
+  }
+
+  const onPointerMove = (e: PointerEvent) => {
+    const rect = container.getBoundingClientRect()
+    pointer.x = e.clientX - rect.left
+    pointer.y = e.clientY - rect.top
+    pointer.inside = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= rect.width && pointer.y <= rect.height
+  }
+  const onPointerLeave = () => { pointer.inside = false }
+  const onVisibility = () => { last = 0; wake() }
+
+  const resizeObserver = new ResizeObserver(resize)
+  resizeObserver.observe(container)
+  const intersection = new IntersectionObserver((entries) => {
+    visible = entries.some((e) => e.isIntersecting)
+    if (visible) { last = 0; wake() }
+  })
+  intersection.observe(container)
+  window.addEventListener('pointermove', onPointerMove, { passive: true })
+  document.documentElement.addEventListener('pointerleave', onPointerLeave)
+  document.addEventListener('visibilitychange', onVisibility)
+  resize()
+
+  wakeFn = () => {
+    populate(settings)
+    if (!raf) render()
+    wake()
+  }
+
+  cleanupFn = () => {
+    cancelAnimationFrame(raf)
+    wakeFn = null
+    resizeObserver.disconnect()
+    intersection.disconnect()
+    window.removeEventListener('pointermove', onPointerMove)
+    document.documentElement.removeEventListener('pointerleave', onPointerLeave)
+    document.removeEventListener('visibilitychange', onVisibility)
+  }
+}
+
 onMounted(() => {
   const container = containerRef.value
   const canvas = canvasRef.value
-  const gl = canvas?.getContext('webgl2', {
+  if (!container || !canvas) return
+  const gl = canvas.getContext('webgl2', {
     alpha: true,
     premultipliedAlpha: true,
     antialias: false,
     depth: false,
     stencil: false,
   })
-  if (!container || !canvas || !gl) return
+  if (!gl) {
+    startCanvas2DFallback(container, canvas)
+    return
+  }
 
   const programs = {
     flake: link(gl, FLAKE_VERTEX, FLAKE_FRAGMENT, ['aCorner', 'aFlake']),
@@ -434,7 +664,13 @@ onMounted(() => {
     up: link(gl, QUAD_VERTEX, UP, ['aPosition']),
     composite: link(gl, QUAD_VERTEX, COMPOSITE, ['aPosition']),
   }
-  if (Object.values(programs).some((entry) => !entry)) return
+  if (Object.values(programs).some((entry) => !entry)) {
+    for (const entry of Object.values(programs)) {
+      if (entry) gl.deleteProgram(entry.program)
+    }
+    startCanvas2DFallback(container, canvas)
+    return
+  }
   const flakeProg = programs.flake!
   const pileProg = programs.pile!
   const downProg = programs.down!
