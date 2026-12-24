@@ -284,14 +284,6 @@ onMounted(() => {
 
 <template>
   <div class="min-h-screen flex flex-col bg-canvas text-ink">
-    <div v-if="snowConfig.enabled" class="fixed inset-0 pointer-events-none z-[25]" aria-hidden="true">
-      <PixelSnow
-        :color="snowConfig.color"
-        :variant="snowConfig.variant"
-        :accumulate="snowConfig.accumulate"
-        :light-mode="true"
-      />
-    </div>
     <div class="page-wipe" :class="{ 'is-covering': wipeCovering }" aria-hidden="true">
       <svg class="wipe-paw" viewBox="0 0 100 100">
         <g fill="#C9853D">
@@ -330,6 +322,14 @@ onMounted(() => {
     <AppDialog />
     <AppUpdateDialog v-if="nativeApp" />
     <Teleport to="body">
+      <div v-if="snowConfig.enabled" class="fixed inset-0 pointer-events-none z-[25]" aria-hidden="true">
+        <PixelSnow
+          :color="snowConfig.color"
+          :variant="snowConfig.variant"
+          :accumulate="snowConfig.accumulate"
+          :light-mode="true"
+        />
+      </div>
       <div
         ref="pawCursorRef"
         class="paw-cursor"

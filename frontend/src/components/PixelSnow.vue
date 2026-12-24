@@ -543,7 +543,7 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
           if (dist < radius && dist > 0.001) {
             const near = 1 - dist / radius
             const repel = near * near * 2800 * dt
-            const carry = near * near * dt * 10
+            const carry = near * near * dt * 3
             f.vx += (dx / dist) * repel + pointer.vx * carry
             f.vy += (dy / dist) * repel + pointer.vy * carry
           }
@@ -620,8 +620,8 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
     const now = performance.now()
     if (pointer.inside && pointer.time) {
       const elapsed = Math.max(1, now - pointer.time) / 1000
-      pointer.vx = clamp((x - pointer.x) / elapsed, -3000, 3000)
-      pointer.vy = clamp((y - pointer.y) / elapsed, -3000, 3000)
+      pointer.vx = clamp((x - pointer.x) / elapsed, -1200, 1200)
+      pointer.vy = clamp((y - pointer.y) / elapsed, -1200, 1200)
     }
     pointer.x = x
     pointer.y = y
@@ -867,7 +867,7 @@ onMounted(() => {
         if (distance < radius && distance > 0.001) {
           const near = 1 - distance / radius
           const repel = near * near * state.push * 2800 * dt
-          const carry = near * near * state.push * dt * 10
+          const carry = near * near * state.push * dt * 3
           flake.vx += (dx / distance) * repel + pointer.vx * carry
           flake.vy += (dy / distance) * repel + pointer.vy * carry
         }
@@ -1099,8 +1099,8 @@ onMounted(() => {
     const now = performance.now()
     if (pointer.inside && pointer.time) {
       const elapsed = Math.max(1, now - pointer.time) / 1000
-      pointer.vx = clamp((x - pointer.x) / elapsed, -3000, 3000)
-      pointer.vy = clamp((y - pointer.y) / elapsed, -3000, 3000)
+      pointer.vx = clamp((x - pointer.x) / elapsed, -1200, 1200)
+      pointer.vy = clamp((y - pointer.y) / elapsed, -1200, 1200)
     }
     pointer.x = x
     pointer.y = y
