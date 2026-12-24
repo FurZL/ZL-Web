@@ -577,9 +577,9 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
         else if (f.x > view.width + 24) f.x -= view.width + 48
       }
       if (pile.length) {
-        const cap = Math.max(6, view.gridHeight * 0.08)
+        const cap = Math.max(10, view.gridHeight * 0.11)
         if (s.accumulate && s.speed > 0) {
-          const grow = (0.8 + s.density * 1.8) * dt * Math.min(1, s.speed)
+          const grow = (1.2 + s.density * 2.2) * dt * Math.min(1, s.speed)
           for (let i = 0; i < pile.length; i++) {
             const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
             if (pile[i] < cap * dune) pile[i] += grow * (0.6 + 0.8 * dune)
@@ -626,7 +626,16 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
     canvas.height = Math.max(1, Math.round(height * ratio))
     view.gridWidth = Math.max(1, Math.ceil(width / view.pixel))
     view.gridHeight = Math.max(1, Math.ceil(height / view.pixel))
-    if (pile.length !== view.gridWidth) pile = new Float32Array(view.gridWidth)
+    if (pile.length !== view.gridWidth) {
+      pile = new Float32Array(view.gridWidth)
+      if (s.accumulate) {
+        const cap = Math.max(10, view.gridHeight * 0.11)
+        for (let i = 0; i < pile.length; i++) {
+          const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
+          pile[i] = cap * dune * 0.42
+        }
+      }
+    }
     populate(s)
     render()
     wake()
@@ -922,9 +931,9 @@ onMounted(() => {
 
   const settlePile = (s: typeof settings, dt: number) => {
     if (!pile.length) return
-    const cap = Math.max(6, view.gridHeight * 0.08)
+    const cap = Math.max(10, view.gridHeight * 0.11)
     if (s.accumulate && s.speed > 0) {
-      const grow = (0.8 + s.density * 1.8) * dt * Math.min(1, s.speed)
+      const grow = (1.2 + s.density * 2.2) * dt * Math.min(1, s.speed)
       for (let i = 0; i < pile.length; i++) {
         const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
         if (pile[i] < cap * dune) pile[i] += grow * (0.6 + 0.8 * dune)
@@ -1105,7 +1114,16 @@ onMounted(() => {
     canvas.height = Math.max(1, Math.round(height * ratio))
     view.gridWidth = Math.max(1, Math.ceil(width / view.pixel))
     view.gridHeight = Math.max(1, Math.ceil(height / view.pixel))
-    if (pile.length !== view.gridWidth) pile = new Float32Array(view.gridWidth)
+    if (pile.length !== view.gridWidth) {
+      pile = new Float32Array(view.gridWidth)
+      if (s.accumulate) {
+        const cap = Math.max(10, view.gridHeight * 0.11)
+        for (let i = 0; i < pile.length; i++) {
+          const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
+          pile[i] = cap * dune * 0.42
+        }
+      }
+    }
     populate(s)
     render()
     wake()
