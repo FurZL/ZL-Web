@@ -128,6 +128,13 @@ _DEFAULT_OAUTH_CONFIG = {
     "vds_enabled": False,
 }
 
+_DEFAULT_SNOW_CONFIG = {
+    "enabled": False,
+    "accumulate": False,
+    "variant": "snowflake",
+    "color": "#6FC7B1",
+}
+
 
 # ---------- 公开配置聚合 ----------
 
@@ -159,3 +166,18 @@ async def get_registration_config(db: AsyncSession) -> dict:
 async def get_oauth_config(db: AsyncSession) -> dict:
     val = await get_public_setting(db, "oauth_config")
     return {**_DEFAULT_OAUTH_CONFIG, **(val or {})}
+
+
+async def get_snow_config(db: AsyncSession) -> dict:
+    val = await get_public_setting(db, "snow_config")
+    merged = {**_DEFAULT_SNOW_CONFIG, **(val or {})}
+    variant = str(merged.get("variant") or "snowflake")
+    if variant not in {"snowflake", "square", "round"}:
+        variant = "snowflake"
+    color = str(merged.get("color") or "#6FC7B1").strip() or "#6FC7B1"
+    return {
+        "enabled": bool(merged.get("enabled", False)),
+        "accumulate": bool(merged.get("accumulate", False)),
+        "variant": variant,
+        "color": color,
+    }

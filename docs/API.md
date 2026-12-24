@@ -555,7 +555,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/site/public-config` | 无 | 公开配置（网站名称/Logo/备案号/注册门控等，含 `registration_config` 与 `oauth_config`） |
+| GET | `/site/public-config` | 无 | 公开配置（网站名称/Logo/备案号/注册门控等，含 `registration_config`、`oauth_config`、`schedule_config` 与 `snow_config`） |
 | GET | `/site/footer` | 无 | 页脚配置（版权/链接/备案号） |
 | GET | `/site/legal` | 无 | 法律信息（协议/隐私/版权/联系方式） |
 

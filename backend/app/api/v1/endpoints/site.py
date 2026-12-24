@@ -25,6 +25,7 @@ async def public_config(db: AsyncSession = Depends(get_db)):
         "qq_enabled": bool(oauth_cfg.get("qq_enabled")),
         "vds_enabled": bool(oauth_cfg.get("vds_enabled")),
     }
+    cfg["snow_config"] = await site_setting.get_snow_config(db)
     return ok(cfg)
 
 

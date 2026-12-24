@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { getPublicConfig } from '@/api/site'
-import type { OauthConfig, RegistrationConfig, ScheduleConfig } from '@/types'
+import type { OauthConfig, RegistrationConfig, ScheduleConfig, SnowConfig } from '@/types'
 
 const siteName = ref('啫喱小站')
 const siteSubtitle = ref('温暖、可爱、有社群感的同好之家')
@@ -11,6 +11,12 @@ const registrationConfig = ref<RegistrationConfig>({
 })
 const oauthConfig = ref<OauthConfig>({ enabled: false, qq_enabled: false, vds_enabled: false })
 const scheduleConfig = ref<ScheduleConfig>({ file_import_enabled: true, group_join_enabled: true, public_share_enabled: true, fixed_invite_enabled: true })
+const snowConfig = ref<SnowConfig>({
+  enabled: false,
+  accumulate: false,
+  variant: 'snowflake',
+  color: '#6FC7B1',
+})
 const configLoaded = ref(false)
 let fetched = false
 
@@ -34,6 +40,14 @@ export async function fetchSiteConfig(force = false): Promise<boolean> {
       }
     }
     if (cfg.schedule_config) scheduleConfig.value = cfg.schedule_config
+    if (cfg.snow_config) {
+      snowConfig.value = {
+        enabled: cfg.snow_config.enabled ?? false,
+        accumulate: cfg.snow_config.accumulate ?? false,
+        variant: cfg.snow_config.variant ?? 'snowflake',
+        color: cfg.snow_config.color || '#6FC7B1',
+      }
+    }
     fetched = true
     return true
   } catch {
@@ -45,5 +59,5 @@ export async function fetchSiteConfig(force = false): Promise<boolean> {
 }
 
 export function useSiteConfig() {
-  return { siteName, siteSubtitle, registrationConfig, oauthConfig, scheduleConfig, configLoaded }
+  return { siteName, siteSubtitle, registrationConfig, oauthConfig, scheduleConfig, snowConfig, configLoaded }
 }

@@ -6,9 +6,11 @@ import AppHeader from '@/components/AppHeader.vue'
 import AppTabBar from '@/components/AppTabBar.vue'
 import AppDialog from '@/components/AppDialog.vue'
 import AppUpdateDialog from '@/components/AppUpdateDialog.vue'
+import PixelSnow from '@/components/PixelSnow.vue'
 import { App as CapApp } from '@capacitor/app'
 import { bootstrapAuth, resumeOnlineSession } from '@/api/bootstrap'
 import { attachContentBounce } from '@/composables/useContentBounce'
+import { useSiteConfig } from '@/composables/useSiteConfig'
 import { useGradeSync } from '@/stores/gradeSync'
 import { ROOT_TAB_PATHS, initIosZoomGuards, initNativeShell, isAppMode, isNativeApp } from '@/utils/native'
 import { setBrowserOnlineFlag, useOfflineState } from '@/utils/offlineCache'
@@ -19,6 +21,7 @@ const gradeSync = useGradeSync()
 const detachGrades = gradeSync.attach()
 const nativeApp = isNativeApp()
 const appMode = isAppMode()
+const { snowConfig } = useSiteConfig()
 const { isEffectivelyOffline } = useOfflineState()
 const retryingOnline = ref(false)
 const showGlobalOfflineStrip = computed(() => isEffectivelyOffline.value && route.path !== '/schedule')
@@ -281,6 +284,14 @@ onMounted(() => {
 
 <template>
   <div class="min-h-screen flex flex-col bg-canvas text-ink">
+    <div v-if="snowConfig.enabled" class="fixed inset-0 pointer-events-none z-[25]" aria-hidden="true">
+      <PixelSnow
+        :color="snowConfig.color"
+        :variant="snowConfig.variant"
+        :accumulate="snowConfig.accumulate"
+        :light-mode="true"
+      />
+    </div>
     <div class="page-wipe" :class="{ 'is-covering': wipeCovering }" aria-hidden="true">
       <svg class="wipe-paw" viewBox="0 0 100 100">
         <g fill="#C9853D">

@@ -366,6 +366,15 @@ export interface ChaoxingScheduleRoot {
 }
 
 // ---------- 站点配置 / 公告 ----------
+export type SnowVariant = 'snowflake' | 'square' | 'round'
+
+export interface SnowConfig {
+  enabled: boolean
+  accumulate: boolean
+  variant: SnowVariant
+  color: string
+}
+
 export interface PublicConfig {
   site_name: string
   site_subtitle: string
@@ -376,6 +385,7 @@ export interface PublicConfig {
   registration_config?: RegistrationConfig
   oauth_config?: OauthConfig
   schedule_config?: ScheduleConfig
+  snow_config?: SnowConfig
 }
 
 export interface ScheduleConfig {

@@ -7,13 +7,13 @@ import {
   upsertSetting,
 } from '@/api/site'
 import { useSiteConfig } from '@/composables/useSiteConfig'
-import type { SiteSettingRecord } from '@/types'
+import type { SiteSettingRecord, SnowVariant } from '@/types'
 
-const tab = ref<'intro' | 'config' | 'footer' | 'legal' | 'registration' | 'oauth'>('intro')
+const tab = ref<'intro' | 'config' | 'footer' | 'legal' | 'registration' | 'oauth' | 'snow'>('intro')
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
-const { siteName, siteSubtitle } = useSiteConfig()
+const { siteName, siteSubtitle, snowConfig } = useSiteConfig()
 const successMsg = ref('')
 
 // 社团介绍
@@ -54,6 +54,33 @@ const oauth = reactive({
   qq_enabled: false,
   vds_enabled: false,
 })
+
+const snow = reactive<{
+  enabled: boolean
+  accumulate: boolean
+  variant: SnowVariant
+  color: string
+}>({
+  enabled: false,
+  accumulate: false,
+  variant: 'snowflake',
+  color: '#6FC7B1',
+})
+
+const snowVariants: { value: SnowVariant; label: string; desc: string }[] = [
+  { value: 'snowflake', label: '雪花结晶', desc: '经典像素雪花结晶造型' },
+  { value: 'round', label: '圆润雪粒', desc: '柔和圆形像素雪点' },
+  { value: 'square', label: '像素方块', desc: '复古 8-bit 方形雪片' },
+]
+
+const snowPresets = [
+  { label: '薄荷绿', value: '#6FC7B1' },
+  { label: '晴空蓝', value: '#7EC8E3' },
+  { label: '淡雪蓝', value: '#93C5FD' },
+  { label: '暖橙', value: '#E5A45C' },
+  { label: '蜂蜜黄', value: '#F2C983' },
+  { label: '浅雪灰', value: '#9BB7AF' },
+]
 
 const allSettings = ref<SiteSettingRecord[]>([])
 
@@ -101,6 +128,15 @@ async function load() {
       oauth.enabled = oauthCfg.enabled ?? false
       oauth.qq_enabled = oauthCfg.qq_enabled ?? false
       oauth.vds_enabled = oauthCfg.vds_enabled ?? false
+    }
+    const snowCfg = settingsData.items.find((s) => s.key === 'snow_config')?.value as
+      | { enabled?: boolean; accumulate?: boolean; variant?: SnowVariant; color?: string }
+      | undefined
+    if (snowCfg) {
+      snow.enabled = snowCfg.enabled ?? false
+      snow.accumulate = snowCfg.accumulate ?? false
+      snow.variant = snowCfg.variant ?? 'snowflake'
+      snow.color = snowCfg.color || '#6FC7B1'
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
@@ -220,6 +256,31 @@ async function saveOauth() {
   }
 }
 
+async function saveSnow() {
+  saving.value = true
+  error.value = ''
+  try {
+    const payload = {
+      enabled: snow.enabled,
+      accumulate: snow.accumulate,
+      variant: snow.variant,
+      color: snow.color.trim() || '#6FC7B1',
+    }
+    await upsertSetting({
+      key: 'snow_config',
+      value: payload,
+      category: 'appearance',
+      is_public: true,
+    })
+    snowConfig.value = { ...payload }
+    showSuccess('雪花背景设置已保存')
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '保存失败'
+  } finally {
+    saving.value = false
+  }
+}
+
 const tabs = [
   { key: 'intro', label: '社团介绍' },
   { key: 'config', label: '公开配置' },
@@ -227,6 +288,7 @@ const tabs = [
   { key: 'legal', label: '法律信息' },
   { key: 'registration', label: '注册设置' },
   { key: 'oauth', label: '第三方登录' },
+  { key: 'snow', label: '雪花背景' },
 ] as { key: typeof tab.value; label: string }[]
 </script>
 
@@ -443,6 +505,91 @@ const tabs = [
 
         <button class="btn-primary" :disabled="saving" @click="saveOauth">
           {{ saving ? '保存中…' : '保存第三方登录设置' }}
+        </button>
+      </div>
+
+      <!-- 雪花背景 -->
+      <div v-else-if="tab === 'snow'" class="glass-card p-6 space-y-6">
+        <div>
+          <h2 class="text-lg font-semibold text-ink">像素雪花背景</h2>
+          <p class="text-sm text-sub mt-1">在全站纸白背景上叠加轻量 WebGL2 像素雪花效果（自动尊重系统“减弱动态效果”设置，不遮挡点击操作）。</p>
+        </div>
+
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] cursor-pointer hover:bg-cream transition">
+          <div>
+            <p class="font-medium text-ink">启用雪花背景</p>
+            <p class="text-sm text-sub">开启后所有访客与成员页面都会显示飘落的像素雪花</p>
+          </div>
+          <input
+            v-model="snow.enabled"
+            type="checkbox"
+            class="w-5 h-5 rounded border-[#C4D6D0] text-primary focus:ring-primary"
+          />
+        </label>
+
+        <label class="flex items-center justify-between gap-4 p-4 rounded-xl bg-cream/70 border border-dashed border-[#C4D6D0] cursor-pointer hover:bg-cream transition">
+          <div>
+            <p class="font-medium text-ink">启用底部积雪</p>
+            <p class="text-sm text-sub">雪花飘落至页面底部边缘时缓慢堆出像素雪堆</p>
+          </div>
+          <input
+            v-model="snow.accumulate"
+            type="checkbox"
+            class="w-5 h-5 rounded border-[#C4D6D0] text-primary focus:ring-primary"
+          />
+        </label>
+
+        <div>
+          <label class="label">雪花样式</label>
+          <div class="grid sm:grid-cols-3 gap-3 mt-1">
+            <button
+              v-for="item in snowVariants"
+              :key="item.value"
+              type="button"
+              class="text-left p-3.5 rounded-xl border-2 transition"
+              :class="snow.variant === item.value ? 'border-ink bg-honey-soft shadow-[2px_3px_0_var(--shadow)]' : 'border-[#C4D6D0] bg-white hover:bg-cream/60'"
+              @click="snow.variant = item.value"
+            >
+              <p class="font-semibold text-sm text-ink">{{ item.label }}</p>
+              <p class="text-xs text-sub mt-0.5">{{ item.desc }}</p>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="label">雪花颜色（浅色纸底建议选用带一定饱和度的冷色或暖色）</label>
+          <div class="mt-2 flex flex-wrap items-center gap-3">
+            <input
+              v-model="snow.color"
+              type="color"
+              aria-label="选择雪花颜色"
+              class="h-10 w-14 cursor-pointer rounded-xl border-2 border-ink bg-white p-1"
+            />
+            <input
+              v-model="snow.color"
+              type="text"
+              maxlength="16"
+              placeholder="#6FC7B1"
+              class="input w-36 font-mono text-sm"
+            />
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="preset in snowPresets"
+                :key="preset.value"
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition"
+                :class="snow.color.toUpperCase() === preset.value.toUpperCase() ? 'border-ink bg-honey-soft text-ink font-bold' : 'border-[#C4D6D0] bg-white text-sub hover:border-ink'"
+                @click="snow.color = preset.value"
+              >
+                <span class="w-3 h-3 rounded-full border border-ink/30" :style="{ backgroundColor: preset.value }"></span>
+                {{ preset.label }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button class="btn-primary" :disabled="saving" @click="saveSnow">
+          {{ saving ? '保存中…' : '保存雪花背景设置' }}
         </button>
       </div>
     </div>
