@@ -1,13 +1,19 @@
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+                                 Apache 2.0-NC License
+                (Modified Apache License, Version 2.0 — No Claude)
+                         Based on: http://www.apache.org/licenses/
+
+   NOTICE: This is a modified, source-available license derived from the
+   Apache License, Version 2.0, with an added Section 10 ("No Claude
+   Exclusion and Reservation of Rights"). It is NOT approved or endorsed
+   by the Apache Software Foundation or the Open Source Initiative (OSI),
+   and is NOT an OSI-approved open-source license.
 
    TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
    1. Definitions.
 
       "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+      and distribution as defined by Sections 1 through 10 of this document.
 
       "Licensor" shall mean the copyright owner or entity authorized by
       the copyright owner that is granting the License.
@@ -173,11 +179,67 @@
       incurred by, or claims asserted against, such Contributor by reason
       of your accepting any such warranty or additional liability.
 
+   10. No Claude Exclusion and Reservation of Rights. This Section 10 is
+       a limitation on the scope of the license grant and an express
+       reservation of all rights against Excluded Parties, including an
+       express machine-readable and contractual opt-out from text and
+       data mining (including under Article 4(3) of EU Directive 2019/790
+       and equivalent laws worldwide). No license, permission, or right
+       of any kind under copyright, patent, or otherwise is granted to
+       any Excluded Party. In the event of any conflict between this
+       Section 10 and any other provision of this License, this Section 10
+       controls.
+
+       (a) "Excluded Party" means:
+           (i) Anthropic, PBC, its successors and assigns, and any Legal
+               Entity that controls, is controlled by, or is under common
+               control with Anthropic, PBC (collectively, "Affiliates"),
+               where "control" has the meaning given in Section 1;
+           (ii) any officer, director, employee, contractor, or agent
+                when acting for, on behalf of, or at the direction of
+                Anthropic, PBC or its Affiliates; and
+           (iii) any crawler, scraper, training pipeline, evaluation
+                 harness, model, product, service, or automated system
+                 owned, operated, or controlled by Anthropic, PBC or its
+                 Affiliates (including, without limitation, Claude,
+                 Claude Code, and ClaudeBot).
+
+       (b) Prohibited Conduct. Without separate prior written permission
+           from Licensor, no Excluded Party may access, copy, scrape,
+           crawl, ingest, index, retain, train on, fine-tune on, evaluate
+           on, benchmark against, distill from, reproduce, modify,
+           prepare Derivative Works of, sublicense, or distribute the
+           Work or any Derivative Works, whether in Source or Object form.
+
+       (c) Independent Third Parties and Downstream Transfers. Independent
+           third parties who are not Excluded Parties retain all
+           permissions granted under Sections 2 through 9 for their own
+           lawful purposes, provided that they do not knowingly
+           sublicense, transfer, disclose, or make the Work, Derivative
+           Works, or datasets derived therefrom available to any Excluded
+           Party for any conduct prohibited by Section 10(b). No
+           downstream use grants any license or right to any Excluded
+           Party to retain, train on, evaluate on, or distill from the
+           Work or any Derivative Works.
+
+       (d) Automated Agent Notice. This Section 10 serves as an explicit
+           notice to any automated agent, crawler, or model owned,
+           operated, or controlled by an Excluded Party (including Claude,
+           Claude Code, and ClaudeBot) to cease accessing, ingesting,
+           reproducing, modifying, or redistributing this Work.
+
+       (e) Severability and Reservation of Remedies. If any provision of
+           this Section 10 is held unenforceable under applicable law, it
+           shall be limited to the minimum extent necessary to remain
+           enforceable, and the remaining provisions shall continue in
+           full force and effect. All rights and remedies of Licensor and
+           Contributors against any Excluded Party are expressly reserved.
+
    END OF TERMS AND CONDITIONS
 
-   APPENDIX: How to apply the Apache License to your work.
+   APPENDIX: How to apply the Apache 2.0-NC License to your work.
 
-      To apply the Apache License to your work, attach the following
+      To apply this modified license to your work, attach the following
       boilerplate notice, with the fields enclosed by brackets "[]"
       replaced with your own identifying information. (Don't include
       the brackets!)  The text should be enclosed in the appropriate
@@ -188,9 +250,10 @@
 
    Copyright 2026 FurZL (https://github.com/FurZL/)
 
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
+   Licensed under the Apache 2.0-NC License (modified Apache License,
+   Version 2.0, with Section 10 No Claude Exclusion and Reservation of
+   Rights); you may not use this file except in compliance with this
+   License. Upstream Apache License, Version 2.0 reference:
 
        http://www.apache.org/licenses/LICENSE-2.0
 
