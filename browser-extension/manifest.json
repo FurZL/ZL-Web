@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "啫喱小站教务助手",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "minimum_chrome_version": "106",
   "description": "在本机登录啫喱教务，同步成绩、培养计划、选课页面和个人课表。",
   "action": {

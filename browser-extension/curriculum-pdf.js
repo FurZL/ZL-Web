@@ -1,8 +1,17 @@
 globalThis.furzlReadCurriculumPdf = (() => {
   const maxBytes = 10 * 1024 * 1024;
   async function readPdf(link) {
-    const response = await fetch(link, { credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(12000) });
-    if (!response.ok || !response.body || Number(response.headers.get('content-length')) > maxBytes) return null;
+    const url = new URL(link, location.href);
+    if (url.origin !== location.origin || url.protocol !== 'https:' || url.username || url.password) return null;
+    const response = await fetch(url, {
+      credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(12000),
+    });
+    if (response.status !== 200 || !response.body || Number(response.headers.get('content-length')) > maxBytes ||
+        /^(text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get('content-type') || '')) {
+      await response.body?.cancel();
+      return null;
+    }
     const reader = response.body.getReader();
     const chunks = [];
     let size = 0;

@@ -25,6 +25,7 @@ from app.api.v1.endpoints import (
     oauth,
     pages,
     passkeys,
+    preselection,
     profile,
     schedule,
     schedule_groups,
@@ -46,6 +47,7 @@ api_router.include_router(pages.router)
 api_router.include_router(events.router)
 api_router.include_router(curriculum.router)
 api_router.include_router(grade_snapshot.router)
+api_router.include_router(preselection.router)
 api_router.include_router(admin_events.router)
 api_router.include_router(admin_audit.router)
 api_router.include_router(admin_dashboard.router)

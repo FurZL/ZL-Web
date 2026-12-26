@@ -106,7 +106,7 @@
 | `/gallery` | `Gallery.vue` | 公开浏览；上传需摄影师+ | 标签筛选胶囊、搜索、图片墙、灯箱详情与下载；摄影师/管理员显示上传弹窗入口 |
 | `/events` | `Events.vue` | 公开 | 活动卡片（报名/候补/取消/签到，含幂等键）与置顶/历史公告列表 |
 | `/schedule` | `Schedule.vue` | 成员 | Android 教务导入、ICS/TXT/PDF/HTML/CSV 和电脑扩展导入、私有课表架（命名/存档/拖拽排序）、周网格拖拽编辑、作息设置、群组逐人对比与固定时间邀约 |
-| `/educlient` | `EduClient.vue` | 成员 | Android 支持时从 `/schedule?import=school` 进入教务导入。电脑扩展提供成绩快照、培养计划 PDF 预览、选课工具 |
+| `/educlient` | `EduClient.vue` | 成员 | Android 支持时从 `/schedule?import=school` 进入教务导入。电脑扩展提供成绩快照、培养计划 PDF 预览、选课工具。`?system=zstu&plan=1` 直达选课通知与预排，无需校方登录即可查看和保存预选。 |
 | `/login` `/register` `/register/pending` `/forgot-password` | 认证页组 | 公开（已登录访问登录/注册自动跳 `/profile`） | 居中紧凑悬浮贴纸卡片；滑块拼图验证；登录支持密码 / Passkey 一键免密 / QQ / VDS 及可选管理员 MFA；注册为 4 步向导（用户名查重+协议 → 邮箱/手机 OTP → 密码 → 身份/作品集）；OAuth 入口仅在登录页与个人空间展示 |
 | `/profile` `/profile/:username` `/profile/me/edit` `/account/settings` | 个人空间与账号设置组 | 成员 / 公开主页 | 本人资料编辑与 128×128 头像裁剪、私有相册、12 栅格个人主页编辑器；未公开他人主页仍展示头像与昵称并带返回按钮；独立账号设置页（`/account/settings`）集中管理 QQ/VDS 绑定与 Passkeys 通行密钥/恢复码 |
 | `/admin/*` | `AdminLayout.vue` + 子页 | 管理员 | 桌面侧栏 + 移动自适应导航：仪表盘、用户审批/详情、图片与举报/任务重试、活动、动态页面、公告、6 Tab 网站设置、课表运营、审计日志 |
@@ -122,6 +122,12 @@
 4. **改完收尾**：同步更新 [docs/API.md](docs/API.md)、[docs/WHATFILE.md](docs/WHATFILE.md)（如增删文件）和 [docs/UPDATE.md](docs/UPDATE.md)（追加变更记录）。
 
 ### 课表导入专项检查
+
+- 修改[选课预排](docs/API.md#选课通知与预排)时同步检查 `/admin/schedule` 补录、校方来源限制、跨账号与跨学期隔离、版本冲突、课程撤下和手动目录保留。API 只接受公开原文地址。校内通知由[独立采集进程](README.md#通过学校-webvpn-定时同步)在服务器专用浏览器中获取。禁止转移成员登录会话，禁止在日志、仓库、API 中存放校内临时链接或真实附件。
+- “带入选课查询”只预填。仅本人点击“核对教务”可触发整表只读查询，固定本次有效课号，去重串行，禁止定时轮询和自动提交。核对学期、账号、分类与页面身份，结果需新鲜且课号和班号唯一匹配。未查明保留待核对。正式选课仍须逐班本人确认。修改后重建扩展下载包并用 `browser-extension/tests/local-review.e2e.cjs` 与 `local-enrollment.e2e.cjs` 隔离回归，禁止在真实选课页做提交测试。
+- 培养计划推荐只在当前浏览器核对同一账号的核查结果、预选草稿和目录，不向预选接口发送成绩或计划。修改时检查跨学期、校区、多班冲突、选修缺口、未同步及清除计划场景。用 `frontend/tests/courseSuggestions.test.mjs`、`frontend/tests/preselection.browser.mjs` 和 `browser-extension/tests/local-curriculum.e2e.cjs` 的合成数据回归。
+- 执行计划同步只处理本人从小站启动的教务标签页。按年级、专业和记录编号核对同源预览，不拼接校方临时链接。保留有框 PDF、直接附件和学业明细回退。改动后运行 `backend/tests/test_curriculum_pdf.py` 与隔离 Edge 扩展测试，使用 `python browser-extension/package.py` 重建下载包。不得提交个人 PDF 或会话数据。
+- 预选回归使用合成附件。后端安装 `.[webvpn]` 并设置 `ZL_TEST_CHROMIUM` 为测试用 Chromium 可执行文件路径，可覆盖独立浏览器和本地模拟响应。前端在 `frontend` 目录执行 `node --test tests/preselection.browser.mjs`（需要 Chrome 和可解析的 Playwright，或指定 `PLAYWRIGHT_PATH`）。
 
 - 按 [安全说明](docs/SECURITY.md#浙江理工大学课表导入) 保持教务登录窗口独立。仅在本人选择“发送并预览”后获取并提交校方 PDF。“只读页面”在本机提取课程，关闭 `file_import_enabled` 后仍可使用。测试夹具只用合成数据。
 - PDF、HTML、CSV、教务页和扩展先预览，确认后用 `POST /schedule/manual` 新建私有课表。ICS/TXT 走私有上传。模拟回执丢失时要在线核对课表架，重试复用同一 `Idempotency-Key` 或原上传对象，切换账号后停止重试。

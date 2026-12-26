@@ -88,6 +88,8 @@ export function isCacheableGet(url: string): boolean {
     '/captcha',
     '/images/upload',
     '/admin/audit/verify',
+    '/educlient/preselection/',
+    '/admin/preselection/',
     '/app/release',
   ]
   if (blockedPrefixes.some((p) => path.startsWith(p))) return false

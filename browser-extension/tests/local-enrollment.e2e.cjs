@@ -34,7 +34,7 @@ const catalogue = [
       const name = new URL(route.request().url()).pathname.split('/v1/')[1];
       let data = { items: [] };
       if (name === 'auth/refresh') data = { access_token: 'fixture' };
-      if (name === 'auth/me') data = { id: owner, username: 'fixture', role: 'member' };
+      if (name === 'auth/me') data = { id: owner, username: 'fixture', display_name: '模拟成员', role: 'member' };
       if (name === 'educlient/grade-snapshot' && route.request().method() === 'GET') {
         data = { owner_id: owner, synced_at: null, grades: [], revision: 0 };
       } else if (name.startsWith('educlient/')) unexpected.push(name);

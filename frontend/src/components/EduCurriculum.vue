@@ -3,10 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { previewCurriculum } from '@/api/curriculum'
 import { checkCurriculum, recommendCourses, scopes, statusLabels, summarizeCurriculum, termLabel } from '@/lib/curriculum'
 import type { CourseCheck, CurriculumPlan, Scope } from '@/lib/curriculum'
+import type { CurriculumAdvice } from '@/utils/courseSuggestions'
 import { useAuthStore } from '@/stores/auth'
 import { useGradeSync } from '@/stores/gradeSync'
 
-const emit = defineEmits<{ search: [query: string] }>()
+const emit = defineEmits<{ search: [query: string]; recommend: [] }>()
 const auth = useAuthStore()
 const grades = useGradeSync()
 const saved = shallowRef<{ plan: CurriculumPlan; filename: string; source?: 'school' | 'pdf'; syncedAt?: string } | null>(null)
@@ -36,6 +37,14 @@ const reviewCount = computed(() => audit.value?.rows.filter(row => row.status ==
 const percent = computed(() => required.value.length ? Math.round(completed.value * 100 / required.value.length) : 0)
 const terms = computed(() => [...new Set(audit.value?.rows.map(row => row.term).filter((value): value is number => value !== null) ?? [])].sort((a, b) => a - b))
 const recommended = computed(() => hasAudit.value && audit.value ? recommendCourses(audit.value.rows, groups.value, term.value) : null)
+const advice = computed<CurriculumAdvice | null>(() => {
+  if (!auth.user || !plan.value || !audit.value) return null
+  return {
+    owner: auth.user.id, startYear: plan.value.start_year, ready: hasAudit.value,
+    school: schoolData.value, rows: audit.value.rows, groups: groups.value,
+  }
+})
+defineExpose({ advice })
 const gradeDate = computed(() => hasGrades.value ? new Date(grades.snapshot!.synced_at!).toLocaleString('zh-CN') : '')
 const school = computed(() => (schoolRoute.value === 'direct' ? 'https://jwglxt.zstu.edu.cn' : 'https://jwglxt-443.webvpn.zstu.edu.cn') +
   '/jwglxt/xtgl/index_initMenu.html?jsdm=xs')
@@ -134,7 +143,7 @@ async function receive(event: MessageEvent) {
     return
   }
   if (message.event === 'checking' || message.event === 'reading') {
-    updateProgress(message.event === 'checking' ? '正在检查学校登录状态…' : '正在读取学校个人培养计划…')
+    updateProgress(message.event === 'checking' ? '正在检查学校登录状态…' : '正在核对年级和专业，读取学校执行计划…')
     return
   }
   const attempt = generation
@@ -234,9 +243,9 @@ function showScope(value: Scope) {
     :data-plan-id="syncId" :data-plan-owner="auth.user?.id" :data-plan-route="schoolRoute">
     <header class="curriculum-head flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
       <div class="min-w-0 flex-1 basis-64">
-        <h2 id="curriculum-heading" class="font-display text-xl font-bold text-ink">培养计划核查</h2>
+        <h2 id="curriculum-heading" tabindex="-1" class="scroll-mt-24 font-display text-xl font-bold text-ink">培养计划核查</h2>
         <p v-if="saved" class="mt-2 break-words text-sm font-medium text-ink">{{ plan?.title || saved.filename }}</p>
-        <p v-else class="mt-2 max-w-xl text-sm leading-6 text-sub">通过浏览器扩展同步学校的个人培养计划，查看修读进度和选课建议。</p>
+        <p v-else class="mt-2 max-w-xl text-sm leading-6 text-sub">从学校同步后可核查修读进度和预选建议。也可以直接导入学校导出的执行计划 PDF。</p>
         <p v-if="saved" class="mt-1 break-words text-xs text-sub">{{ audit?.rows.length }} 门课程 · {{ saved.syncedAt ? (schoolData ? '学校学业明细 ' : '学校培养计划 PDF ') + new Date(saved.syncedAt).toLocaleString('zh-CN') : gradeDate ? '成绩同步于 ' + gradeDate : '等待成绩同步' }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -246,7 +255,7 @@ function showScope(value: Scope) {
           </select>
           <button type="button" class="btn-primary" data-plan-sync :disabled="busy" @click="beginSync">{{ saved?.syncedAt ? '重新同步培养计划' : '从学校同步培养计划' }}</button>
         </template>
-        <a v-else-if="!saved" :href="school" target="_blank" rel="noopener noreferrer" class="btn-ghost">打开学校教务</a>
+        <a v-else-if="!saved" :href="school" target="_blank" rel="noopener noreferrer" class="btn-ghost">仅打开学校教务</a>
         <label class="btn-ghost cursor-pointer focus-within:ring-2 focus-within:ring-primary-500" :class="{ 'opacity-60': busy }">
           <span>{{ busy && !progress ? '正在读取 PDF…' : saved ? '更换计划 PDF' : '导入培养计划 PDF' }}</span>
           <input type="file" accept="application/pdf,.pdf" aria-label="导入培养计划 PDF" :disabled="busy" class="sr-only" @change="importPdf">
@@ -254,10 +263,13 @@ function showScope(value: Scope) {
       </div>
     </header>
 
-    <div v-if="error || progress || !saved" class="border-t px-5 py-3 text-sm sm:px-6">
+    <div v-if="error || progress || !saved || !extensionReady" class="border-t px-5 py-3 text-sm sm:px-6">
       <p v-if="error" role="alert" class="text-red-700 dark:text-red-300">{{ error }}</p>
       <div v-else-if="progress" class="flex flex-wrap items-center justify-between gap-2"><p role="status">{{ progress }}</p><button type="button" class="btn-ghost py-1" @click="cancelSync">取消同步</button></div>
-      <p v-else-if="!extensionReady" class="text-sub">自动同步需要桌面 Edge 或 Chrome 的 <a href="/downloads/furzl-school-helper.zip" download class="font-semibold text-primary-700">教务助手扩展 0.5.0</a>。也可导入现有 PDF。</p>
+      <p v-else-if="!extensionReady" class="text-sub">
+        暂未连接教务助手。请在电脑上<a href="/downloads/furzl-school-helper.zip" download class="font-semibold text-primary-700">下载教务助手扩展 0.6.0</a>，解压后在 Edge 或 Chrome 的扩展管理页加载该文件夹。刷新本页，再点「从学校同步培养计划」。
+      </p>
+      <p v-else class="text-sub">教务助手 0.5.2 及以上版本会自动打开对应专业的「执行计划预览」，把 PDF 交给小站解析。请在校方页面完成必要的登录验证。</p>
     </div>
 
     <div v-if="saved && plan" class="grid gap-5 p-5 sm:p-6">
@@ -319,6 +331,7 @@ function showScope(value: Scope) {
             </select>
           </label>
         </div>
+        <button type="button" class="btn-sm-primary mt-3" @click="emit('recommend')">查看预选推荐</button>
         <ul v-if="recommended.required.length" class="mt-3 divide-y">
           <li v-for="row in recommended.required.slice(0, expanded ? undefined : 4)" :key="row.code" class="flex flex-wrap items-center justify-between gap-2 py-2.5">
             <div>

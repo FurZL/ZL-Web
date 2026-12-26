@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 默认配置的 OpenAPI 注册 **149 个 API 路径（174 个方法端点）**，包含审计日志 SHA3-256 验链、WebAuthn Passkeys、原生 App 版本清单、用户名查重、成绩快照、培养计划 PDF 预览、图片处理、课表协作及审计等接口。
+> 默认配置的 OpenAPI 注册 **155 个 API 路径（181 个方法端点）**，包含审计日志 SHA3-256 验链、WebAuthn Passkeys、原生 App 版本清单、用户名查重、成绩快照、培养计划 PDF 预览、选课通知与预排、图片处理、课表协作及审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -60,6 +60,7 @@
 | 站点配置 | `/site` | `endpoints/site.py` |
 | 用户管理 | `/admin/users` | `endpoints/admin_users.py` |
 | 课表运营管理 | `/admin/schedule` | `endpoints/admin_schedule.py` |
+| 选课通知、预排和目录维护 | `/educlient/preselection`、`/admin/preselection` | `endpoints/preselection.py` |
 | 操作审计 | `/admin/audit` | `endpoints/admin_audit.py` |
 | 管理仪表盘 | `/admin/dashboard` | `endpoints/admin_dashboard.py` |
 | 网站设置 | `/admin/settings` | `endpoints/admin_settings.py` |
@@ -624,7 +625,32 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 |---|---|---|
 | GET | `/educlient/grade-snapshot` | 读取当前用户的 `owner_id, revision, synced_at, grades`。从未成功同步时，版本为 0、时间为 `null`、成绩为 `[]`。 |
 | PUT | `/educlient/grade-snapshot` | 写入完整快照 `{owner_id, base_revision, school_binding, grades}`，成功后返回同一结构的最新版本。 |
-| POST | `/educlient/curriculum-preview` | 接收 multipart `file`，上限 10 MB、35 页。返回 `{title, courses, targets, notes, warnings}`。适用于含文字层且含课程号、课程名称、学分的表格。 |
+| POST | `/educlient/curriculum-preview` | 接收 multipart `file`，上限 10 MiB、35 页、600 条课程记录。返回 `{title, courses, targets, notes, warnings, start_year?}`。支持有框培养计划表和学校无框文字版执行计划。 |
+
+### 选课通知与预排
+
+下表路径省略 `/api/v1`。全部要求有效小站登录。成功响应使用标准信封和 `Cache-Control: private, no-store`，表中列出 `data` 结构。正文 `request_id` 为空时使用响应头 `X-Request-ID` 追踪请求。学期 `term` 必须匹配 `^20[0-9]{2}-[12]$`，例如 `2026-2` 表示 2026–2027 学年第二学期。按学期保留一份现行通知和目录。
+
+| 方法 | 路径 | 请求与返回 |
+|---|---|---|
+| GET | `/educlient/preselection/notices` | 返回 `{items: Notice[], sync_note, checked_at}`，学期倒序。最后检查时间可空，状态说明反映最近一次来源检查。 |
+| GET | `/educlient/preselection/catalog/{term}` | 返回 `{notice: Notice, courses: Course[]}`。仅有通知时数组为空，学期尚未发布返回 404。 |
+| GET | `/educlient/preselection/plan/{term}` | 只读本人 `Plan`。未保存时版本为 0，列表为空，时间为 null。 |
+| PUT | `/educlient/preselection/plan/{term}` | JSON `{owner_id, base_revision, catalog_revision, course_ids}`。按给定顺序替换本人清单，返回新 `Plan`。空数组清空预选并递增版本。 |
+| POST | `/admin/preselection/sync` | JSON `{}` 从配置的列表查找，或 `{url}` 指定通知原文。返回 `{notice: Notice \| null, note}`。HTTP 200 表示检查已结束，未取得通知时返回 null，检查结果与保留原因见 note。 |
+| POST | `/admin/preselection/preview` | 下述 multipart 表单，仅校验和解析，返回 `{notice, sample: Course[], base_revision, digest}`。样本最多 3 条，版本为当前目录版本或 0，预览的 `updated_at` 为空串。 |
+| POST | `/admin/preselection/publish` | 重传同一表单并附上预览的 `base_revision` 和 `digest`（64 位小写十六进制），再次解析核对后返回已发布的 `Notice`。 |
+
+- `Notice` 包含 `term, title, url, published_on, attachment, attachment_url, sheet_name, rounds, manual, retained_from, revision, course_count, updated_at, warnings`。日期为 YYYY-MM-DD，来源日期或附件信息缺失时为空串，`rounds` 为校方时间说明字符串数组，`warnings` 为核对提示数组。对 ZIP，`attachment` 是外层包名，`sheet_name` 是实际解析的表格文件名，未取到表格时为空串。补录时 `manual=true`，不提供原件下载。自动同步不会覆盖补录的课程。后续轮次仅更新通知时，`retained_from` 给出沿用目录的原通知地址或“教务系统通知”，其他情况为空串。
+- `Course` 包含字符串 `id, code, name, group, teacher, campus, credits, time, location, category, audience, warning` 和 `slots`。可选整数 `capacity`（0–999999）为附件中的教学班容量，0 是有效值，旧目录或未提供时省略。它不代表实时余量。目录、个人预选和管理员预览样本共用此结构。
+- 每个时段含 `name, location, campus, weekday, lesson_start, lesson_end, weeks, kind`，周一为 0，节次 1–24，周次 1–53。同日的 `1-2,10-11节` 拆成两个时段。时间不全时保留原文，时段为空，不参与排课或冲突判断。存在学年、学期列时逐行核对。存在选课标记列时只收录“可选”，跳过“不可选”并报告数量，标记不明时停止替换。
+- `Plan` 包含 `owner_id, term, revision, course_ids, courses, updated_at`。写入只接收本人的 UUID、当前预选版本、当前目录版本和至多 60 个互异的教学班 ID（64 位小写十六进制）。`base_revision` 和 `catalog_revision` 必须为 JSON 整数，分别从 0 和 1 起。服务端从目录生成加密快照。目录变更后，原先已选且失效的 ID 仅允许原持有人保留或移除。前端将其标为待重选，禁止带入正式查询。小站不会代为提交。
+- 保存预选和管理端 `/sync` 的 JSON 都不接受额外字段。`/sync` 的 `url` 最长 256 字符，省略或传空串时检查配置的来源。`/publish` 表单要求 `base_revision` 为非负整数、`digest` 为 64 位小写十六进制，文件名最长 180 字符。发布时需使用与预览相同的文件和表单内容。
+- 管理接口要求 `site_config.manage`。手动表单包含 `term`、含完整学年学期及“选课”“通知”的 `title`（最多 180 字符）、可选原文 `url`（最多 256 字符，教务系统内通知留空）、`published_on`（YYYY-MM-DD）、可选 `rounds`（每行一轮，共至多 2000 字符）和 `file`（ZIP 附件包至多 50 MiB，或至多 12 MiB 的 .xls、.xlsx 课程信息表）。指定原文仅接受 `jwc.zstu.edu.cn` 或 `jsjxy.zstu.edu.cn` 的 HTTPS `/info/数字/数字.htm[l]`，不接受自定义附件地址、登录凭据或会话。
+- 公开来源从通知详情的链接中找课程信息表，优先选独立 Excel，否则处理“附件.zip”等选课包。只读取教务处 CMS 的 `/system/_content/download.jsp`，参数限 `urltype=news.DownloadAttachUrl`、数字 `owner` 与 `wbfileid`。两种来源共用解析器。压缩包最多 128 个条目，只在内存中提取一份学期相符的“课程信息表”或“课表信息表”，上限 12 MiB、15000 个教学班。多个候选、加密或无法确认表格时停止替换课程。
+- [服务器专用 WebVPN 采集器](../README.md#通过学校-webvpn-定时同步)独立于 HTTP 接口。只读 `jwglxt-443.webvpn.zstu.edu.cn` 学生首页中符合格式的通知，核对学期和日期，从详情解析同源 `/jwglxt/ftp/` 附件。校内来源 `Notice.url` 与 `Notice.attachment_url` 固定为空串。授权失效后终止本次任务、保留原有目录并更新检查提示。匿名公开检查、专用采集共用数据库锁和检查间隔，管理端 `/sync` 不接受任何登录凭据、配置目录或 WebVPN 链接。
+- 未登录返回 401。业务错误放在 `detail.{code,message}`。403 `FORBIDDEN` 表示权限不足。403 账号切换、404 目录不存在、413 上传文件超限和 422 来源或附件不合规使用 `PRESELECTION_INVALID`。字段校验不通过时返回 422 和 FastAPI 的 `detail[]`。409 `PRESELECTION_CONFLICT` 表示版本、预览内容、教学班或同步任务有冲突，应重新读取后核对。管理同步与发布写入审计，只记录操作人、学期、版本、数量等信息。
+- 迁移 `3d41f907a621` 新增 `course_catalogs`、`course_plans` 和 `course_sync`。生产默认每 6 小时检查一次，其他环境默认关闭。`PRESELECTION_SYNC_ENABLED` 可显式控制。`PRESELECTION_INDEX_URL` 默认为 `https://jwc.zstu.edu.cn/`，可配置教务处静态列表页或允许的通知原文。默认列表返回 401、403 或 483 时检查[计算机学院本科生教育栏目](https://jsjxy.zstu.edu.cn/rcpy1/bksjy.htm)，以 9 月为学年分界，忽略往年转发。只读取无需登录的内容，受限时由管理员补录。
 
 ### 成绩快照
 
@@ -636,8 +662,20 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 ### 培养计划预览与选课
 
 - `courses` 每项包含 `code, name, credits, scope, nature, module, term, page`。`targets` 记录各栏目的选修学分目标。`notes` 含 `scope, page, text`。
+- 无框执行计划同时识别标题及课程列头，返回整数 `start_year`（计划起始学年）。旧版有框表响应仍省略该字段。课程 `term` 按 `(建议修读学年起始年 - start_year) × 2 + 学期` 换算，保留课程号前导零。多个方向中同课号且课程信息相同的记录合并模块，保留首次出现页码。未确定方向时，按方向选择的必修课返回 `nature: "unknown"` 和核对提示。
+- 扩展 0.5.2 在本人从小站启动的教务标签页核对年级和专业，只读取与唯一匹配行的计划编号一致的同源执行计划预览。学校生成的 `jxzxjhxxwh_cxDyJxzxjhxx.html` 文档按 PDF 文件头校验，无需 `.pdf` 后缀。直接附件仍可用。未取得可解析的 PDF 时沿用个人学业明细。学校临时链接、登录凭据和计划编号不作为小站请求字段。
+- PDF 解析错误返回 422 和 `detail.{code,message}`。文件、页数、课程条数超限分别为 `PLAN_TOO_LARGE`、`PLAN_TOO_MANY_PAGES`、`PLAN_TOO_MANY_COURSES`。无框执行计划课程或学期不完整返回 `PLAN_INCOMPLETE`，同课号信息冲突返回 `PLAN_CONFLICT`，混合计划返回 `PLAN_MULTIPLE`。文件不落入业务存储，成功响应设置 `Cache-Control: private, no-store`。
 - PDF 解析后释放上传内容。扫描、无可识别课程和损坏文档等返回 422，例如 `PLAN_NO_COURSES`、`PLAN_UNREADABLE`。学校没有可读取的 PDF 时，扩展可直接交回规范化的学业明细，小站按当前浏览器与账号保存计划。
+- 预选推荐在当前浏览器内计算。使用本账号的学校修读状态，或用已有成绩快照核查 PDF 计划。选择教学班只更新草稿，保存仍使用原预选接口，不附带成绩、计划或推荐理由。未新增 HTTP 路径、参数或扩展消息。
 - 选课在当前浏览器的学校页面完成。查询教学班、提交和结果读取通过扩展交互，小站没有选课写入接口。
+- 扩展检测到同一学校选课页的账号标识变化时，发送 `ENROLL_LEAVING`，停止原页面联动。小站收到 `error` 和 `reason: 'account-changed'` 后断开并清除结果。此消息不传账号内容。
+
+#### 整表核对（教务助手 0.6.0 起）
+
+- 现有 HTTP 请求、`Plan` 与保存参数保持不变。以下均为本机扩展消息。扩展在 `ready` 声明 `review: true`。旧版用户仍可单门带入。选课 `view` 新增 `term`（例如 `2026-2`，未知为空串，冲突为 `ambiguous`），教学班行支持 `location`、`campus`、`combinedTime`（时间地点合并列）。
+- 用户点击「核对教务」时固定当前清单中有效且有班号的课号，至多 60 个，每个至多 100 字符，保留前导零。学校学期明确时必须一致，缺失时本人先确认。扩展按课号去重后串行发送 `ENROLL_ACTION`，字段为 `action: 'review', id, owner, item, query, term, schoolTerm, category`。其中 `item` 为本次学校查询控件标识，`query` 为课号，`term` 是预选学期，`schoolTerm`、`category` 是开始时的学校学期与已选分类标识。仅调用查询，上一门返回后间隔至少 1.2 秒再查下一门。
+- 学校页面本次查询得到新结果后，扩展发出 `review-result {id, run, code, rows}`。页面按连接、本轮标识与课号顺序接收，只接受课号和教学班唯一匹配的状态。没查到、重复、未展开或状态不明时保留待核对。教师、时间、地点、校区文字差异仅作提醒。表列容量不作为学校余量。
+- `review-end {id, run, reason}` 中空串表示本轮完成，`changed`、`blocked`、`term`、`timeout`、`cancelled` 表示停止原因。小站可用 `cancel-review {id, run}` 停止后续查询，不接受页面消息启动查询。单门结果等待上限 9 秒，超时不重发。结果只在当前页面内存展示，不写回预选或成绩。正式选课仍要求逐班本人确认。
 
 
 ## 前端 API 封装对照
@@ -652,6 +690,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `src/api/profile.ts` | 个人主页布局、发布/丢弃、主题、素材、公开页与展示授权 API 封装；另含头像上传/删除 |
 | `src/api/schedule.ts` | 课表、日程与约饭 API（见下文） |
 | `src/api/educlient.ts` | 本人成绩快照读写 |
+| `src/api/preselection.ts` | 选课通知、学期目录、个人预选的在线读取和保存。管理表单在 `AdminPreselection.vue` 中调用。 |
 | `src/api/curriculum.ts` | 培养计划 PDF 解析预览 |
 | `src/api/site.ts` | 站点/公告 API（11 个接口） |
 | `src/api/events.ts` | 活动 API（10 个接口） |
@@ -671,7 +710,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `api` | `axios.AxiosInstance` | 默认导出的 Axios 实例（baseURL、超时 15s、Content-Type: JSON） |
 | `request<T>(config, options?)` | `(config: AxiosRequestConfig, options?: { networkOnly?: boolean; verifyCommit?: boolean }): Promise<T>` | 注入 Bearer、解包响应、提取异常信息。两个选项默认关闭，仅供客户端使用。`networkOnly` 跳过本地 GET 缓存的写入和回退，`verifyCommit` 启用写入结果核对 |
 | `CommitUnknownError` | `class CommitUnknownError extends Error` | 开启 `verifyCommit` 后，Axios 未获响应、HTTP 408、5xx 或 409 `DUPLICATE_UPLOAD` 时抛出。调用方用 `getMySchedules(true)` 在线核对。409 `IMPORT_CONFLICT` 按普通业务错误处理 |
-| `getOfflineCacheUserId()` | `(): string \| null`，来自 `utils/offlineCache.ts` | 课表导入与列表请求用当前用户 ID 绑定 Axios 内部字段 `scheduleOwner`，发送和 401 重试时检查账号一致性。该字段不随 HTTP 请求发送 |
+| `getOfflineCacheUserId()` | `(): string \| null`，来自 `utils/offlineCache.ts` | 课表导入、课表列表和两个预选前缀 `/educlient/preselection/`、`/admin/preselection/` 用当前用户 ID 绑定 Axios 内部字段 `scheduleOwner`。发送和 401 重试时检查账号一致性，账号变化时在本机中止。该字段不随 HTTP 请求发送 |
 | `requestForm<T>(url, form)` | `function(url: string, form: FormData): Promise<T>` | 以 `multipart/form-data` 提交固定路径（如 PDF 课表预览），复用统一响应解包与错误处理 |
 | `formatValidationDetail(detail)` | 内部函数，`unknown -> string \| null` | 将 FastAPI 422 `detail` 校验错误数组转换为中文字段提示；不是对外 API |
 | `ensureAccessTokenDetailed()` | `async function(): Promise<RefreshOutcome>` | 静默刷新 access token 并区分 `'ok' \| 'unauthorized' \| 'network-error'`，供离线冷启动与重连判断 |
@@ -869,10 +908,17 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | 函数 | 说明 |
 |---|---|
 | `loadGradeSnapshot()` / `saveGradeSnapshot(owner_id, base_revision, school_binding, grades)` | 调用本人快照的 GET / PUT |
+| `listSelectionNotices()` / `getCourseCatalog(term)` | 在线读取选课通知及某学期目录。预选和管理请求均设置 `networkOnly: true`，不读写离线缓存 |
+| `getStudyPlan(term)` / `saveStudyPlan({term, owner_id, base_revision, catalog_revision, course_ids})` | 读取或替换本学期预选，返回 `StudyPlan`。`term` 只用于路径，PUT 正文仅发送其余四个字段 |
+| `AdminPreselection.vue` 的 `post(action, data)` | 管理员同步用 JSON，预览和发布用 multipart。对应 `sync`、`preview`、`publish`，超时 90 秒 |
+| `courseQuery(course, term, catalog)` | 校验目录中是否仍有该班。返回单门查询词和预选参考，失效或查询词无效时返回 `null` |
+| `reviewCodes(courses)` / `compareSection(course, rows?)` | 生成整表核对的去重课号，按班比对学校结果，返回 `{state, details}`。未知结果保留待核对 |
 | `previewCurriculum(file)` | 用 multipart 调用 `POST /educlient/curriculum-preview` |
 | `checkCurriculum(plan, grades)` | 核对校方修读状态或已保存成绩，返回课程进度及未匹配成绩 |
 | `summarizeCurriculum(plan, rows)` | 汇总各栏目必修、选修目标和已获学分 |
 | `recommendCourses(rows, groups, term)` | 按计划学期排序未完成的必修与选修备选 |
+| `curriculumTerm(term, firstYear)` | `src/utils/courseSuggestions.ts` 将通知学期 `YYYY-1/2` 和计划起始年对应到第 1–12 学期。无法推算时返回 `null`，有学期要求时需手动指定。 |
+| `suggestClasses(advice, semester, catalog, selected, campus)` | 同文件。用核查结果与本期目录按课号、课名及学分匹配，按校区过滤，排除时间不完整、已预选及已知冲突。返回 `picks`（最多 3 门，必修优先，选修扣除预选已覆盖学分）、`conflicts` 和 `pending`（无推荐时说明冲突与待核对的课程数）。 |
 | `termLabel(term, startYear?)` | 展示建议修读学期。传入学年时显示学年及上下学期 |
 | `mergeScheduleSlots(slots)` | 对每条记录的周次去重排序。仅去除类型、名称、星期、节次、地点、校区和周次都相同的重复记录，保留跨周换教室与不同周次的独立条目 |
 | `describeWeeks(weeks: number[]): string` | 去重排序并显示连续区间或单双周，空数组显示“待补周次” |
@@ -1042,6 +1088,7 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | 函数或类型 | 说明 |
 |---|---|
 | `parse_curriculum_pdf(data) -> Plan` | 从文字层提取课程、栏目选修学分目标、跨页模块说明和解析提示 |
+| `services/curriculum_execution.py` 的 `ExecutionReader.read_page(page)` 与 `finish(total)` | 跨页识别无框执行计划的学年、学期、课程、修读模块及学分要求，校验重复课号和页码连续性 |
 | `Plan.to_dict()` | 转换为培养计划预览响应字段 |
 | `CurriculumPdfError` | 解析错误，包括文件大小、页数、文档格式及无法识别课程 |
 
@@ -1187,6 +1234,9 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `services/reports.py` | 图片举报列表、状态筛选、驳回/处理与下架联动 |
 | `services/rate_limit.py` | Redis 滑动/固定窗口应用层限流辅助 |
 | `services/schedule_config.py` | 课表运营功能开关读写与默认值 |
+| `services/preselection.py`、`preselection_source.py`、`preselection_sheet.py` | 学期目录发布、加密预选、校方公开通知与工作簿解析 |
+| `services/preselection_portal.py`、`preselection_portal_html.py`、`preselection_archive.py` | 专用浏览器的通知筛选、校内同源附件下载、压缩包主表选择。内部无参异步函数 `collect()` 返回与公开来源相同的 `Draft`，不通过 HTTP 传入。 |
+| `services/preselection.py` 的 `sync(db, *, scheduled, url="", collect=None)` | 完成检查后返回 `{notice, note}`，未取得有效通知时 `notice` 为 `None`。定时检查未到间隔或已有进行中的任务时返回 `None`，手动请求遇到进行中的任务时抛出 `Conflict` |
 | `services/schedule_timing.py` | 1–24 节作息校验、时段边界规范化与教学周日历换算 |
 | `services/meal_times.py` | 教学周转日期、课程与日程忙闲合并、缓冲计算与候选推荐 |
 | `services/schedule_appointment.py` | 固定时间/多候选约定流转、冲突复核、日程写入与站内提醒 |

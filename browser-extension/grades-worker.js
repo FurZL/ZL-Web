@@ -110,7 +110,16 @@ async function enrollmentFromSite(m, sender, url) {
   if (m.type !== 'ENROLL_ACTION' || job.id !== m.id || job.owner !== m.owner) return;
   const tabId = Number(key.slice(prefix.length));
   if (m.action !== 'show') {
-    if (job.phase !== 'menu' || !job.courseDocument || !['category', 'search', 'expand', 'locate', 'enroll', 'refresh'].includes(m.action)) return;
+    if (job.phase !== 'menu' || !job.courseDocument) return;
+    if (m.action === 'review') {
+      // Bind this read to the current document under the lock, then wait for the table outside it.
+      const reviewResult = chrome.tabs.sendMessage(tabId, {
+        type: 'ENROLL_CONTROL', action: 'review', item: m.item, query: m.query,
+        term: m.term, schoolTerm: m.schoolTerm, category: m.category,
+      }, { documentId: job.courseDocument }).catch(() => null);
+      return { reviewResult };
+    }
+    if (!['category', 'search', 'expand', 'locate', 'enroll', 'refresh'].includes(m.action)) return;
     if (m.action === 'enroll') {
       const tab = await chrome.tabs.update(tabId, { active: true });
       await chrome.windows.update(tab.windowId, { focused: true });
@@ -265,6 +274,11 @@ async function handle(m, sender) {
       return { watch: true, canSubmit: !job.binding || job.menuVerified || !!m.student };
     }
     if (m.type === 'ENROLL_LEAVING' && job.courseDocument === sender.documentId) {
+      if (m.reason === 'account-changed') {
+        await tell(job, 'error', { reason: m.reason });
+        await finish(key, job);
+        return;
+      }
       await chrome.storage.session.set({ [key]: { ...job, courseDocument: null } });
       if (!await tell(job, 'reading')) await finish(key, job);
       return;
@@ -307,7 +321,8 @@ async function handle(m, sender) {
 chrome.runtime.onMessage.addListener((m, sender, respond) => {
   if (!m?.type?.startsWith('GRADE_') && !m?.type?.startsWith('ENROLL_') && !m?.type?.startsWith('PLAN_')) return;
   // Serialize the short transitions, including starts from different small-site tabs.
-  navigator.locks.request('grade-state', () => handle(m, sender)).then(v => respond(v ?? null), () => respond(null));
+  navigator.locks.request('grade-state', () => handle(m, sender))
+    .then(v => v?.reviewResult ?? v).then(v => respond(v ?? null), () => respond(null));
   return true;
 });
 chrome.tabs.onRemoved.addListener(tabId => {

@@ -55,9 +55,13 @@ class Plan:
     targets: dict[str, float] = field(default_factory=dict)
     notes: list[dict] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    start_year: int | None = None
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        result = asdict(self)
+        if self.start_year is None:
+            del result["start_year"]
+        return result
 
 
 def _text(value: str | None) -> str:
@@ -197,11 +201,14 @@ def _table_courses(table, rows, columns, context, page_number, plan):
 
 
 def parse_curriculum_pdf(data: bytes) -> Plan:
+    from app.services.curriculum_execution import ExecutionReader
+
     if len(data) > MAX_BYTES:
         raise CurriculumPdfError("PLAN_TOO_LARGE", "PDF 文件不能超过 10 MB")
     if not data.startswith(b"%PDF-"):
         raise CurriculumPdfError("PLAN_NOT_PDF", "请选择从教务系统保存的 PDF 文件")
     plan = Plan()
+    execution = ExecutionReader(plan)
     columns = {}
     context = dict(category="", nature="", module="")
     last_course_page = 0
@@ -219,10 +226,17 @@ def parse_curriculum_pdf(data: bytes) -> Plan:
                     raise CurriculumPdfError(
                         "PLAN_TOO_COMPLEX", "页面内容过多，请将培养计划表的页面另存为 PDF 后重试"
                     )
-                for table in page.find_tables():
+                tables = page.find_tables()
+                if not tables:
+                    execution.read_page(page)
+                for table in tables:
                     rows = table.extract()
                     header = _layout(table, rows)
                     if header:
+                        if plan.start_year:
+                            raise CurriculumPdfError(
+                                "PLAN_MULTIPLE", "课程表混用了不同版式，请分别导出每份计划"
+                            )
                         columns = header
                         above = (
                             page.crop((0, 0, page.width, table.bbox[1])) if table.bbox[1] else None
@@ -262,6 +276,7 @@ def parse_curriculum_pdf(data: bytes) -> Plan:
                     raise CurriculumPdfError(
                         "PLAN_TOO_MANY_COURSES", "请仅导入本人专业的一份培养计划"
                     )
+            execution.finish(len(pdf.pages))
     except CurriculumPdfError:
         raise
     except Exception as exc:

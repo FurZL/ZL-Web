@@ -21,6 +21,10 @@ class Settings(BaseSettings):
 
     # 基础
     app_env: str = Field(default="development", alias="APP_ENV")
+    preselection_sync_enabled: bool | None = Field(default=None, alias="PRESELECTION_SYNC_ENABLED")
+    preselection_index_url: str = Field(
+        default="https://jwc.zstu.edu.cn/", alias="PRESELECTION_INDEX_URL"
+    )
     app_name: str = Field(default="Furry ZJUT", alias="APP_NAME")
     debug: bool = Field(default=False, alias="DEBUG")
     secret_key: str = Field(default="replace-me", alias="SECRET_KEY")

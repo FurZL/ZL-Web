@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import EduCurriculum from '@/components/EduCurriculum.vue'
 import EduEnrollment from '@/components/EduEnrollment.vue'
@@ -7,6 +7,12 @@ import EduGrades from '@/components/EduGrades.vue'
 import CXScheduleImportManual from '@/components/schedule/CXScheduleImportManual.vue'
 import { isNativeApp } from '@/utils/native'
 import { schoolImportAvailable } from '@/utils/schoolSchedule'
+import { useAuthStore } from '@/stores/auth'
+import type { PlannedQuery } from '@/utils/preselection'
+import type { EnrollmentLink } from '@/utils/enrollmentReview'
+import type { CurriculumAdvice } from '@/utils/courseSuggestions'
+
+const EduPreselection = defineAsyncComponent(() => import('@/components/EduPreselection.vue'))
 
 type SystemCategory = 'school' | 'third-party'
 type SupportedSchool = 'zstu'
@@ -16,7 +22,14 @@ const STORAGE_KEY = 'zl-educlient-category'
 
 const route = useRoute()
 const nativeApp = isNativeApp()
-const courseQuery = ref<{ code: string }>()
+const auth = useAuthStore()
+const courseQuery = ref<PlannedQuery>()
+const planLoaded = ref(false)
+const planVisible = ref(false)
+const preselection = ref<{ openReview: () => Promise<void>; reviewing: boolean; stopReview: () => void }>()
+const enrollment = ref<{ link: EnrollmentLink }>()
+const curriculum = shallowRef<{ advice: CurriculumAdvice | null }>()
+const suggestionRequest = ref(0)
 
 const category = ref<SystemCategory>('school')
 const selectedSchool = ref<SupportedSchool>('zstu')
@@ -39,6 +52,10 @@ const thirdPartySystems: Array<{ id: ThirdPartySystem; name: string; desc: strin
 ]
 
 onMounted(() => {
+  if (route.query.plan === '1') {
+    void openPlan()
+    return
+  }
   const q = String(route.query.system || route.query.tab || '').toLowerCase()
   if (q === 'chaoxing' || q === 'third-party') {
     category.value = 'third-party'
@@ -59,6 +76,7 @@ onMounted(() => {
 })
 
 watch(category, (val) => {
+  courseQuery.value = undefined
   try {
     localStorage.setItem(STORAGE_KEY, val)
   } catch {
@@ -66,8 +84,42 @@ watch(category, (val) => {
   }
 })
 
-async function findCourse(query: string) {
-  courseQuery.value = { code: query }
+watch(() => route.query.plan, plan => {
+  if (plan === '1') void openPlan()
+})
+watch(() => auth.user?.id, () => {
+  courseQuery.value = undefined
+  suggestionRequest.value = 0
+}, { flush: 'sync' })
+
+function openSuggestions() {
+  suggestionRequest.value++
+  void openPlan()
+}
+
+async function openPlan() {
+  category.value = 'school'
+  planLoaded.value = planVisible.value = true
+  await nextTick()
+  document.getElementById('preselection')?.focus({ preventScroll: true })
+  document.getElementById('preselection')?.scrollIntoView({ block: 'start' })
+}
+function closePlan() {
+  preselection.value?.stopReview()
+  planVisible.value = false
+  document.getElementById('open-preselection')?.focus()
+}
+function openChecklist() {
+  // 首次加载会按保存记录自动切换到核对。已有面板则主动对齐跨设备版本。
+  void preselection.value?.openReview()
+  void openPlan()
+}
+function clearPlannedQuery() {
+  if (courseQuery.value?.planned) courseQuery.value = undefined
+}
+
+async function findCourse(query: string | PlannedQuery) {
+  courseQuery.value = typeof query === 'string' ? { code: query } : query
   await nextTick()
   document.getElementById('enrollment-heading')?.focus({ preventScroll: true })
   document.getElementById('enrollment-heading')?.scrollIntoView({ block: 'start' })
@@ -84,7 +136,7 @@ async function findCourse(query: string) {
         </span>
         <h1 class="mt-3 font-display text-2xl font-bold text-ink sm:text-4xl">啫喱教务助手</h1>
         <p class="mt-2 max-w-2xl text-sm leading-6 text-sub">
-          按你的学校教务类型选择对应工具：自有教务系统支持查成绩、培养计划与选课，第三方教务支持超星课表导入。
+          在校方教务中查看选课通知、预排课表、查成绩或核对培养计划。使用超星课表请切换到第三方教务。
         </p>
       </div>
       <RouterLink
@@ -178,13 +230,28 @@ async function findCourse(query: string) {
         </p>
       </div>
       <nav class="mb-6 flex flex-wrap gap-2" aria-label="教务功能">
+        <button id="open-preselection" type="button" class="link-sticker !bg-honey-soft"
+          :aria-expanded="planVisible" :aria-controls="planLoaded ? 'preselection' : undefined"
+          @click="planVisible ? closePlan() : openPlan()">选课通知与预排</button>
         <a href="#local-grades-heading" class="link-sticker">我的成绩</a>
         <a href="#curriculum" class="link-sticker">培养计划核查</a>
         <a href="#enrollment-heading" class="link-sticker">选课工具</a>
       </nav>
+    </template>
+
+    <div v-if="planLoaded && auth.user" v-show="category === 'school' && planVisible" id="preselection" :key="auth.user.id"
+      tabindex="-1" class="scroll-mt-24 mb-6">
+      <Suspense>
+        <EduPreselection ref="preselection" :advice="curriculum?.advice" :suggestion-request="suggestionRequest" :link="enrollment?.link"
+          @search="findCourse" @close="closePlan" @reset-query="clearPlannedQuery" />
+        <template #fallback><p class="text-sm text-sub" role="status">正在加载选课预排…</p></template>
+      </Suspense>
+    </div>
+
+    <template v-if="category === 'school' && selectedSchool === 'zstu'">
       <EduGrades />
-      <EduCurriculum @search="findCourse" />
-      <EduEnrollment :course-query="courseQuery" />
+      <EduCurriculum ref="curriculum" @search="findCourse" @recommend="openSuggestions" />
+      <EduEnrollment ref="enrollment" :course-query="courseQuery" :reviewing="preselection?.reviewing" @back-to-plan="openChecklist" @clear-plan="clearPlannedQuery" />
     </template>
 
     <!-- 第三方教务：超星课表 -->

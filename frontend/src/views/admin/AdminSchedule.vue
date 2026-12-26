@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { defineAsyncComponent, onMounted, ref } from 'vue'
 import { request } from '@/api/client'
+import { useAuthStore } from '@/stores/auth'
 import { fetchSiteConfig } from '@/composables/useSiteConfig'
 import { useDialog } from '@/composables/useDialog'
 import type { ScheduleConfig } from '@/types'
@@ -22,13 +23,15 @@ const error = ref('')
 const loading = ref(true)
 const saving = ref(false)
 const { showToast } = useDialog()
+const auth = useAuthStore()
+const AdminPreselection = defineAsyncComponent(() => import('@/components/AdminPreselection.vue'))
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
     const [settings, stats, records] = await Promise.all([
-      request<ScheduleConfig>({ method: 'GET', url: '/admin/schedule/config' }),
+      request<ScheduleConfig>({ method: 'GET', url: '/admin/schedule/config' }, { networkOnly: true }),
       request<Overview>({ method: 'GET', url: '/admin/schedule/overview' }),
       request<{ items: AuditItem[] }>({ method: 'GET', url: '/admin/schedule/audit' }),
     ])
@@ -92,6 +95,8 @@ onMounted(load)
         </dl>
         <p class="mt-3 text-sm text-sub">邀约：<span v-if="!Object.keys(overview.appointments_by_status).length">暂无记录</span><span v-for="(count, status) in overview.appointments_by_status" :key="status" class="mr-3">{{ statusLabels[status] ?? status }} {{ count }}</span></p>
       </section>
+
+      <AdminPreselection v-if="auth.isAdmin && auth.user && !error" :key="auth.user.id" />
 
       <section class="mt-8 border-t border-dashed border-ink/20 pt-6">
         <h2 class="font-display text-lg font-bold text-ink">功能设置</h2>

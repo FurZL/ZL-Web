@@ -94,6 +94,7 @@
 | `pages.ts` | 动态页面 API（公开读取 + 管理 CRUD/发布/下线/版本列表/回滚） |
 | `adminImages.ts` | 图片管理 API（统计/列表/审核/公开/标签/删除） |
 | `educlient.ts` | 读取与保存本人教务成绩快照，声明快照和七列成绩类型 |
+| `preselection.ts` | 在线读取通知、教学班目录和本人预选，按修订号保存 |
 | `curriculum.ts` | 将培养计划 PDF 以 multipart 交给预览接口 |
 
 #### src/types/ — 类型定义
@@ -195,6 +196,17 @@
 | `frontend/src/components/EduGrades.vue` | 本机同步授权、成绩学期筛选、汇总和 CSV 导出 |
 | `frontend/src/components/EduCurriculum.vue` | 扩展同步或 PDF 导入、学分进度、修读状态、建议以及按账号缓存 |
 | `frontend/src/components/EduEnrollment.vue` | 选课连接、课程分类/查询、教学班和本人确认交互 |
+| `frontend/src/components/EduPreselection.vue` | 通知与学期切换、课程筛选、试排周网格、账号清单与逐门带入查询 |
+| `frontend/src/components/AdminPreselection.vue` | 课表运营中的来源检查、补录表单、解析预览与发布确认 |
+| `frontend/src/components/preselection/ListedCapacity.vue` | 管理预览与预选清单共用的教学班表列容量，兼容未提供和零容量 |
+| `frontend/src/components/preselection/CourseSuggestions.vue` | 在预选中展示培养计划推荐、校区与学期选择、推荐理由和加课入口 |
+| `frontend/src/components/preselection/EnrollmentReview.vue` | 预选整表核对入口、学期检查、进度、停止与本页结果 |
+| `frontend/src/utils/enrollmentReview.ts` | 去重有效课号，按课号和教学班唯一匹配教务状态及字段差异 |
+| `frontend/src/utils/courseSuggestions.ts` | 换算计划学期，按核查结果、预选学分与时间冲突挑选本期教学班 |
+| `frontend/tests/courseSuggestions.test.mjs` | 用合成计划核对必修优先级、选修缺口、目录匹配、分班和冲突 |
+| `frontend/src/utils/preselection.ts` | 课程过滤、清单校验、有效时段和冲突周次计算、失效课程核对 |
+| `frontend/tests/preselection.test.mjs` | 合成课程的筛选、冲突、来源与所有权测试 |
+| `frontend/tests/preselection.browser.mjs` | 使用本地合成接口的移动与桌面浏览器预排、跨设备恢复、正式查询交接和刷新冲突回归 |
 | `frontend/src/lib/curriculum.ts` | 校方修读状态和成绩快照匹配、学分统计、建议排序 |
 | `frontend/src/lib/chaoxingPlug.ts`| 超星的课表解决方案，里面仅有一个export函数 |
 | `frontend/src/stores/gradeSync.ts` | 成绩同步授权桥接、快照读写和跨标签页更新 |
@@ -213,7 +225,7 @@
 | `browser-extension/grades-site.js` / `browser-extension/grades-school.js` | 小站成绩桥接、识别真实学校验证步骤及查询本人成绩 |
 | `browser-extension/enrollment-site.js` / `browser-extension/enrollment-school.js` | 转发经用户触发的选课操作，读取学校课程、教学班和提交结果 |
 | `browser-extension/curriculum-site.js` | 培养计划小站桥接、将文件解析结果反馈给扩展 |
-| `browser-extension/curriculum-teaching.js` / `browser-extension/curriculum-pdf.js` | 读取本人年级和专业、查找执行计划、限量读取同源 PDF |
+| `browser-extension/curriculum-teaching.js` / `browser-extension/curriculum-pdf.js` | 以年级和专业定位唯一执行计划，核对预览编号，限量读取同源预览 PDF 或附件 |
 | `browser-extension/curriculum-school.js` | 从学校个人学业情况页读取课程状态与学分要求 |
 | `browser-extension/package.py` | 生成前端静态下载的扩展 ZIP |
 | `browser-extension/portal-hook.js` | 仅在用户显式授权后捕获一次教务课表 JSON 响应；不改写请求、不读取凭据 |
@@ -226,7 +238,8 @@
 | `browser-extension/tests/capture-consent.test.cjs` | 验证未授权不读取、扩展后台拒绝未授权捕获及授权只能使用一次 |
 | `browser-extension/tests/local-grades.e2e.cjs` | 模拟学校页面，验证成绩同步、认证跳转、失败保留和账号隔离 |
 | `browser-extension/tests/local-enrollment.e2e.cjs` | 模拟学校页面，验证分类、搜索、单班确认、结果回显和过期目标 |
-| `browser-extension/tests/local-curriculum.e2e.cjs` | 模拟执行计划有附件及无附件，验证个人计划同步和浏览器缓存 |
+| `browser-extension/tests/local-review.e2e.cjs` | 用隔离 Edge 验证整表串行核对、学期保护、旧表、停止、提示框及零提交 |
+| `browser-extension/tests/local-curriculum.e2e.cjs` | Edge 扩展的预览框、同源及编号校验、附件与学业明细回退、预选草稿和刷新恢复测试，可接本机 PDF 解析接口 |
 | `browser-extension/README.md` | Edge / Chrome 本地安装、授权范围、使用步骤和格式兼容说明 |
 
 #### src/components/admin/ — 管理后台子组件
@@ -416,6 +429,7 @@
 | `captcha.py` | 人机验证端点（滑块挑战/校验，Redis 存储，token 一次性消耗） |
 | `admin_images.py` | 图片管理端点（列表/统计/审核/公开/标签/删除） |
 | `grade_snapshot.py` | 读取、写入本人私有成绩快照，校验账号、绑定和修订版本 |
+| `preselection.py` | 选课通知和预选读写、管理员检查、预览与审计发布接口 |
 | `curriculum.py` | 接收已登录用户提交的培养计划 PDF，返回解析预览 |
 
 ### app/core/ — 核心基础设施
@@ -449,6 +463,7 @@
 | `image.py` | StoredObject（对象存储元数据）、Image（公开图片）、ProfileImage（私有相册图片，新增默认 false 的 is_displayable 展示授权） |
 | `image_job.py` | 图片处理任务、重试状态与租约 |
 | `edu_grades.py` | 每个小站账号唯一的私有成绩快照、学校绑定摘要和修订版本 |
+| `preselection.py` | 学期课程目录、用户加密预选快照和同步状态模型 |
 | `profile_layout.py` | ProfileLayout 模型（JSONB 草稿、已发布块、主题、公开开关及时间戳，按用户唯一） |
 | `schedule.py` | Schedule（课表：stored_object_id、original_name、format、parsed_json、is_public、is_archived、sort_order、expires_at） |
 | `schedule_group.py` | ScheduleGroup（群组：名称、8 位邀请码、群主、open/approval）与 ScheduleGroupMember（角色、pending/active、成员共享课表 id） |
@@ -481,6 +496,12 @@
 | `audit.py` | 管理操作的同事务审计，白名单记录状态变化并隐藏正文与敏感值，写入前自动经 `audit_chain.py` 串行封签 |
 | `audit_chain.py` | 审计日志 `SHA3-256` 防篡改哈希链（PostgreSQL 咨询锁串行封签与全链完整性验证 `verify_audit_chain`） |
 | `edu_grades.py` | 教务成绩快照字段级 AEAD 加密（独立 HKDF 域 `aead:edu_grades:v1` + `user_id/school_binding` AAD 封装 JSONB 密文信封，透明兼容存量明文） |
+| `preselection.py` | 按学期维护目录和轮次，校验预选归属、版本与教学班，保存加密快照 |
+| `preselection_source.py` | 读取限定校方公开列表、通知和课程信息表，识别学年学期和轮次 |
+| `preselection_portal_html.py` | 解析教务平台通知可见字段，校验学期、日期、校内下载地址和文件名 |
+| `preselection_portal.py` | 通过专用浏览器访问教务通知和同源附件，识别登录失效并生成目录草稿 |
+| `preselection_archive.py` | 核对 ZIP 条目、中文文件名与学期，只在内存中读取唯一主课表 |
+| `preselection_sheet.py` | 限量读取 XLS、XLSX，归并教学班并转换节次和周次 |
 | `reports.py` | 图片举报分页查询、处理与下架，同事务更新状态并记录审计 |
 | `third_party_auth.py` | QQ / VDS 第三方登录与绑定服务（Redis state / PKCE code_verifier 与 pending 凭证、身份解析、绑定关系查询/解绑、OAuth 开关校验、会话签发） |
 | `passkey.py` | WebAuthn / Passkeys 业务服务（`py_webauthn` 注册/登录验签、Redis 一次性挑战、Android `apk-key-hash` Origin 校验、可选管理员 MFA 与恢复码管理） |
@@ -495,6 +516,7 @@
 | `schedule_text_import.py` | HTML/CSV 课表解析：识别「星期 × 节次」HTML 表格（含 rowspan/colspan、单双周、教室/校区），或按中英文表头别名解析 CSV；只内存解析，不保存原文 |
 | `schedule_service.py` | 按用户与请求标识去重建表，防止并发完成同一上传对象。负责本人编辑与版本冲突保护、课表架管理、上传、查询、可见性与删除，公开读取时脱敏个人日程并排除存档课表 |
 | `curriculum_pdf.py` | 解析培养计划文字层、跨页课程表、选修学分汇总及模块说明 |
+| `curriculum_execution.py` | 无框执行计划跨页识别、学期换算、方向模块合并及完整性核查 |
 | `schedule_group.py` | 课表群组服务：创建/邀请码加入/审批/退群/移除/解散、成员共享课表、逐人共同空闲/共同忙碌/单方忙碌/同教室统计，群内事件脱敏 |
 | `schedule_group_meeting.py` | 多成员真实日期/作息共同空闲计算与固定时间群组邀约 |
 | `schedule_config.py` | 课表功能开关默认值、严格输入校验及后端功能门控 |
@@ -534,6 +556,7 @@
 |---|---|
 | `__init__.py` | Python 包标记（空文件） |
 | `image_worker.py` | PostgreSQL 持久任务领取、租约续期、有限重试与 worker 生命周期 |
+| `preselection.py` | 按配置启动、停止选课通知定时检查 |
 | `README.md` | 图片 worker 的持久任务、租约、重试与资源约束说明 |
 
 ### app/repositories/ — 数据访问层
@@ -575,7 +598,8 @@
 | `versions/88e5c3214afd_private_grade_snapshots.py` | 新增按用户唯一的 `edu_grade_snapshots` |
 | `versions/c7a1e9b42d18_widen_third_party_tokens_to_text.py` | 将 `user_third_parties.access_token` 与 `refresh_token` 由 `VARCHAR(512)` 无锁扩列为 `TEXT` 以承载 AES-256-GCM AEAD 密文 |
 | `versions/d4f8c2a19e30_add_passkeys_and_recovery_codes.py` | 新建 `user_passkeys` 与 `user_recovery_codes` 表支撑 WebAuthn Passkeys 与可选管理员 MFA |
-| `versions/e9c3b7a14f52_add_audit_hash_chain.py` | 当前 head，为 `audit_logs` 增加 `chain_seq`、`prev_hash`、`entry_hash` 支撑 `SHA3-256` 防篡改哈希链 |
+| `versions/e9c3b7a14f52_add_audit_hash_chain.py` | 为 `audit_logs` 增加 `chain_seq`、`prev_hash`、`entry_hash` 支撑 `SHA3-256` 防篡改哈希链 |
+| `versions/3d41f907a621_course_preselection.py` | 当前 head，增加课程目录、私有预选、同步状态三表与初始检查状态 |
 
 ### scripts/ — 运维/测试脚本
 
@@ -585,6 +609,8 @@
 | `reconcile_image_jobs.py` | 默认只统计未入队图片；旧 Worker 完全停止后可显式执行幂等补偿 |
 | `encrypt_third_party_tokens.py` | 幂等回填脚本：将存量 `user_third_parties` 中的明文 OAuth 令牌加密升级为 `enc:v1:`（AES-256-GCM + AAD） |
 | `encrypt_edu_grades.py` | 幂等回填脚本：将存量 `edu_grade_snapshots.grades` 明文 JSONB 数组加密升级为 `AES-256-GCM + AAD` 密文信封 |
+| `check_preselection.py` | 只读试跑校方通知发现、附件链接下载和实际课程表解析，输出结果摘要 |
+| `sync_preselection_webvpn.py` | 专用教务浏览器登录、只读验收、单次发布和定时同步入口 |
 | `backfill_audit_chain.py` | 幂等回填脚本：按 `(created_at, id)` 顺序为存量 `audit_logs` 补齐 `SHA3-256` 哈希链并即刻验链 |
 | `cos_smoke_test.py` | COS 连通性冒烟测试（验证 SecretId/SecretKey/Bucket 配置正确） |
 | `setup_cos_cors.py` | 配置 COS 桶 CORS 规则（允许前端直传 PUT/POST，前端上传必需） |
@@ -611,8 +637,14 @@
 | `test_admin_audit.py` | 审计权限、管理操作覆盖、分页筛选、敏感字段保护与写入失败回滚集成测试 |
 | `test_admin_dashboard_reports.py` | 仪表盘、举报处理、账号权限和审计 PostgreSQL 集成测试 |
 | `test_schedule_parser.py` | 课表解析测试：ICS 时区/整日事件/COUNT/UNTIL/INTERVAL/重复单次事件合并/全局周基准/地点变体/无有效事件，以及 ZJUT TXT、HTML 表格 rowspan、CSV 表头别名与节次映射 |
-| `test_curriculum_pdf.py` | 培养计划 PDF 列匹配、跨页、模块说明和鉴权预览接口契约 |
+| `test_curriculum_pdf.py` | 有框与无框计划的列匹配、跨页、学年学期、方向去重、异常拒绝和鉴权预览接口契约 |
 | `test_grade_snapshot.py` | 本地 PostgreSQL 成绩快照测试，验证读写隔离、版本冲突和原子替换 |
+| `test_preselection.py` | PostgreSQL 回滚测试，覆盖管理权限与审计、预览发布、账号隔离、轮次更新与目录保留 |
+| `test_preselection_source.py` | 模拟校方网页和下载响应，验证来源限制、通知时间及异常 |
+| `test_preselection_portal_html.py` | 教务系统标题截断、学期、选课轮次和下载地址验证 |
+| `test_preselection_portal.py` | 专用目录、登录过期停机、Chromium 离线回放与同源附件解析测试 |
+| `test_preselection_archive.py` | 合成选课 ZIP 验证中文名称、主表选择、路径、压缩包损坏和限制 |
+| `test_preselection_sheet.py` | 合成 Excel 的多表头、时间、空值、隐私和大小边界回归 |
 | `test_image_processing.py` | 图片处理测试（WebP 生成/尺寸裁剪/防解压炸弹/非法文件拒绝） |
 | `test_image_jobs.py` | 图片任务事务、租约恢复、重试、权限和审计测试 |
 | `test_runtime_readiness.py` | PostgreSQL/Redis 就绪与失败响应测试 |
@@ -665,7 +697,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 默认 OpenAPI 的 149 个路径 / 174 个方法端点及函数索引，包括审计 SHA3-256 验链、WebAuthn Passkeys、原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览和课表导入 |
+| `API.md` | 默认 OpenAPI 的 155 个路径 / 181 个方法端点及函数索引，包括审计 SHA3-256 验链、WebAuthn Passkeys、原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览、课表导入和选课预排 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
 | `SECURITY.md` | 安全基线与加固台账（上线前 15 项检查清单、HKDF/AEAD、WebAuthn Passkeys、TLS 1.3 PQC、`age` 后量子备份、审计 `SHA3-256` 哈希链与 Android App Hybrid PQC） |
 | `UPDATE.md` | 开发进度与历史版本更新记录 |

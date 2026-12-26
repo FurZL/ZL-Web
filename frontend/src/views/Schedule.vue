@@ -1199,6 +1199,7 @@ async function compareGroupMember(payload: GroupComparePayload) {
         <span class="sticker mint"><span class="dot"></span>课表小工具</span>
         <h1 class="mt-3 font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">找个课搭子一起上课</h1>
         <p class="mt-2.5 max-w-xl text-sm leading-6 text-sub">把课表变成一张可以一起看的时间地图，找到共同空闲，也许还能发现同一间教室的偶遇。</p>
+        <RouterLink class="btn-sm mt-3 inline-flex" to="/educlient?system=zstu&amp;plan=1">选课通知与预选课表 →</RouterLink>
       </div>
       <div class="hidden rounded-2xl border-2 border-ink bg-honey-soft px-5 py-3 text-right shadow-[4px_5px_0_var(--shadow)] sm:block">
         <p class="text-[11px] font-hand text-sub">当前模式</p>

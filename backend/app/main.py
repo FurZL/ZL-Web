@@ -17,15 +17,19 @@ from app.core.logging import setup_logging
 from app.core.redis import close_redis
 from app.middleware import setup_middleware
 from app.workers.image_worker import start_workers, stop_workers
+from app.workers.preselection import preselection_worker
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
     await start_workers()
-    yield
-    await stop_workers()
-    await close_redis()
+    try:
+        async with preselection_worker():
+            yield
+    finally:
+        await stop_workers()
+        await close_redis()
 
 
 def create_app() -> FastAPI:

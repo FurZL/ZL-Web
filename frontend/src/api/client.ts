@@ -80,11 +80,13 @@ function sameSubject(token: string, owner: string) {
 api.interceptors.request.use((config) => {
   const token = getAccessToken()
   const url = config.url ?? ''
-  if (/^\/schedule\/(manual|upload-intent|upload-complete|pdf-preview|text-preview|mine)$/.test(url)) {
+  if (/^\/schedule\/(manual|upload-intent|upload-complete|pdf-preview|text-preview|mine)$/.test(url)
+    || /^\/(educlient|admin)\/preselection\//.test(url)) {
     const bound = config as typeof config & { scheduleOwner?: string }
     const current = getOfflineCacheUserId()
     bound.scheduleOwner ??= current ?? undefined
     if (bound.scheduleOwner && (bound.scheduleOwner !== current || (token && !sameSubject(token, bound.scheduleOwner)))) {
+      if (url.includes('/preselection/')) throw new Error('小站登录账号已变化，请刷新后重新打开预选。')
       throw new Error('小站登录账号已变化，已停止本次课表操作。请刷新页面后重新导入。')
     }
   }
