@@ -22,7 +22,7 @@ def _patch_vds_settings(
     base_url: str = "https://open-global.vdsentnet.com",
     authorize_url: str = "https://account.vds.pub/authorize",
     redirect_uri: str = "https://www.furzl.cn/oauth/vds",
-    scope: str = "openid email user:avatar",
+    scope: str = "openid email phone user:avatar",
 ) -> None:
     monkeypatch.setattr(settings, "vds_base_url", base_url)
     monkeypatch.setattr(settings, "vds_authorize_url", authorize_url)
@@ -69,7 +69,7 @@ def test_build_authorize_url_params(monkeypatch: pytest.MonkeyPatch):
     assert qs["client_id"] == ["vds-client-123"]
     assert qs["redirect_uri"] == ["https://www.furzl.cn/oauth/vds"]
     assert qs["response_type"] == ["code"]
-    assert qs["scope"] == ["openid email user:avatar"]
+    assert qs["scope"] == ["openid email phone user:avatar"]
     assert qs["state"] == ["state-abc"]
     assert qs["code_challenge"] == [challenge]
     assert qs["code_challenge_method"] == ["S256"]
@@ -109,7 +109,7 @@ async def test_exchange_code_success(monkeypatch: pytest.MonkeyPatch):
                     "token_type": "Bearer",
                     "expires_in": 3600,
                     "refresh_token": "ref-xyz",
-                    "scope": "openid email user:avatar",
+                    "scope": "openid email phone user:avatar",
                     "requestId": "req-1",
                 },
             )
@@ -124,6 +124,8 @@ async def test_exchange_code_success(monkeypatch: pytest.MonkeyPatch):
                     "username": "jellyfox",
                     "email": "fox@example.com",
                     "email_verified": True,
+                    "phone_number": "+8613800138000",
+                    "phone_number_verified": True,
                     "avatar_url": "https://cdn.example.com/a.png",
                     "iss": "https://open-global.vdsentnet.com",
                     "requestId": "req-2",
@@ -169,6 +171,8 @@ async def test_exchange_code_success(monkeypatch: pytest.MonkeyPatch):
         "username": "jellyfox",
         "email": "fox@example.com",
         "email_verified": True,
+        "phone_number": "+8613800138000",
+        "phone_number_verified": True,
         "avatar_url": "https://cdn.example.com/a.png",
         "iss": "https://open-global.vdsentnet.com",
     }

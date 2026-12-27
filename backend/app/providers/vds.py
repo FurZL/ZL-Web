@@ -19,6 +19,10 @@ _RAW_PROFILE_FIELDS = (
     "username",
     "email",
     "email_verified",
+    "phone",
+    "phone_verified",
+    "phone_number",
+    "phone_number_verified",
     "avatar_url",
     "iss",
 )

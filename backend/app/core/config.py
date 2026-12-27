@@ -149,7 +149,7 @@ class Settings(BaseSettings):
         default="https://www.furzl.cn/oauth/vds", alias="VDS_REDIRECT_URI"
     )
     vds_scope: str = Field(
-        default="openid email user:avatar", alias="VDS_SCOPE"
+        default="openid email phone user:avatar", alias="VDS_SCOPE"
     )
 
     # 验证码（OTP）

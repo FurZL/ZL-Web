@@ -1021,7 +1021,7 @@ QQ 接口入口：`https://graph.qq.com/oauth2.0/authorize`、`/token`、`/me`�
 |---|---|
 | `configured` | 是否配置 `VDS_APP_ID` 与 `VDS_APP_SECRET` |
 | `generate_pkce()` | 生成 PKCE `verifier` 与 43 位 `S256` `code_challenge` |
-| `build_authorize_url(state, code_challenge)` | 生成 `https://account.vds.pub/authorize` 地址（`VDS_AUTHORIZE_URL`），携带 `scope`（默认 `openid email user:avatar`）与 `code_challenge_method=S256` |
+| `build_authorize_url(state, code_challenge)` | 生成 `https://account.vds.pub/authorize` 地址（`VDS_AUTHORIZE_URL`），携带 `scope`（默认 `openid email phone user:avatar`）与 `code_challenge_method=S256` |
 | `exchange_code(code, code_verifier)` | 向 `https://open-global.vdsentnet.com/api/proxy/account/sso/token`（`client_secret_post`）换取令牌，再携带 Bearer Token 请求 `/sso/userinfo` 解析 `sub`、邮箱与头像 |
 
 VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oauth/vds`）。
