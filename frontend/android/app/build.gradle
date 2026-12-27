@@ -48,8 +48,8 @@ android {
     defaultConfig {
         applicationId "cn.furzl.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 2
-        versionName "1.0.1"
+        versionCode 3
+        versionName "1.0.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField "String", "EXPECTED_CERT_SHA256", "\"${integrityPubProps.getProperty('certSha256', '')}\""

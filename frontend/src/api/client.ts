@@ -9,8 +9,10 @@ import {
 } from './token'
 import { isAppMode, isNativeApp } from '@/utils/native'
 import {
-  isCacheableGet,
+  getAppFreshCacheTtlMs,
   getOfflineCacheUserId,
+  invalidateApiCacheForMutation,
+  isCacheableGet,
   markOfflineFallback,
   markOnline,
   readApiCache,
@@ -216,6 +218,17 @@ export async function request<T>(
     }
   }
 
+  // App 模式下对低频公开元数据命中短时新鲜缓存直接本地返回，减少切页重复在线获取
+  if (cacheable && isAppMode()) {
+    const freshTtl = getAppFreshCacheTtlMs(url)
+    if (freshTtl > 0) {
+      const cached = readApiCache<T>(url, config.params)
+      if (cached && Date.now() - cached.savedAt < freshTtl) {
+        return cached.data
+      }
+    }
+  }
+
   try {
     const effectiveConfig: AxiosRequestConfig =
       cacheable && isAppMode() && config.timeout === undefined
@@ -228,6 +241,8 @@ export async function request<T>(
     }
     if (cacheable) {
       writeApiCache(url, config.params, body.data)
+    } else if (method !== 'GET' && method !== 'HEAD') {
+      invalidateApiCacheForMutation(url)
     }
     markOnline()
     return body.data as T

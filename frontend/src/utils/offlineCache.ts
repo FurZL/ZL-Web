@@ -97,6 +97,65 @@ export function isCacheableGet(url: string): boolean {
   return true
 }
 
+/**
+ * App 模式下对低频变动的公开只读元数据启用短时新鲜本地直出（毫秒），减少切页与冷启动的重复在线拉取；
+ * 严格排除选课预排、课表、活动、图库、个人与管理接口，返回 0 表示始终在线拉取（断网再回退缓存）。
+ */
+export function getAppFreshCacheTtlMs(url: string): number {
+  const path = (url.split('?')[0] || '').replace(/\/+$/, '') || '/'
+  if (
+    path === '/site/public-config' ||
+    path === '/site/footer' ||
+    path === '/site/legal' ||
+    path === '/club/intro' ||
+    path === '/club/stats' ||
+    path === '/profile/members'
+  ) {
+    return 5 * 60 * 1000
+  }
+  return 0
+}
+
+/** 清除匹配接口前缀的本地缓存（用于显式强制刷新或写操作后的即时失效）。 */
+export function invalidateApiCachePrefix(urlPrefix: string): void {
+  try {
+    const toRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i)
+      if (!k || !k.startsWith(CACHE_PREFIX)) continue
+      const rest = k.slice(CACHE_PREFIX.length)
+      const pathIdx = rest.indexOf(':/')
+      const path = pathIdx >= 0 ? rest.slice(pathIdx + 1) : ''
+      if (path.startsWith(urlPrefix)) {
+        toRemove.push(k)
+      }
+    }
+    for (const k of toRemove) {
+      localStorage.removeItem(k)
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/** 写操作成功后自动失效相关公开元数据的新鲜缓存，确保修改立即可见。 */
+export function invalidateApiCacheForMutation(url: string): void {
+  const path = url.split('?')[0] || ''
+  if (path.startsWith('/admin/settings') || path.startsWith('/site/')) {
+    invalidateApiCachePrefix('/site/')
+  }
+  if (path.startsWith('/club/')) {
+    invalidateApiCachePrefix('/club/')
+  }
+  if (path.startsWith('/profile/') || path.startsWith('/admin/users')) {
+    invalidateApiCachePrefix('/profile/members')
+    invalidateApiCachePrefix('/club/stats')
+  }
+  if (path.startsWith('/events/') || path.startsWith('/admin/events') || path.startsWith('/images') || path.startsWith('/admin/images')) {
+    invalidateApiCachePrefix('/club/stats')
+  }
+}
+
 function stableParamsKey(params: unknown): string {
   if (!params || typeof params !== 'object') return ''
   const entries = Object.entries(params as Record<string, unknown>)
@@ -114,6 +173,7 @@ function buildCacheKey(url: string, params?: unknown): string {
   const isPublicEndpoint =
     url.startsWith('/site/') ||
     url.startsWith('/club/') ||
+    url === '/profile/members' ||
     url.startsWith('/announcements') ||
     url.startsWith('/pages/') ||
     url.startsWith('/images') ||

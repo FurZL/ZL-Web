@@ -6,7 +6,7 @@ param(
   [switch]$SkipWebBuild,
   [int]$MinSupportedVersionCode = 1,
   [string]$DownloadUrl = "https://www.furzl.cn/downloads/ZL-FUR-latest.apk",
-  [string]$ReleaseNotes = "v1.0.1：内置 4549 字常用鸿蒙字库零等待秒载、公开图库与头像原生磁盘缓存、全站离线优先课表与 Keystore 硬件加密"
+  [string]$ReleaseNotes = "v1.0.2：支持 Android 原生教务课表 PDF 导入、选课通知与预排、PixelSnow 雪花特效、全站静态资源与公开图片本地磁盘缓存优化及 axios 安全升级"
 )
 
 $ErrorActionPreference = "Stop"
