@@ -76,7 +76,7 @@ powershell -ExecutionPolicy Bypass -File frontend\android\scripts\build-release.
 可选参数：
 - `-SkipWebBuild`：跳过 `npm run cap:sync`，仅重签资源与重打 APK（适合只改了 Java 原生代码时加速）
 - `-ReleaseNotes "本次更新说明"`：写入后端发布清单的更新文案
-- `-DownloadUrl "https://www.furzl.cn/downloads/ZL-FUR-latest.apk"`：安装包下载地址
+- `-DownloadUrl "https://github.com/FurZL/ZL-Web/releases/download/app-v1.0.2/ZL-FUR-v1.0.2.apk"`：安装包下载地址（默认按当前 `versionName` 自动生成 GitHub Releases 对应版本直链）
 
 ### 3.3 一键脚本内部的 5 个阶段
 
