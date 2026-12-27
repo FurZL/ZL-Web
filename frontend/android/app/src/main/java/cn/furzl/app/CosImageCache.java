@@ -17,24 +17,30 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 公开 COS 图片（https://cos.ap-zl.furzl.cn/）原生持久化磁盘缓存：
- * - 仅缓存公开不可变图片资源（头像、图库缩略图/展示图、活动图），绝不触碰 api.furzl.cn 私有签名图片；
+ * 公开静态图片（https://cos.ap-zl.furzl.cn/ 与 https://www.furzl.cn/）原生持久化磁盘缓存：
+ * - 仅缓存白名单域名的公开不可变图片资源（头像、图库缩略图/展示图、活动图、站点 Logo），绝不触碰 api.furzl.cn 私有签名图片或非图片响应；
+ * - 禁止自动跟随重定向，防止跳转至非白名单域；
  * - 命中缓存时 ~1ms 本地直出，省去重复公网流量并支持离线浏览已看过图片；
  * - 采用原子重命名落盘、单图 8MB 上限与 80MB 后台 LRU 自动清理，严格遵循系统网络安全配置（TLS 1.3 + CT）。
  */
 public final class CosImageCache {
 
     private static final String TAG = "ZLFurImgCache";
-    private static final String ALLOWED_HOST = "cos.ap-zl.furzl.cn";
+    private static final Set<String> ALLOWED_HOSTS = Collections.unmodifiableSet(
+        new HashSet<>(Arrays.asList("cos.ap-zl.furzl.cn", "www.furzl.cn"))
+    );
     private static final String CACHE_DIR_NAME = "cos_img_cache_v1";
     private static final long MAX_CACHE_BYTES = 80L * 1024L * 1024L;
     private static final long TRIM_TARGET_BYTES = 64L * 1024L * 1024L;
@@ -89,7 +95,10 @@ public final class CosImageCache {
             return null;
         }
         String host = uri.getHost();
-        if (host == null || !ALLOWED_HOST.equalsIgnoreCase(host)) {
+        if (host == null || !ALLOWED_HOSTS.contains(host.toLowerCase(Locale.ROOT))) {
+            return null;
+        }
+        if ("www.furzl.cn".equalsIgnoreCase(host) && !looksLikeImagePath(uri.getPath())) {
             return null;
         }
 
@@ -130,7 +139,7 @@ public final class CosImageCache {
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(10000);
-            conn.setInstanceFollowRedirects(true);
+            conn.setInstanceFollowRedirects(false);
             conn.setRequestProperty("Accept", "image/webp,image/avif,image/*,*/*;q=0.8");
 
             int code = conn.getResponseCode();
@@ -253,6 +262,18 @@ public final class CosImageCache {
             String s = new String(raw, 0, n, StandardCharsets.UTF_8).trim();
             return s.startsWith("image/") ? s : "image/webp";
         }
+    }
+
+    private static boolean looksLikeImagePath(String path) {
+        if (path == null) return false;
+        String lower = path.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".png")
+            || lower.endsWith(".jpg")
+            || lower.endsWith(".jpeg")
+            || lower.endsWith(".webp")
+            || lower.endsWith(".avif")
+            || lower.endsWith(".gif")
+            || lower.endsWith(".ico");
     }
 
     private static String normalizeMime(String rawContentType, String urlStr) {

@@ -23,13 +23,17 @@
 | 6 活动系统 | 活动 / 报名 / 候补 / 签到 | ✅ 完成 |
 | 7 动态页面 | Schema 编辑器 / 发布 / 回滚 | ✅ 完成 |
 | 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | ✅ 已完成 TLS 1.3 `X25519MLKEM768` 源站加固、`age MLKEM768-X25519` 每日自动加密备份与审计日志 `SHA3-256` 防篡改哈希链 |
-| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC + Keystore + 全站离线优先 | ✅ `v1.0.1`（`versionCode 2`）正式签名包已内置 4549 字常用鸿蒙字库与 COS 图片磁盘缓存，Android 15 模拟器实测通过 |
+| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC + Keystore + 全站离线优先 | ✅ `v1.0.2`（`versionCode 3`）正式签名包已含原生教务导入、选课预排、PixelSnow、全站本地缓存与公开图片预缓存，Android 15 模拟器实测通过 |
 
 ---
 
 ## 变更记录
 
 ### 2026-12
+
+- **2026-12-27：Android App 升级至 `v1.0.2`（`versionCode 3`）— 新功能合入与全站资源本地缓存深化**：
+  - 完整整合主线最新功能：Android 原生教务课表 PDF 导入（`:timetable` 隔离进程 + `ScheduleImportPlugin`）、选课通知与预排、超星课表入口、`PixelSnow` 雪花特效与 `axios 1.23.0` 安全升级。
+  - 深化 App 端本地缓存减少在线获取：`useSiteConfig.ts` 冷启动 0ms 同步回填上次本地缓存的公开站点配置（含雪花与课表开关）；App 模式下对低频公开元数据（`/site/public-config`、`/site/footer`、`/site/legal`、`/club/intro`、`/club/stats`、`/profile/members`）启用 5 分钟本地新鲜直出并在写操作后自动失效；`CosImageCache.java` 扩展覆盖 `cos.ap-zl.furzl.cn` 与 `www.furzl.cn` 公开静态图片并禁用跨站重定向；`offlineWarmup.ts` 补齐站点配置/页脚/成员墙/群组预热及非省流量模式下至多 24 张公开缩略图与头像后台落盘预缓存（严格排除选课预排与私有图片）。
 
 - **2026-12-26 · 预选清单核对教务**
   - 电脑端教务助手 0.6.0 在本人点击后按课号串行查询。预选清单显示已选、已满、可选、待核对、学校余量及字段变更提示，可随时停止。正式选课保留原有逐班确认。
