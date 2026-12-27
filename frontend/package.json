@@ -20,7 +20,7 @@
     "@capacitor/haptics": "^9.0.0",
     "@capacitor/preferences": "^9.0.2",
     "@capacitor/status-bar": "^9.0.2",
-    "axios": "^1.7.2",
+    "axios": "^1.23.0",
     "pinia": "^2.1.7",
     "vue": "^3.4.27",
     "vue-router": "^4.3.2"
