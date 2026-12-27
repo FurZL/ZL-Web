@@ -61,6 +61,19 @@ class User(TimestampMixin, Base):
     )
     register_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     last_login_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # VDS 第三方账号资料与使用偏好
+    vds_uid: Mapped[str | None] = mapped_column(
+        String(128), unique=True, nullable=True, index=True
+    )
+    vds_nickname: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    vds_username: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    vds_avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    use_vds_nickname: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    use_vds_avatar: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
 
 
 class UserSession(Base):

@@ -134,21 +134,65 @@ class VdsOAuthProvider:
         if not provider_user_id:
             raise OAuthError("VDS_USERINFO_FAILED", "获取 VDS 身份标识失败", status_code=502)
 
+        vds_nickname_raw = info.get("name") or info.get("nickname")
+        vds_nickname = str(vds_nickname_raw).strip()[:128] if vds_nickname_raw else None
+        vds_username_raw = info.get("username") or info.get("preferred_username")
+        vds_username = str(vds_username_raw).strip()[:128] if vds_username_raw else None
+
+        email_raw = info.get("email")
+        email = str(email_raw).strip().lower() if email_raw else None
+        if email and ("@" not in email or len(email) > 255):
+            email = None
+        email_verified = bool(email and info.get("email_verified") is True)
+
+        phone_raw = info.get("phone_number") or info.get("phone")
+        phone: str | None = None
+        if phone_raw:
+            from app.services.auth import _normalize_phone
+
+            normalized = _normalize_phone(str(phone_raw))
+            phone = normalized[:32] if normalized else None
+        phone_verified = bool(
+            phone
+            and (
+                info.get("phone_number_verified") is True
+                or info.get("phone_verified") is True
+            )
+        )
+
         nickname_raw = (
             info.get("nickname")
             or info.get("name")
             or info.get("username")
-            or info.get("email")
+            or email
             or f"VDS用户({provider_user_id})"
         )
         nickname = str(nickname_raw).strip() or f"VDS用户({provider_user_id})"
-        avatar_url = info.get("avatar_url") or None
+
+        avatar_raw = info.get("avatar_url") or info.get("picture")
+        avatar_url: str | None = None
+        if isinstance(avatar_raw, str):
+            candidate = avatar_raw.strip()
+            if (
+                candidate
+                and len(candidate) <= 500
+                and candidate.lower().startswith(("https://", "http://"))
+                and not any(ord(c) < 32 or ord(c) == 127 for c in candidate)
+            ):
+                avatar_url = candidate
+
         sanitized_profile = {k: info.get(k) for k in _RAW_PROFILE_FIELDS if k in info}
 
         return {
             "provider_user_id": provider_user_id,
             "unionid": None,
             "nickname": nickname,
+            "vds_nickname": vds_nickname,
+            "vds_username": vds_username,
+            "email": email,
+            "email_verified": email_verified,
+            "phone": phone,
+            "phone_verified": phone_verified,
             "avatar_url": avatar_url,
             "access_token": access_token,
             "refresh_token": token_data.get("refresh_token"),

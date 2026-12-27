@@ -81,17 +81,25 @@ async def complete_avatar_upload(
             logger.warning("删除旧头像失败 key=%s", old_key, exc_info=True)
 
     user.avatar_url = object_key
+    user.use_vds_avatar = False
     await db.commit()
     await db.refresh(user)
     return {"avatar_url": get_avatar_public_url(user)}
 
 
-def get_avatar_public_url(user: User) -> str | None:
-    """从 object_key 生成公开 URL。"""
+def get_custom_avatar_public_url(user: User) -> str | None:
+    """获取用户自定义/上传头像的公开 URL（不含 VDS 头像覆盖）。"""
     if not user.avatar_url or not user.avatar_url.startswith("public/avatars/"):
-        return user.avatar_url  # 兼容旧的外部 URL
+        return user.avatar_url
     storage = get_storage_provider()
     return storage.public_url(storage.bucket, user.avatar_url)
+
+
+def get_avatar_public_url(user: User) -> str | None:
+    """生成当前生效头像公开 URL：开启使用 VDS 头像时优先返回 VDS 头像。"""
+    if getattr(user, "use_vds_avatar", False) and getattr(user, "vds_avatar_url", None):
+        return user.vds_avatar_url
+    return get_custom_avatar_public_url(user)
 
 
 async def delete_avatar(db: AsyncSession, *, user: User) -> None:

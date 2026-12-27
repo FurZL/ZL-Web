@@ -67,6 +67,13 @@ async def get_me(user: User = Depends(get_current_user)):
         "email": user.email,
         "bio": user.bio or "",
         "avatar_url": avatar_service.get_avatar_public_url(user),
+        "custom_avatar_url": avatar_service.get_custom_avatar_public_url(user),
+        "vds_uid": getattr(user, "vds_uid", None),
+        "vds_nickname": getattr(user, "vds_nickname", None),
+        "vds_username": getattr(user, "vds_username", None),
+        "vds_avatar_url": getattr(user, "vds_avatar_url", None),
+        "use_vds_nickname": bool(getattr(user, "use_vds_nickname", False)),
+        "use_vds_avatar": bool(getattr(user, "use_vds_avatar", False)),
         "role": user.role,
         "status": user.status,
     })
@@ -115,6 +122,8 @@ class ProfileUpdateRequest(BaseModel):
     display_name: str | None = None
     bio: str | None = None
     avatar_url: str | None = None
+    use_vds_avatar: bool | None = None
+    use_vds_nickname: bool | None = None
 
 
 @router.put("/me")
@@ -131,6 +140,8 @@ async def update_me(
                 detail={"code": "INVALID_NAME", "message": "昵称不能为空且不超过 64 字"},
             )
         user.display_name = name
+        if getattr(user, "vds_nickname", None) and name != getattr(user, "vds_nickname", None):
+            user.use_vds_nickname = False
     if body.bio is not None:
         user.bio = body.bio[:500] or None
     if body.avatar_url is not None:
@@ -144,6 +155,16 @@ async def update_me(
                     detail={"code": "INVALID_AVATAR_URL", "message": "头像地址格式无效"},
                 )
             user.avatar_url = avatar
+            user.use_vds_avatar = False
+    if body.use_vds_avatar is not None:
+        if body.use_vds_avatar and not getattr(user, "vds_avatar_url", None):
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "NO_VDS_AVATAR", "message": "当前账号尚未保存可用的 VDS 头像"},
+            )
+        user.use_vds_avatar = bool(body.use_vds_avatar)
+    if body.use_vds_nickname is not None:
+        user.use_vds_nickname = bool(body.use_vds_nickname)
 
     await db.commit()
     await db.refresh(user)
@@ -154,6 +175,13 @@ async def update_me(
         "email": user.email,
         "bio": user.bio or "",
         "avatar_url": avatar_service.get_avatar_public_url(user),
+        "custom_avatar_url": avatar_service.get_custom_avatar_public_url(user),
+        "vds_uid": getattr(user, "vds_uid", None),
+        "vds_nickname": getattr(user, "vds_nickname", None),
+        "vds_username": getattr(user, "vds_username", None),
+        "vds_avatar_url": getattr(user, "vds_avatar_url", None),
+        "use_vds_nickname": bool(getattr(user, "use_vds_nickname", False)),
+        "use_vds_avatar": bool(getattr(user, "use_vds_avatar", False)),
         "role": user.role,
         "status": user.status,
     })

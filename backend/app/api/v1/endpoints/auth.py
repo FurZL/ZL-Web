@@ -160,10 +160,13 @@ async def register(
             detail={"code": "REGISTRATION_CLOSED", "message": "当前暂不开放注册，请关注公告"},
         )
 
+    email_verified = False
+    phone_verified = False
     # 根据配置决定是否校验邮箱验证码
     if reg_cfg.get("require_email_verification", True):
         try:
             await verify_otp(db, target=body.email, purpose="register", code=body.email_code)
+            email_verified = True
         except OtpError as exc:
             raise error_to_http(exc)
 
@@ -171,6 +174,7 @@ async def register(
     if reg_cfg.get("require_phone_verification", True):
         try:
             await verify_otp(db, target=body.phone, purpose="register", code=body.phone_code)
+            phone_verified = True
         except OtpError as exc:
             raise error_to_http(exc)
 
@@ -188,6 +192,8 @@ async def register(
             terms_version=body.terms_version,
             privacy_version=body.privacy_version,
             register_ip=get_client_ip(request),
+            email_verified=email_verified,
+            phone_verified=phone_verified,
         )
     except AuthError as exc:
         raise error_to_http(exc)

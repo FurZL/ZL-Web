@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_client_ip, get_current_user
+from app.api.deps import get_client_ip, get_current_user, rate_limit
 from app.api.response import error_to_http, ok
 from app.api.v1.endpoints.auth import _set_refresh_cookie, _wants_body_refresh
 from app.api.v1.endpoints.captcha import check_verification_token
@@ -27,9 +27,31 @@ class OauthStartRequest(BaseModel):
 
 class OauthBindRequest(BaseModel):
     oauth_token: str
-    account: str
+    account: str = ""
     password: str
+    use_matched_account: bool = False
     verification_token: str | None = None
+
+
+class OauthVdsRegisterRequest(BaseModel):
+    oauth_token: str
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=8, max_length=128)
+    password_confirm: str = Field(default="")
+    use_vds_nickname: bool = False
+    display_name: str = Field(default="", max_length=64)
+    use_vds_avatar: bool = False
+    email: str = Field(default="")
+    email_code: str = Field(default="")
+    phone: str = Field(default="")
+    phone_code: str = Field(default="")
+    applied_role: str | None = Field(default=None)
+    application_reason: str | None = None
+    application_portfolio: str | None = None
+    terms_accepted: bool = False
+    privacy_accepted: bool = False
+    terms_version: str = Field(default="", max_length=32)
+    privacy_version: str = Field(default="", max_length=32)
 
 
 def _validate_return_to(value: str | None) -> str | None:
@@ -180,6 +202,7 @@ async def oauth_bind(
     request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
+    _: None = Depends(rate_limit("oauth_bind", 15, 60)),
 ):
     if provider not in oauth_service.SUPPORTED_PROVIDERS:
         raise HTTPException(
@@ -197,7 +220,45 @@ async def oauth_bind(
             oauth_token=body.oauth_token,
             account=body.account,
             password=body.password,
+            use_matched_account=body.use_matched_account,
             expected_provider=provider,
+            client_ip=get_client_ip(request),
+        )
+    except OAuthError as exc:
+        raise error_to_http(exc)
+    _attach_oauth_refresh(request, response, result)
+    return ok(result)
+
+
+@router.post("/vds/register")
+async def oauth_vds_register(
+    body: OauthVdsRegisterRequest,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(rate_limit("oauth_register", 10, 60)),
+):
+    try:
+        result = await oauth_service.register_with_vds(
+            db,
+            oauth_token=body.oauth_token,
+            username=body.username,
+            password=body.password,
+            password_confirm=body.password_confirm,
+            use_vds_nickname=body.use_vds_nickname,
+            display_name=body.display_name,
+            use_vds_avatar=body.use_vds_avatar,
+            email=body.email,
+            email_code=body.email_code,
+            phone=body.phone,
+            phone_code=body.phone_code,
+            applied_role=body.applied_role,
+            application_reason=body.application_reason,
+            application_portfolio=body.application_portfolio,
+            terms_accepted=body.terms_accepted,
+            privacy_accepted=body.privacy_accepted,
+            terms_version=body.terms_version,
+            privacy_version=body.privacy_version,
             client_ip=get_client_ip(request),
         )
     except OAuthError as exc:

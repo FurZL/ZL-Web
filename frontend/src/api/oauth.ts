@@ -44,6 +44,7 @@ export function bindOauthWithAccount(
   account: string,
   password: string,
   verificationToken: string,
+  useMatchedAccount = false,
 ) {
   return request<OauthResolveResult>({
     method: 'POST',
@@ -52,8 +53,38 @@ export function bindOauthWithAccount(
       oauth_token: oauthToken,
       account,
       password,
+      use_matched_account: useMatchedAccount,
       verification_token: verificationToken,
     },
+  })
+}
+
+export interface VdsRegisterPayload {
+  oauth_token: string
+  username: string
+  password: string
+  password_confirm: string
+  use_vds_nickname: boolean
+  display_name: string
+  use_vds_avatar: boolean
+  email: string
+  email_code: string
+  phone: string
+  phone_code: string
+  applied_role: string | null
+  application_reason: string | null
+  application_portfolio: string | null
+  terms_accepted: boolean
+  privacy_accepted: boolean
+  terms_version: string
+  privacy_version: string
+}
+
+export function registerWithVds(payload: VdsRegisterPayload) {
+  return request<OauthResolveResult>({
+    method: 'POST',
+    url: '/auth/oauth/vds/register',
+    data: payload,
   })
 }
 

@@ -183,7 +183,8 @@ QQ（`QQ_APP_ID` / `QQ_APP_KEY`）与 VDS 账户（`VDS_APP_ID` / `VDS_APP_SECRE
 | POST | `/auth/oauth/{provider}/start` | 无 + 人机验证 | 发起第三方登录，返回 `{authorize_url}`；`provider` 支持 `qq`、`vds`；当 `Origin` 命中 `NATIVE_APP_ORIGINS` 时自动为 `state` 添加 `app_` 前缀以触发网页端 `furzl://` 深链唤回 |
 | POST | `/auth/oauth/{provider}/bind-start` | Bearer + 人机验证 | 已登录用户发起账号绑定，返回 `{authorize_url}`（原生 App 来源同样附加 `app_` 前缀） |
 | GET | `/auth/oauth/{provider}/callback` | 无 | 第三方回调：消费 `state`，换取用户身份。登录模式下已绑定返回 `{bound:true,user,access_token,return_to}` 并写入 Refresh Cookie（原生 App 来源 + `X-Auth-Transport: body` 时同步返回 `refresh_token`）；已登录绑定模式下返回 `{bound:true,provider,user,return_to}`；未绑定时返回 `{bound:false,oauth_token,provider,nickname,return_to}`（其中 `user` 与 `/auth/login` 同构，包含 `uid`） |
-| POST | `/auth/oauth/{provider}/bind` | 人机验证 | 未绑定第三方账号用本站账号密码完成绑定并登录；请求 `{oauth_token,account,password,verification_token}`，同一 `oauth_token` 连续输错密码 5 次后临时凭证失效（原生 App 来源 + `X-Auth-Transport: body` 时响应体返回 `refresh_token`） |
+| POST | `/auth/oauth/{provider}/bind` | 人机验证 | 未绑定第三方账号用本站账号密码完成绑定并登录；请求 `{oauth_token,account,password,use_matched_account?,verification_token}`，支持 `use_matched_account=true` 直接校验匹配账号密码，同一 `oauth_token` 连续输错密码 5 次后临时凭证失效 |
+| POST | `/auth/oauth/vds/register` | 无（校验 `oauth_token` 与联系方式 OTP） | 使用 VDS `oauth_token` 完成 4 步辅助注册（含 `use_vds_nickname`/`use_vds_avatar` 偏好、联系方式唯一性与验证校验、防并发重放），创建用户与绑定并建立登录会话 |
 
 `start` / `bind-start` 请求体为 `{verification_token, return_to?}`。`return_to` 只允许站内绝对路径（必须以 `/` 开头且不能是 `//`），否则返回 400 `INVALID_RETURN_TO`。回调参数为 `code` 与 `state`。
 
@@ -749,7 +750,8 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `startOauthLogin(provider, verificationToken, returnTo?)` | `(OauthProviderId, string, string?) => Promise<{authorize_url}>` | `POST /auth/oauth/{provider}/start` |
 | `startOauthBind(provider, verificationToken, returnTo?)` | `(OauthProviderId, string, string?) => Promise<{authorize_url}>` | `POST /auth/oauth/{provider}/bind-start` |
 | `exchangeOauthCallback(provider, code, state)` | `(OauthProviderId, string, string) => Promise<OauthResolveResult>` | `GET /auth/oauth/{provider}/callback` |
-| `bindOauthWithAccount(provider, oauthToken, account, password, verificationToken)` | `(OauthProviderId, string, string, string, string) => Promise<OauthResolveResult>` | `POST /auth/oauth/{provider}/bind` |
+| `bindOauthWithAccount(provider, oauthToken, account, password, verificationToken, useMatchedAccount?)` | `(OauthProviderId, string, string, string, string, boolean?) => Promise<OauthResolveResult>` | `POST /auth/oauth/{provider}/bind` |
+| `registerWithVds(payload)` | `(VdsRegisterPayload) => Promise<OauthResolveResult>` | `POST /auth/oauth/vds/register` |
 | `startQqLogin(verificationToken, returnTo?)` / `startVdsLogin(...)` | `(string, string?) => Promise<{authorize_url}>` | 对应 `startOauthLogin` 快捷封装 |
 | `startQqBind(verificationToken, returnTo?)` / `startVdsBind(...)` | `(string, string?) => Promise<{authorize_url}>` | 对应 `startOauthBind` 快捷封装 |
 | `exchangeQqCallback(code, state)` | `(string, string) => Promise<OauthResolveResult>` | 对应 `exchangeOauthCallback('qq', ...)` 兼容封装 |

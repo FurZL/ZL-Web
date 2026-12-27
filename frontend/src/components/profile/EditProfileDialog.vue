@@ -21,10 +21,17 @@ const cropFile = ref<File | null>(null)
 const croppedBlob = ref<Blob | null>(null)
 const croppedPreviewUrl = ref('')
 const avatarUploading = ref(false)
+const vdsAvatarUrl = ref<string | null>(null)
+const customAvatarUrl = ref<string | null>(null)
+const useVdsAvatar = ref(false)
 
-const currentAvatar = computed(() => croppedPreviewUrl.value || auth.user?.avatar || '')
+const currentAvatar = computed(() => {
+  if (croppedPreviewUrl.value) return croppedPreviewUrl.value
+  if (useVdsAvatar.value && vdsAvatarUrl.value) return vdsAvatarUrl.value
+  return customAvatarUrl.value ?? (!useVdsAvatar.value ? '' : auth.user?.avatar || '')
+})
 
-watch(() => props.show, (val) => {
+watch(() => props.show, async (val) => {
   if (val) {
     editName.value = auth.user?.displayName ?? ''
     editBio.value = auth.user?.bio ?? ''
@@ -34,6 +41,25 @@ watch(() => props.show, (val) => {
     if (croppedPreviewUrl.value) {
       URL.revokeObjectURL(croppedPreviewUrl.value)
       croppedPreviewUrl.value = ''
+    }
+    try {
+      const me = await request<{
+        display_name: string
+        bio: string
+        avatar_url: string | null
+        custom_avatar_url: string | null
+        vds_avatar_url: string | null
+        use_vds_avatar: boolean
+      }>({ method: 'GET', url: '/profile/me' })
+      editName.value = me.display_name || editName.value
+      editBio.value = me.bio || ''
+      vdsAvatarUrl.value = me.vds_avatar_url || null
+      customAvatarUrl.value = me.custom_avatar_url || null
+      useVdsAvatar.value = Boolean(me.use_vds_avatar && me.vds_avatar_url)
+    } catch {
+      customAvatarUrl.value = auth.user?.avatar || null
+      vdsAvatarUrl.value = null
+      useVdsAvatar.value = false
     }
   }
 })
@@ -65,6 +91,7 @@ function onFileChange(e: Event) {
 function onCropConfirm(blob: Blob) {
   cropShow.value = false
   croppedBlob.value = blob
+  useVdsAvatar.value = false
   if (croppedPreviewUrl.value) URL.revokeObjectURL(croppedPreviewUrl.value)
   croppedPreviewUrl.value = URL.createObjectURL(blob)
 }
@@ -72,6 +99,16 @@ function onCropConfirm(blob: Blob) {
 function onCropCancel() {
   cropShow.value = false
   cropFile.value = null
+}
+
+function onToggleVdsAvatar() {
+  if (useVdsAvatar.value) {
+    croppedBlob.value = null
+    if (croppedPreviewUrl.value) {
+      URL.revokeObjectURL(croppedPreviewUrl.value)
+      croppedPreviewUrl.value = ''
+    }
+  }
 }
 
 async function uploadAvatar() {
@@ -140,7 +177,11 @@ async function saveProfile() {
     await request({
       method: 'PUT',
       url: '/profile/me',
-      data: { display_name: editName.value.trim(), bio: editBio.value.trim() },
+      data: {
+        display_name: editName.value.trim(),
+        bio: editBio.value.trim(),
+        ...(vdsAvatarUrl.value ? { use_vds_avatar: useVdsAvatar.value } : {}),
+      },
     })
     await auth.fetchMe()
     emit('close')
@@ -176,6 +217,26 @@ async function saveProfile() {
           </div>
           <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" class="hidden" @change="onFileChange" />
           <p v-if="croppedBlob" class="text-xs text-primary-700">已裁剪为 128×128，保存时上传</p>
+
+          <!-- VDS 头像切换（保留原始 VDS 头像 URL，关闭不删除） -->
+          <label
+            v-if="vdsAvatarUrl"
+            class="mt-1 w-full flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#C4D6D0] bg-cream/70 px-3.5 py-2.5 cursor-pointer hover:bg-cream transition"
+          >
+            <div class="flex items-center gap-2.5 min-w-0">
+              <img :src="vdsAvatarUrl" alt="" class="w-8 h-8 rounded-full object-cover border border-ink/20 shrink-0" />
+              <div class="min-w-0">
+                <p class="text-xs font-semibold text-ink">使用 VDS 头像</p>
+                <p class="text-[11px] text-sub truncate">关闭后仍保留 VDS 头像，随时可重新开启</p>
+              </div>
+            </div>
+            <input
+              v-model="useVdsAvatar"
+              type="checkbox"
+              class="w-4 h-4 rounded border-[#C4D6D0] text-primary focus:ring-primary shrink-0"
+              @change="onToggleVdsAvatar"
+            />
+          </label>
         </div>
 
         <div class="mt-5 space-y-4">

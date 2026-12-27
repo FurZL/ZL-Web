@@ -423,13 +423,36 @@ export interface OauthProvidedUser {
   bio: string
 }
 
+export interface VdsOauthProfile {
+  vds_uid: string
+  vds_nickname: string | null
+  vds_username: string | null
+  vds_avatar_url: string | null
+  email: string | null
+  email_verified: boolean
+  email_taken: boolean
+  phone: string | null
+  phone_verified: boolean
+  phone_taken: boolean
+}
+
+export interface MatchedAccountPreview {
+  uid: number
+  display_name: string
+  avatar_url: string | null
+}
+
 export interface OauthResolveResult {
   bound: boolean
+  registered?: boolean
   user?: OauthProvidedUser
   oauth_token?: string
   provider?: string
   nickname?: string
   return_to?: string
+  match_status?: 'none' | 'matched' | 'conflict'
+  matched_account?: MatchedAccountPreview | null
+  vds_profile?: VdsOauthProfile | null
   access_token?: string
   refresh_token?: string
   token_type?: string

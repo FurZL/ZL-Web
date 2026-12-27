@@ -145,9 +145,12 @@ async def register_user(
     terms_version: str = "",
     privacy_version: str = "",
     register_ip: str | None = None,
+    email_verified: bool = False,
+    phone_verified: bool = False,
 ) -> User:
     email = email.lower().strip() if email else ""
     phone = _normalize_phone(phone) or None
+    now = datetime.now(UTC)
 
     if await _username_exists(db, username):
         raise AuthError("USERNAME_TAKEN", "用户名已被占用")
@@ -160,7 +163,9 @@ async def register_user(
         username=username,
         display_name=display_name,
         email=email,
+        email_verified_at=now if (email and email_verified) else None,
         phone_e164=phone,
+        phone_verified_at=now if (phone and phone_verified) else None,
         hashed_password=hash_password(password),
         role="member",
         applied_role=applied_role,
@@ -222,6 +227,8 @@ async def _phone_exists(db: AsyncSession, phone: str) -> bool:
 # ---------- 登录 ----------
 
 def _get_avatar_url(user: User) -> str | None:
+    if getattr(user, "use_vds_avatar", False) and getattr(user, "vds_avatar_url", None):
+        return user.vds_avatar_url
     if not user.avatar_url:
         return None
     if not user.avatar_url.startswith("public/avatars/"):
