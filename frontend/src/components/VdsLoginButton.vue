@@ -80,8 +80,8 @@ async function onCaptchaVerified(token: string) {
   <template v-if="configLoaded && oauthConfig.enabled && oauthConfig.vds_enabled">
     <button
       type="button"
-      aria-label="VDS 账户登录"
-      title="使用 VDS 账户登录"
+      aria-label="兽频道 VDS账户登录"
+      title="使用 兽频道 VDS账户登录"
       :disabled="pending"
       :class="[
         block ? 'w-full' : '',
@@ -89,21 +89,14 @@ async function onCaptchaVerified(token: string) {
       ]"
       @click="handleClick"
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.9"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        class="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-primary-700"
+      <img
+        src="https://www.vds.pub/vds-navigation/v1/assets/fursuit.png"
+        alt=""
+        class="h-5 w-5 sm:h-6 sm:w-6 shrink-0 object-contain rounded-sm brightness-0 opacity-85"
         aria-hidden="true"
-      >
-        <path d="M12 3l7 3v5.5c0 4.6-3 8.5-7 9.5-4-1-7-4.9-7-9.5V6l7-3z" />
-        <path d="M9.2 10.5L12 15l2.8-4.5" />
-      </svg>
-      <span class="sm:hidden">{{ pending ? '跳转中…' : 'VDS 登录' }}</span>
-      <span class="hidden sm:inline">{{ pending ? '正在跳转…' : '使用 VDS 账户登录' }}</span>
+      />
+      <span class="sm:hidden">{{ pending ? '跳转中…' : '兽频道 VDS 登录' }}</span>
+      <span class="hidden sm:inline">{{ pending ? '正在跳转…' : '使用 兽频道 VDS账户登录' }}</span>
     </button>
 
     <SliderCaptcha :show="captchaShow" @close="closeCaptcha" @verified="onCaptchaVerified" />

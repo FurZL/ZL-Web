@@ -28,7 +28,7 @@ const thirdPartyLoading = ref(false)
 
 const PROVIDER_LABELS: Record<OauthProviderId, string> = {
   qq: 'QQ',
-  vds: 'VDS 账户',
+  vds: '兽频道 VDS账户',
 }
 
 const BIND_STARTERS: Record<
@@ -219,23 +219,16 @@ onMounted(() => {
           class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
         >
           <div class="flex items-center gap-2.5 text-sm font-medium text-ink">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.9"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="h-4 w-4 shrink-0 text-primary-700"
+            <img
+              src="https://www.vds.pub/vds-navigation/v1/assets/fursuit.png"
+              alt=""
+              class="h-5 w-5 shrink-0 object-contain rounded-sm brightness-0 opacity-85"
               aria-hidden="true"
-            >
-              <path d="M12 3l7 3v5.5c0 4.6-3 8.5-7 9.5-4-1-7-4.9-7-9.5V6l7-3z" />
-              <path d="M9.2 10.5L12 15l2.8-4.5" />
-            </svg>
-            <span>VDS 账户</span>
+            />
+            <span>兽频道 VDS账户</span>
           </div>
           <span v-if="hasBinding('vds')" class="flex items-center gap-2">
-            <span class="text-sm text-sub">已绑定 VDS 账户</span>
+            <span class="text-sm text-sub">已绑定 兽频道 VDS账户</span>
             <button
               class="btn-ghost !px-3 !py-1.5 text-sm"
               :disabled="bindingPending !== null"
@@ -250,20 +243,13 @@ onMounted(() => {
             :disabled="bindingPending !== null"
             @click="triggerBind('vds')"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.9"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="h-4 w-4 shrink-0"
+            <img
+              src="https://www.vds.pub/vds-navigation/v1/assets/fursuit.png"
+              alt=""
+              class="h-5 w-5 shrink-0 object-contain rounded-sm brightness-0 opacity-85"
               aria-hidden="true"
-            >
-              <path d="M12 3l7 3v5.5c0 4.6-3 8.5-7 9.5-4-1-7-4.9-7-9.5V6l7-3z" />
-              <path d="M9.2 10.5L12 15l2.8-4.5" />
-            </svg>
-            <span>{{ bindingPending === 'vds' ? '处理中…' : '绑定 VDS 账户' }}</span>
+            />
+            <span>{{ bindingPending === 'vds' ? '处理中…' : '绑定 兽频道 VDS账户' }}</span>
           </button>
         </div>
       </div>
