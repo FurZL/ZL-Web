@@ -16,6 +16,7 @@ import type {
   VdsOauthProfile,
 } from '@/types'
 import { isNativeApp } from '@/utils/native'
+import { handoffOAuthCallbackToOpener } from '@/utils/oauthPopup'
 
 const LEGAL_VERSION = '2026-12-10'
 
@@ -40,6 +41,7 @@ const providerLabel = computed(() => (provider.value === 'vds' ? '兽频道 VDS�
 type CallbackStatus =
   | 'loading'
   | 'app-handoff'
+  | 'popup-handoff'
   | 'bind'
   | 'vds-match'
   | 'vds-bind-password'
@@ -264,6 +266,11 @@ async function handleCallback() {
     appDeepLink.value = link
     status.value = 'app-handoff'
     window.location.href = link
+    return
+  }
+
+  if (provider.value === 'vds' && (await handoffOAuthCallbackToOpener('vds', route.fullPath))) {
+    status.value = 'popup-handoff'
     return
   }
 
@@ -550,6 +557,13 @@ watch(() => route.fullPath, () => {
         <h1 class="font-display text-lg sm:text-xl font-bold text-ink">正在返回啫喱小站…</h1>
         <p class="mt-1.5 text-xs sm:text-sm text-sub">若页面未自动唤起应用，请点击下方按钮继续完成 {{ providerLabel }} 登录。</p>
         <a :href="appDeepLink" class="btn-primary mt-5 w-full !py-2.5 text-sm">打开啫喱小站完成登录</a>
+      </div>
+
+      <!-- 小窗口授权完成回传主窗口 -->
+      <div v-else-if="status === 'popup-handoff'" class="text-center py-4">
+        <span class="sticker mint mb-3"><span class="dot"></span>授权已完成</span>
+        <h1 class="font-display text-lg sm:text-xl font-bold text-ink">正在返回原页面…</h1>
+        <p class="mt-1.5 text-xs sm:text-sm text-sub">若此小窗口未自动关闭，你可以手动关闭它并返回原页面继续操作。</p>
       </div>
 
       <!-- 错误状态 -->

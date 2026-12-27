@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import PasskeyManagerCard from '@/components/PasskeyManagerCard.vue'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -15,7 +15,9 @@ import { useSiteConfig } from '@/composables/useSiteConfig'
 import { useAuthStore } from '@/stores/auth'
 import type { OauthProviderId, ThirdPartyBinding } from '@/types'
 import { openOAuthAuthorizeUrl } from '@/utils/native'
+import { launchOAuthPopup, prepareOAuthPopup } from '@/utils/oauthPopup'
 
+const router = useRouter()
 const auth = useAuthStore()
 const { showToast, showConfirm } = useDialog()
 const { oauthConfig, configLoaded } = useSiteConfig()
@@ -80,13 +82,35 @@ async function onBindCaptchaVerified(token: string) {
     bindingPending.value = null
     return
   }
+  const popup = provider === 'vds' ? prepareOAuthPopup('furzl_vds_oauth') : null
   try {
     const data = await BIND_STARTERS[provider](token, '/account/settings')
-    await openOAuthAuthorizeUrl(data.authorize_url, () => {
-      bindingPending.value = null
-      activeBindProvider.value = null
-    })
+    const launched =
+      provider === 'vds' &&
+      launchOAuthPopup({
+        url: data.authorize_url,
+        provider: 'vds',
+        popup,
+        onCallback: (fullPath) => {
+          void router.push(fullPath)
+        },
+        onClosed: () => {
+          bindingPending.value = null
+          activeBindProvider.value = null
+        },
+      })
+    if (!launched) {
+      await openOAuthAuthorizeUrl(data.authorize_url, () => {
+        bindingPending.value = null
+        activeBindProvider.value = null
+      })
+    }
   } catch (e) {
+    try {
+      popup?.close()
+    } catch {
+      // ignore
+    }
     showToast(e instanceof Error ? e.message : `绑定 ${PROVIDER_LABELS[provider]} 失败`)
     bindingPending.value = null
     activeBindProvider.value = null

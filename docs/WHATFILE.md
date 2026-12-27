@@ -133,6 +133,7 @@
 | `index.ts` | 工具函数统一导出入口（预留） |
 | `statusStyles.ts` | 全站状态徽章配色共享常量（MODERATION/EVENT/PAGE/REG/ANNOUNCEMENT_STATUS），替代各组件重复 statusMap 定义 |
 | `native.ts` | Capacitor 原生桥接（状态栏、Android 硬件返回键双击退出、触觉反馈、Chrome Custom Tabs OAuth 授权、`furzl://` 深链路由与 Preferences 存储封装） |
+| `oauthPopup.ts` | 桌面浏览器 OAuth 居中弹窗授权封装（支持 VDS 登录/注册/绑定小窗口拉起、同源 `BroadcastChannel` + `postMessage` 回调回传、自动关闭与弹窗被拦截降级整页跳转） |
 | `schoolSchedule.ts` | 声明 Android `ScheduleImport` 插件参数与结果类型，校验手机和扩展交回的课程，通过 `takeSchoolPdf` 领取一次性 PDF |
 | `appIntegrity.ts` | 原生 `AppIntegrityPlugin` 前端桥接（读取 Hybrid PQC 启动校验状态、拉取 `/app/release` 并经原生 ML-DSA-65 验签核对官方更新源） |
 | `offlineCache.ts` | 全站离线优先缓存与网络状态中心（安全 GET 响应缓存、公共/用户域隔离、非敏感用户离线冷启动快照、在线自动恢复状态与一键清缓存统计/清理） |

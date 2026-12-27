@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { startVdsLogin } from '@/api/oauth'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import { useDialog } from '@/composables/useDialog'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import { openOAuthAuthorizeUrl } from '@/utils/native'
+import { launchOAuthPopup, prepareOAuthPopup } from '@/utils/oauthPopup'
 
 const props = withDefaults(
   defineProps<{
@@ -31,6 +32,7 @@ const emit = defineEmits<{
 }>()
 
 const route = useRoute()
+const router = useRouter()
 const { oauthConfig, configLoaded } = useSiteConfig()
 const { showToast } = useDialog()
 
@@ -87,12 +89,31 @@ function closeCaptcha() {
 
 async function onCaptchaVerified(token: string) {
   captchaShow.value = false
+  const popup = prepareOAuthPopup('furzl_vds_oauth')
   try {
     const data = await startVdsLogin(token, resolveReturnTo())
-    await openOAuthAuthorizeUrl(data.authorize_url, () => {
-      pending.value = false
+    const launched = launchOAuthPopup({
+      url: data.authorize_url,
+      provider: 'vds',
+      popup,
+      onCallback: (fullPath) => {
+        void router.push(fullPath)
+      },
+      onClosed: () => {
+        pending.value = false
+      },
     })
+    if (!launched) {
+      await openOAuthAuthorizeUrl(data.authorize_url, () => {
+        pending.value = false
+      })
+    }
   } catch (e) {
+    try {
+      popup?.close()
+    } catch {
+      // ignore
+    }
     pending.value = false
     const msg = e instanceof Error ? e.message : 'VDS 账户登录失败'
     emit('error', msg)
