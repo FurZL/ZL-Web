@@ -87,7 +87,7 @@ onBeforeUnmount(() => {
             </p>
           </div>
           <span class="select-none inline-flex items-center gap-1.5 font-hand text-[13px] text-primary-600 border-[1.5px] border-dashed border-primary-600/35 rounded-[10px] px-3 py-1 -rotate-2 self-start sm:self-auto">
-            先约饭，再谈兽设
+            先约饭，再来合影
           </span>
         </div>
       </div>

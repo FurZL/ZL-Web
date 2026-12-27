@@ -1,6 +1,6 @@
 <h1 align="center"><img src="frontend/public/icon-192.png" width="44" height="44" align="absmiddle" alt=""> 啫喱小站</h1>
 
-<p align="center"><strong>先约饭，再谈兽设。</strong></p>
+<p align="center"><strong>先约饭，再来合影。</strong></p>
 
 <p align="center">
   <a href="https://www.furzl.cn/">逛逛小站</a> ·

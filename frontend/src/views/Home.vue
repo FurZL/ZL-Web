@@ -224,7 +224,7 @@ const miniCells = [
             </p>
             <p class="text-sub text-[14px] leading-[1.95]">社团不大，但每个爪印都算数。</p>
           </template>
-          <span class="v2-about-quote">「先约饭，再谈兽设」</span>
+          <span class="v2-about-quote">「先约饭，再来合影」</span>
           <div class="v2-stats">
             <div class="v2-stat"><b>{{ clubStats ? clubStats.members : '—' }}</b><span>在册成员</span></div>
             <div class="v2-stat"><b>{{ clubStats ? clubStats.events : '—' }}</b><span>办过活动</span></div>
