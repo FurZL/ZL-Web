@@ -169,7 +169,7 @@ function resetMfa() {
           </li>
           <li class="flex items-center gap-2.5">
             <span class="w-5 h-5 rounded-full bg-mint-soft border border-[#C4D6D0] grid place-items-center text-primary-600 text-xs font-bold">✓</span>
-            支持 QQ / VDS 与 Passkey 通行密钥一键登录
+            支持 QQ / 兽频道 VDS 与 Passkey 通行密钥一键登录
           </li>
         </ul>
       </div>
