@@ -123,7 +123,7 @@ $apkSize = (Get-Item $apkPath).Length
 
 Write-Host "==> [5/5] Generating offline ML-DSA-65 signed release manifest for backend..."
 if (-not $DownloadUrl) {
-  $DownloadUrl = "https://github.com/FurZL/ZL-Web/releases/download/app-v$versionName/ZL-FUR-v$versionName.apk"
+  $DownloadUrl = "https://www.furzl.cn/downloads/ZL-FUR-v$versionName.apk"
 }
 $releaseOutDir = Join-Path $androidDir "app\build\outputs\apk\release"
 $manifestObj = [ordered]@{
