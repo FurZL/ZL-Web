@@ -31,6 +31,10 @@
 
 ### 2026-12
 
+- **2026-12-27：公开图库与个人私有相册支持外部 HTTPS URL 添加照片**：
+  - 后端新增 `POST /api/v1/images/from-url`（摄影师+）与 `POST /api/v1/profile/me/images/from-url`（已登录成员），使用 `StoredObject(provider="external")` 直接引用外部公网 HTTPS 链接（零数据库迁移、不占 COS 空间）；严格校验仅允许公网 HTTPS，拦截 `http:`/`javascript:`/`data:`、内网/保留 IP、内嵌凭据、控制字符及 `.svg`/`.html`/`.js` 等高风险扩展名；下载、预览、个人主页布局引用与删除均完整兼容外链对象且删除时自动跳过 COS 请求。
+  - 前端 `UploadImageDialog.vue` 与 `UploadPrivateDialog.vue` 新增「本地上传 / 外部 URL」双模式切换与实时无 Referrer 预览。
+
 - **2026-12-27：兽频道 VDS 账户全链路登录/注册/绑定体系、桌面端小窗口授权与 PixelSnow WebGL2 性能优化**：
   - **VDS 完整登录、匹配绑定与 4 步辅助注册**：接入 `openid profile email phone` 权限，新增迁移 `8f2c1a9d4e71` 在 `users` 表保存 VDS 原始资料与展示偏好（`vds_uid` / `vds_nickname` / `vds_username` / `vds_avatar_url` / `use_vds_nickname` / `use_vds_avatar`）；`GET /auth/oauth/vds/callback` 支持已绑定直接登录、基于已验证联系方式匹配本站账号（经后端密码验证绑定，连错 5 次作废）、多账号冲突拦截，以及 `POST /auth/oauth/vds/register` 4 步辅助注册向导（独立选择昵称/头像、补全验证联系方式、填写账号密码与协议、最终确认提交）；个人资料编辑弹窗（`EditProfileDialog.vue`）新增「使用 VDS 头像」开关且关闭时不删除原始 `vds_avatar_url`。
   - **注册页 VDS 快捷注册推荐与协议前置确认**：在 `Register.vue` 第 1 步新增「推荐使用 兽频道 VDS账户快捷注册」卡片（清晰标注自动带入昵称头像、免重复验证码、普通成员即刻激活且摄影师仍需人工审核），并在 `VdsLoginButton.vue` 增加 `requireConsent` 前置《用户协议》/《隐私政策》确认弹窗。

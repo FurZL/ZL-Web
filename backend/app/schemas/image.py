@@ -32,3 +32,16 @@ class ProfileUploadCompleteRequest(BaseModel):
     object_key: str
     original_name: str | None = None
     description: str | None = None
+
+
+class ExternalImageCreateRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=1000)
+    original_name: str | None = Field(default=None, max_length=255)
+    description: str | None = Field(default=None, max_length=1000)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class ProfileExternalImageCreateRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=1000)
+    original_name: str | None = Field(default=None, max_length=255)
+    description: str | None = Field(default=None, max_length=1000)

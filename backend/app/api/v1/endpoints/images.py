@@ -18,6 +18,7 @@ from app.models.report import Report
 from app.models.user import User
 from app.providers.factory import get_storage_provider
 from app.schemas.image import (
+    ExternalImageCreateRequest,
     UploadCompleteRequest,
     UploadIntentRequest,
 )
@@ -80,6 +81,26 @@ async def upload_complete(
             bucket=body.bucket,
             original_name=body.original_name or body.object_key.rsplit("/", 1)[-1],
             purpose=body.purpose,
+            description=body.description,
+            tags=body.tags,
+        )
+    except ImageError as exc:
+        raise error_to_http(exc)
+    return ok(await image_service._image_to_dict(db, image))
+
+
+@router.post("/from-url")
+async def create_from_url(
+    body: ExternalImageCreateRequest,
+    user: User = Depends(require_permission_dep("gallery.image.upload.public")),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        image = await image_service.create_external_image(
+            db,
+            user=user,
+            url=body.url,
+            original_name=body.original_name,
             description=body.description,
             tags=body.tags,
         )
@@ -191,6 +212,9 @@ async def download_image(
     stored = await db.get(StoredObject, image.stored_object_id)
     if stored is None:
         raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "对象不存在"})
+
+    if image_service.is_external_stored_object(stored):
+        return ok({"url": stored.object_key})
 
     storage = get_storage_provider()
     # 展示/下载 URL 必须走代理域名；COS 原生预签名地址只用于上传直传，不返回前端。

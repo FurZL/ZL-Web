@@ -9,8 +9,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: []; uploaded: [] }>()
 
+const mode = ref<'file' | 'url'>('file')
 const file = ref<File | null>(null)
 const filePreview = ref('')
+const externalUrl = ref('')
+const externalPreviewError = ref(false)
 const uploadTitle = ref('')
 const uploadTags = ref('')
 const uploading = ref(false)
@@ -29,15 +32,38 @@ watch(() => props.show, (val) => {
   else revokePreview()
 })
 
+watch(externalUrl, () => {
+  externalPreviewError.value = false
+  uploadError.value = ''
+})
+
 onBeforeUnmount(revokePreview)
 
 function resetUpload() {
   revokePreview()
+  mode.value = 'file'
   file.value = null
+  externalUrl.value = ''
+  externalPreviewError.value = false
   uploadTitle.value = ''
   uploadTags.value = ''
   uploadError.value = ''
   uploaded.value = false
+}
+
+function isValidHttpsUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw.trim())
+    return parsed.protocol === 'https:' && Boolean(parsed.hostname) && parsed.hostname.includes('.')
+  } catch {
+    return false
+  }
+}
+
+function switchMode(next: 'file' | 'url') {
+  if (uploading.value) return
+  mode.value = next
+  uploadError.value = ''
 }
 
 function onFileChange(e: Event) {
@@ -56,6 +82,40 @@ function onFileChange(e: Event) {
 }
 
 async function doUpload() {
+  const tags = uploadTags.value.split(/[,，]/).map((t) => t.trim()).filter(Boolean)
+  if (mode.value === 'url') {
+    const cleaned = externalUrl.value.trim()
+    if (!cleaned) {
+      uploadError.value = '请输入外部图片 HTTPS 链接'
+      return
+    }
+    if (!isValidHttpsUrl(cleaned)) {
+      uploadError.value = '请输入有效的 HTTPS 图片链接（例如 https://example.com/photo.jpg）'
+      return
+    }
+    uploading.value = true
+    uploadError.value = ''
+    try {
+      await request({
+        method: 'POST',
+        url: '/images/from-url',
+        data: {
+          url: cleaned,
+          description: uploadTitle.value.trim() || null,
+          tags,
+        },
+      })
+      uploaded.value = true
+      emit('uploaded')
+      setTimeout(() => emit('close'), 1200)
+    } catch (e) {
+      uploadError.value = e instanceof Error ? e.message : '添加失败，请重试'
+    } finally {
+      uploading.value = false
+    }
+    return
+  }
+
   if (!file.value) {
     uploadError.value = '请先选择图片'
     return
@@ -90,7 +150,7 @@ async function doUpload() {
         purpose: 'gallery',
         original_name: file.value.name,
         description: uploadTitle.value || null,
-        tags: uploadTags.value.split(/[,，]/).map((t) => t.trim()).filter(Boolean),
+        tags,
       },
     })
     uploaded.value = true
@@ -118,8 +178,30 @@ async function doUpload() {
         </div>
 
         <div v-if="!uploaded">
-          <label class="mt-6 border-2 border-dashed rounded-[18px] bg-cream/65 p-8 text-center hover:border-ink hover:bg-honey-soft/50 transition cursor-pointer block"
-            :class="file ? 'border-emerald-400' : 'border-[#C4D6D0]'">
+          <div class="mt-5 grid grid-cols-2 gap-2 rounded-2xl border-2 border-ink/15 bg-cream/70 p-1">
+            <button
+              type="button"
+              class="rounded-xl py-2 text-xs sm:text-sm font-bold transition"
+              :class="mode === 'file' ? 'bg-honey-soft text-ink border-2 border-ink shadow-[2px_2px_0_#D6E1DD]' : 'text-sub hover:text-ink border-2 border-transparent'"
+              @click="switchMode('file')"
+            >
+              本地上传
+            </button>
+            <button
+              type="button"
+              class="rounded-xl py-2 text-xs sm:text-sm font-bold transition"
+              :class="mode === 'url' ? 'bg-honey-soft text-ink border-2 border-ink shadow-[2px_2px_0_#D6E1DD]' : 'text-sub hover:text-ink border-2 border-transparent'"
+              @click="switchMode('url')"
+            >
+              外部 URL
+            </button>
+          </div>
+
+          <label
+            v-if="mode === 'file'"
+            class="mt-4 border-2 border-dashed rounded-[18px] bg-cream/65 p-8 text-center hover:border-ink hover:bg-honey-soft/50 transition cursor-pointer block"
+            :class="file ? 'border-emerald-400' : 'border-[#C4D6D0]'"
+          >
             <input type="file" accept="image/*" class="hidden" @change="onFileChange" />
             <template v-if="file">
               <img :src="filePreview" alt="预览" class="max-h-40 mx-auto rounded-lg object-contain" />
@@ -132,6 +214,33 @@ async function doUpload() {
               <p class="mt-1 text-xs text-faint">支持 JPG / PNG / WebP / GIF / AVIF</p>
             </template>
           </label>
+
+          <div v-else class="mt-4 space-y-3">
+            <div>
+              <label class="label">外部图片 HTTPS 链接</label>
+              <input
+                v-model="externalUrl"
+                type="url"
+                class="input"
+                placeholder="https://example.com/photo.jpg"
+              />
+              <p class="mt-1 text-xs text-faint">直接引用外部 HTTPS 图片地址（不占用本站存储，请确保链接允许公开访问）</p>
+            </div>
+            <div
+              v-if="isValidHttpsUrl(externalUrl)"
+              class="rounded-[16px] border-2 border-dashed border-[#C4D6D0] bg-cream/65 p-3 text-center"
+            >
+              <img
+                v-if="!externalPreviewError"
+                :src="externalUrl.trim()"
+                alt="外部图片预览"
+                referrerpolicy="no-referrer"
+                class="max-h-40 mx-auto rounded-lg object-contain"
+                @error="externalPreviewError = true"
+              />
+              <p v-else class="py-3 text-xs text-blush">预览加载失败，请检查链接是否正确或目标站点是否禁止外链</p>
+            </div>
+          </div>
 
           <div class="mt-5 space-y-4">
             <div>
@@ -149,7 +258,7 @@ async function doUpload() {
           <div class="mt-6 flex gap-3">
             <button class="btn-ghost flex-1" :disabled="uploading" @click="emit('close')">取消</button>
             <button class="btn-primary flex-1" :disabled="uploading" @click="doUpload">
-              {{ uploading ? '上传中…' : '确认上传' }}
+              {{ uploading ? (mode === 'url' ? '保存中…' : '上传中…') : (mode === 'url' ? '确认添加' : '确认上传') }}
             </button>
           </div>
         </div>

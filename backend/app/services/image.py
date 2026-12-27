@@ -11,10 +11,12 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
 import re
 import secrets
 import uuid
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +35,63 @@ ALLOWED_MIME = {
     "image/gif",
     "image/avif",
 }
+
+FORBIDDEN_EXTERNAL_EXTENSIONS = (
+    ".svg",
+    ".svgz",
+    ".html",
+    ".htm",
+    ".xhtml",
+    ".js",
+    ".mjs",
+    ".xml",
+)
+
+EXTERNAL_PROVIDER = "external"
+
+
+def is_external_stored_object(stored: StoredObject | None) -> bool:
+    return stored is not None and stored.provider == EXTERNAL_PROVIDER
+
+
+def validate_external_image_url(raw_url: str) -> str:
+    """校验外部图片 URL：仅允许公网 HTTPS，禁止内网地址、凭据、控制字符及高风险脚本/SVG 扩展名。"""
+    url = (raw_url or "").strip()
+    if not url or len(url) > 1000:
+        raise ImageError("INVALID_URL", "请输入有效的图片链接（不超过 1000 个字符）")
+    if any(ch.isspace() or ord(ch) < 32 for ch in url):
+        raise ImageError("INVALID_URL", "图片链接不能包含空格或控制字符")
+
+    parsed = urlparse(url)
+    if parsed.scheme.lower() != "https":
+        raise ImageError("INVALID_URL", "外部图片仅支持 HTTPS 链接")
+    if parsed.username or parsed.password:
+        raise ImageError("INVALID_URL", "图片链接不能包含账号凭据")
+
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host or "." not in host:
+        raise ImageError("INVALID_URL", "图片链接域名无效")
+    if host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal", ".localhost")):
+        raise ImageError("INVALID_URL", "不允许使用本地或内网地址")
+
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and not ip.is_global:
+        raise ImageError("INVALID_URL", "不允许使用私网或保留 IP 地址")
+
+    path_lower = (parsed.path or "").lower()
+    if any(path_lower.endswith(ext) for ext in FORBIDDEN_EXTERNAL_EXTENSIONS):
+        raise ImageError("UNSUPPORTED_TYPE", "不支持 SVG 或网页脚本类链接，请提供常见位图图片 URL")
+
+    return url
+
+
+def derive_name_from_url(url: str) -> str:
+    parsed = urlparse(url)
+    segment = (parsed.path or "").rsplit("/", 1)[-1].strip()
+    return segment[:200] if segment else "外部图片"
 
 
 def sanitize_filename(filename: str) -> str:
@@ -179,6 +238,45 @@ async def complete_upload(
     return image
 
 
+async def create_external_image(
+    db: AsyncSession,
+    *,
+    user: User,
+    url: str,
+    original_name: str | None = None,
+    description: str | None = None,
+    tags: list[str] | None = None,
+) -> Image:
+    normalized_url = validate_external_image_url(url)
+    stored = StoredObject(
+        provider=EXTERNAL_PROVIDER,
+        bucket=EXTERNAL_PROVIDER,
+        object_key=normalized_url,
+        visibility="public",
+        mime_type=None,
+        size_bytes=None,
+        processing_status="ready",
+        created_by=user.id,
+    )
+    db.add(stored)
+    await db.flush()
+
+    tag_str = ",".join([t.strip() for t in (tags or []) if t.strip()]) or None
+    image = Image(
+        stored_object_id=stored.id,
+        original_name=sanitize_filename(original_name or derive_name_from_url(normalized_url)),
+        uploader_id=user.id,
+        tags=tag_str,
+        description=description,
+        moderation_status="approved",
+        is_public=True,
+    )
+    db.add(image)
+    await db.commit()
+    await db.refresh(image)
+    return image
+
+
 async def list_public_images(
     db: AsyncSession,
     page: int = 1,
@@ -260,20 +358,25 @@ async def _image_to_dict(
         uploader = await db.get(User, image.uploader_id)
 
     object_key = stored.object_key if stored else None
-    url = storage.public_url(stored.bucket, object_key) if stored else None
+    if is_external_stored_object(stored):
+        url = object_key
+        display_url = object_key
+        thumb_url = object_key
+    else:
+        url = storage.public_url(stored.bucket, object_key) if stored else None
 
-    # 派生图 URL（由 object_key 推导；未处理完成时可能 404，前端可回退原图）
-    display_url = thumb_url = None
-    if object_key and stored and stored.processing_status == "ready":
-        try:
-            display_url = storage.public_url(
-                stored.bucket, image_processing.derive_display_key(object_key)
-            )
-            thumb_url = storage.public_url(
-                stored.bucket, image_processing.derive_thumb_key(object_key)
-            )
-        except ValueError:
-            pass
+        # 派生图 URL（由 object_key 推导；未处理完成时可能 404，前端可回退原图）
+        display_url = thumb_url = None
+        if object_key and stored and stored.processing_status == "ready":
+            try:
+                display_url = storage.public_url(
+                    stored.bucket, image_processing.derive_display_key(object_key)
+                )
+                thumb_url = storage.public_url(
+                    stored.bucket, image_processing.derive_thumb_key(object_key)
+                )
+            except ValueError:
+                pass
 
     return {
         "id": str(image.id),

@@ -255,7 +255,7 @@ async def _owned_displayable_images(
         and image.is_displayable
         and stored.visibility == "private"
         and stored.object_key in object_keys
-        and stored.object_key.startswith(owner_prefix)
+        and (stored.object_key.startswith(owner_prefix) or stored.provider == "external")
     }
 
 
@@ -304,7 +304,7 @@ async def get_media_options(db: AsyncSession, user: User) -> dict[str, list[dict
             image.owner_id != user.id
             or stored.visibility != "private"
             or stored.deleted_at is not None
-            or not stored.object_key.startswith(owner_prefix)
+            or (not stored.object_key.startswith(owner_prefix) and stored.provider != "external")
         ):
             continue
         media = await _media_item(image, stored, "owner")

@@ -20,9 +20,13 @@ from app.models.profile_layout import ProfileLayout
 from app.models.user import User
 from app.providers.factory import get_storage_provider
 from app.services.image import (
+    EXTERNAL_PROVIDER,
     ImageError,
     create_upload_intent,
+    derive_name_from_url,
+    is_external_stored_object,
     sanitize_filename,
+    validate_external_image_url,
 )
 from app.services.profile_media import media_url
 
@@ -124,6 +128,40 @@ async def complete_profile_upload(
     return image
 
 
+async def create_external_profile_image(
+    db: AsyncSession,
+    *,
+    user: User,
+    url: str,
+    original_name: str | None = None,
+    description: str | None = None,
+) -> ProfileImage:
+    normalized_url = validate_external_image_url(url)
+    stored = StoredObject(
+        provider=EXTERNAL_PROVIDER,
+        bucket=EXTERNAL_PROVIDER,
+        object_key=normalized_url,
+        visibility="private",
+        mime_type=None,
+        size_bytes=None,
+        processing_status="ready",
+        created_by=user.id,
+    )
+    db.add(stored)
+    await db.flush()
+
+    image = ProfileImage(
+        owner_id=user.id,
+        stored_object_id=stored.id,
+        original_name=sanitize_filename(original_name or derive_name_from_url(normalized_url)),
+        description=description,
+    )
+    db.add(image)
+    await db.commit()
+    await db.refresh(image)
+    return image
+
+
 async def list_my_profile_images(
     db: AsyncSession, user: User
 ) -> dict:
@@ -194,17 +232,18 @@ async def delete_profile_image(
 
     stored = await db.get(StoredObject, image.stored_object_id)
     if stored:
-        storage = get_storage_provider()
-        try:
-            await storage.delete_object(stored.bucket, stored.object_key)
-            # 同步删除缩略图，避免孤儿对象
-            if stored.processing_status == "ready":
-                from app.services.image_processing import derive_profile_thumb_key
+        if not is_external_stored_object(stored):
+            storage = get_storage_provider()
+            try:
+                await storage.delete_object(stored.bucket, stored.object_key)
+                # 同步删除缩略图，避免孤儿对象
+                if stored.processing_status == "ready":
+                    from app.services.image_processing import derive_profile_thumb_key
 
-                thumb_key = derive_profile_thumb_key(stored.object_key)
-                await storage.delete_object(stored.bucket, thumb_key)
-        except Exception:
-            logger.warning("删除私有缩略图失败 key=%s", stored.object_key, exc_info=True)
+                    thumb_key = derive_profile_thumb_key(stored.object_key)
+                    await storage.delete_object(stored.bucket, thumb_key)
+            except Exception:
+                logger.warning("删除私有缩略图失败 key=%s", stored.object_key, exc_info=True)
         await _purge_layout_references(db, user, stored.object_key)
         await db.delete(stored)
     await db.delete(image)

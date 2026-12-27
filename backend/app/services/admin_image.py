@@ -95,21 +95,22 @@ async def delete_image(db: AsyncSession, image_id: uuid.UUID) -> None:
 
     stored = await db.get(StoredObject, image.stored_object_id) if image.stored_object_id else None
     if stored:
-        try:
-            from app.providers.factory import get_storage_provider
+        if stored.provider != "external":
+            try:
+                from app.providers.factory import get_storage_provider
 
-            storage = get_storage_provider()
-            await storage.delete_object(stored.bucket, stored.object_key)
-            # 删除派生图
-            from app.services import image_processing
+                storage = get_storage_provider()
+                await storage.delete_object(stored.bucket, stored.object_key)
+                # 删除派生图
+                from app.services import image_processing
 
-            for derive in (image_processing.derive_display_key, image_processing.derive_thumb_key):
-                try:
-                    await storage.delete_object(stored.bucket, derive(stored.object_key))
-                except Exception:
-                    logger.warning("删除派生图失败 key=%s", derive(stored.object_key), exc_info=True)
-        except Exception:
-            logger.warning("删除对象存储文件失败 key=%s", stored.object_key, exc_info=True)
+                for derive in (image_processing.derive_display_key, image_processing.derive_thumb_key):
+                    try:
+                        await storage.delete_object(stored.bucket, derive(stored.object_key))
+                    except Exception:
+                        logger.warning("删除派生图失败 key=%s", derive(stored.object_key), exc_info=True)
+            except Exception:
+                logger.warning("删除对象存储文件失败 key=%s", stored.object_key, exc_info=True)
         await db.delete(stored)
 
     await db.delete(image)

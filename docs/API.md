@@ -216,6 +216,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | GET | `/images/{image_id}` | 无 | 图片详情（含 URL/描述/标签/拍摄者） |
 | POST | `/images/upload-intent` | 摄影师+ | 申请上传凭证（返回预签名上传 URL） |
 | POST | `/images/upload-complete` | 摄影师+ | 上传完成（后端 HEAD 复核 + 落库） |
+| POST | `/images/from-url` | 摄影师+ | 通过外部公网 HTTPS 图片 URL 直接添加到公开图库（不占 COS 存储，`provider="external"`，拒绝内网/私网 IP、非 HTTPS、凭据与 SVG/HTML 等高风险扩展名） |
 | GET | `/images/{image_id}/download` | Bearer | 返回原图代理域下载 URL（不暴露 COS 原生预签名地址） |
 | DELETE | `/images/{image_id}` | Bearer | 删除图片（仅上传者本人或有 gallery.image.delete.any 权限；含派生图清理） |
 | POST | `/images/{image_id}/report` | Bearer | 举报已公开且审核通过的图片（不能举报自己的图片；同一用户对同一图片仅一条未处理举报） |
@@ -241,6 +242,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | GET | `/profile/{username}/page` | 无 | 匿名读取已发布且公开的个人主页 |
 | POST | `/profile/me/images/upload-intent` | Bearer | 私有图片上传凭证 |
 | POST | `/profile/me/images/upload-complete` | Bearer | 私有图片上传完成 |
+| POST | `/profile/me/images/from-url` | Bearer | 通过外部公网 HTTPS 图片 URL 直接添加到个人私有相册（不占 COS 存储，支持在个人主页编辑器中授权展示） |
 | GET | `/profile/me/images/{image_id}/url` | Bearer | 校验本人归属后返回带短期票据的后端原图 URL |
 | DELETE | `/profile/me/images/{image_id}` | Bearer | 删除私有图片 |
 | POST | `/profile/me/avatar/upload-intent` | Bearer | 头像上传凭证（`AvatarUploadIntentRequest` 校验，返回 COS 预签名 URL，限 5MB） |

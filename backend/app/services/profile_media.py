@@ -22,6 +22,8 @@ def media_url(
     scope: str,
     stored: StoredObject | None = None,
 ) -> str:
+    if stored is not None and stored.provider == "external":
+        return stored.object_key
     if settings.profile_media_use_cdn and stored is not None:
         key = (
             derive_profile_thumb_key(stored.object_key)

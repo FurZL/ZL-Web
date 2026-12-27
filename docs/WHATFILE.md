@@ -655,6 +655,7 @@
 | `test_profile_layout.py` | 个人主页布局路由/service 契约测试（发布/丢弃、主题范围与素材授权、本人素材清单、匿名公开页隐私与统一 404；DB/存储为测试替身） |
 | `test_security_controls.py` | Cookie 来源校验及 PostgreSQL 会话族重放回归测试 |
 | `test_vds_oauth.py` | VDS 账户 OAuth Provider 纯单元测试（PKCE S256、授权跳转参数、`httpx.MockTransport` 换取令牌与用户信息解析、未配置 503 与异常分支） |
+| `test_external_images.py` | 外部 HTTPS 图片 URL 安全校验、公开图库与个人私有相册外链解析及删除跳过 COS 测试 |
 | `test_events.py` | 活动列表与详情可选认证测试（未登录公开浏览、草稿 404、无效 Token 401、已登录报名状态与未登录报名拦截） |
 | `test_user_uid.py` | 用户自增短编号 `uid` 顺序分配与 `UserOut` / `/auth/me` 序列化测试 |
 | `test_user_ip.py` | 可信代理 IP 提取（`get_client_ip`）、注册 IP 与最后登录 IP/时间记录测试 |

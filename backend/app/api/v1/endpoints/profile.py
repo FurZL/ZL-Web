@@ -17,6 +17,7 @@ from app.core.database import get_db
 from app.models.user import User
 from app.providers.factory import get_storage_provider
 from app.schemas.image import (
+    ProfileExternalImageCreateRequest,
     ProfileUploadCompleteRequest,
     ProfileUploadIntentRequest,
 )
@@ -367,6 +368,25 @@ async def upload_complete(
             object_key=body.object_key,
             bucket=body.bucket,
             original_name=body.original_name or body.object_key.rsplit("/", 1)[-1],
+            description=body.description,
+        )
+    except ImageError as exc:
+        raise error_to_http(exc)
+    return ok({"id": str(image.id), "original_name": image.original_name})
+
+
+@router.post("/me/images/from-url")
+async def upload_profile_from_url(
+    body: ProfileExternalImageCreateRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        image = await profile_image_service.create_external_profile_image(
+            db,
+            user=user,
+            url=body.url,
+            original_name=body.original_name,
             description=body.description,
         )
     except ImageError as exc:
