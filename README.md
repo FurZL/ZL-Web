@@ -1,122 +1,112 @@
-# 啫喱福瑞圈（ZL Furry / 啫喱小站）
+<h1 align="center"><img src="frontend/public/icon-192.png" width="44" height="44" align="absmiddle" alt=""> 啫喱小站</h1>
 
-面向啫喱福瑞圈相关 Furry 社群的门户、图片展示、成员空间、课表工具与活动运营平台。
+<p align="center"><strong>先约饭，再谈兽设。</strong></p>
 
----
+<p align="center">
+  <a href="https://www.furzl.cn/">逛逛小站</a> ·
+  <a href="https://www.furzl.cn/about">认识我们</a> ·
+  <a href="https://www.furzl.cn/events">近期活动</a> ·
+  <a href="https://www.furzl.cn/gallery">翻翻相册</a>
+</p>
 
-## 核心功能
+啫喱小站是啫喱福瑞圈（ZL Furry）的社团网站。我们是一群喜欢毛茸茸角色的校园同好，在这里约饭、办活动，也把每次见面的照片收进相册。
 
-- **门户与社团展示**：首页、社团介绍（动态故事与随机成员墙）、公开公告与活动展示。
-- **账号安全与现代认证**：4 步分步注册、服务端滑块人机验证、QQ / VDS OAuth 2.0、WebAuthn Passkeys 一键免密登录与可选管理员 MFA / 应急恢复码；后端采用 HKDF-SHA512 域分离与 OAuth 令牌 `AES-256-GCM + AAD` 加密落库。
-- **移动客户端（`啫喱小站` Android App）**：基于 Capacitor 9 的原生 Android 工程（底部 5-Tab 玻璃手账导航、离线课表缓存、Android 14/15 原生 Credential Manager 通行密钥、Hybrid PQC `ECDSA P-384 + ML-DSA-65 + SHA3-512` 启动完整性保护与离线签名更新源校验）。
-- **公开图库与个人空间**：摄影师上传/审核/标签筛选/灯箱预览；成员私有相册、头像裁剪、12 栅格个人主页编辑器与访客公开主页。
-- **课表工具与教务助手**支持 ICS / TXT / PDF / HTML / CSV 和电脑扩展导入。Android 9 及以上可从“课表 → 从教务导入”进入学校 WebVPN 或校内教务，查询整学期后选择发送校方 PDF 预览或只在手机读取页面。核对后可新建私有课表，管理作息、对比双人或群组忙闲、约定固定时间与添加日程。电脑扩展还支持成绩快照、培养计划与选课。
+第一次来？不用登录也能看近期活动、翻往期合照。想报名参加活动、布置[个人主页](https://www.furzl.cn/profile)或和朋友对课表，先[申请加入](https://www.furzl.cn/register)，等管理员审核通过就能登录了。
+
+## 周五谁有空一起吃饭？
+
+不用在群里一张张翻课表。让小站帮你找个大家都没课的时间。
+
+1. **各自导入课表。** 打开[我的课表](https://www.furzl.cn/schedule)，导入这学期的课表文件。安卓用户也可以在小站 App 里点「从教务导入」。
+2. **找大家都有空的时间。** 点「找课搭子」，在「群组对比」里建群，把邀请码发给朋友。等大家各自共享一张课表后，勾选要来的人，点「查询共同空闲」。
+3. **把饭约上。** 选一个合适的时段，填上「食堂二楼碰头」，点「发起群组邀约」。等大家都同意，这顿饭就会出现在各自的日程里。
+
+只约一个人？如果对方已公开课表，点「找课搭子」，输入用户名查找，再点「开始对比」。对方的个人日程只显示「已有安排」，名称和地点都不会显示。
+
+<details>
+<summary><strong>课表怎么导？手机和电脑都能用吗？</strong></summary>
+
+- **用文件导入**　PDF、CSV 和 HTML 可以先预览，核对后再保存。ICS 和 TXT 会上传原文件，直接新建一张私有课表。
+- **用安卓手机**　在 Android 9 及以上的啫喱小站里打开「课表 → 从教务导入」。校外选 WebVPN，校内可直连。在学校页面登录并查询整学期课表，再选用校方 PDF 或直接在手机上读取页面。保存前记得核对周次和节次。
+- **用电脑**　在 Edge 或 Chrome 里按[安装说明](browser-extension/README.md)装好扩展，打开[教务助手](https://www.furzl.cn/educlient)。除了导入课表，还能查看成绩、核对培养计划和连接学校选课页。选课结果以学校教务系统为准。
 - **选课通知与预排**从课表页或教务助手进入，按校区、课程、教师和上课日试排，切换教学周查看冲突。保存后可在另一台设备登录同一账号。电脑端使用[教务助手 0.6.0](browser-extension/README.md#用扩展选课) 连接学校选课，在预选清单点「核对教务」查看各教学班的选课状态、余量和变更提示。正式选课须本人逐门确认。
 - **培养计划推荐**在电脑端加载[教务助手](browser-extension/README.md#从学校同步培养计划) 并刷新小站，点「培养计划核查 → 从学校同步培养计划」，即可自动读取学校执行计划预览。也可直接导入原始文字版 PDF。同步成绩后点「查看预选推荐」，核对学期和校区，每次最多显示 3 门课。优先未完成的必修，再按选修学分缺口补充。点「加入预选」后仍需「保存预选」才会跨设备同步。
-- **活动与管理后台**：活动报名/候补/签到、动态页面（`/p/:slug`）、用户审批与角色权限管理、内容审核、网站设置及操作审计。
 
----
+</details>
 
-## 部署边界与技术栈
+## 一起来做小站
 
-- **前端**：Vue 3 + TypeScript + Vite + Tailwind CSS + Pinia + Vue Router，构建后部署至 **腾讯云 EdgeOne Pages**。
-- **后端**：Python 3.11+ + FastAPI + SQLAlchemy 2.x + Alembic，部署在 **宝塔 2C2G 服务器**，由 Nginx 反向代理 + systemd 管理。
-- **数据与缓存**：PostgreSQL（业务数据）与 Redis（缓存/限流/OAuth 状态）本机部署，仅监听 `127.0.0.1`（生产不使用 Docker）。
-- **对象存储与外部服务**：腾讯云 COS（通过 `public/` 与 `private/` 前缀隔离，上传预签名直传，展示/代理走后端或 `PUBLIC_ASSET_BASE_URL`）、飞书企业邮箱 SMTP、阿里云短信、QQ / VDS OAuth。
+我们想邀请更多人一起做啫喱小站，把「改天约饭」变成「周五食堂二楼见」。你可以写代码、画界面、改文案、策划活动，也可以从试用小站开始，告诉我们哪一步让你犯了难。
 
-### 仓库目录结构
+**如果你也在搭建或运营交友网站，特别欢迎你加入啫喱小站团队。** 怎样让第一次来的朋友更容易打个招呼？怎样让大家找到同好，又能自己决定分享哪些信息？我们想听听你的经验，也想和你一起试试新点子。
 
-```text
-ZL-Web/
-├── frontend/            # Vue 3 SPA 前端
-├── backend/             # FastAPI 模块化单体后端（Router → Service → Provider / Model / Schema）
-├── browser-extension/   # 啫喱教务课表与成绩浏览器扩展
-├── deploy/              # Nginx / EdgeOne / systemd / 备份与验收脚本模板
-├── docs/                # API.md / SECURITY.md / WHATFILE.md / UPDATE.md
-├── AGENTS.md            # AI 网页设计与工程实施规范（含文档导航）
-├── PAYLOAD.md           # Android App 编译、Hybrid PQC 签名与发版手册（AI 协作专用）
-├── DESIGN-BRIEF.md      # 页面功能与交互设计说明书
-├── .env.example         # 环境变量模板
-├── docker-compose.yml   # 仅用于本地开发启动 PostgreSQL + Redis
-└── README.md            # 本文件：项目介绍与部署启动指南
+想参与？来[讨论区](https://github.com/FurZL/ZL-Web/discussions)打声招呼，或写信给 [contact@furzl.cn](mailto:contact@furzl.cn)，聊聊你在做的项目，或是你想为小站做的一件小事。
+
+遇到问题，可以[提个 Issue](https://github.com/FurZL/ZL-Web/issues/new)，告诉我们你用的设备、点了什么、看到了什么。发截图前，记得遮住姓名、学号和课表。
+
+想改代码或补文档？先看[贡献指南](CONTRIBUTING.md)和[行为准则](CODE_OF_CONDUCT.md)。项目的使用与分发条件见[许可证](LICENSE)。
+
+[网站前端](frontend/) · [后端服务](backend/) · [浏览器扩展](browser-extension/) · [Android 客户端](frontend/android/) · [接口文档](docs/API.md)
+
+<details>
+<summary><strong>本地开发 · 在自己的电脑上跑起来</strong></summary>
+
+前端用 Vue 3、TypeScript、Vite、Tailwind CSS 和 Pinia，后端用 FastAPI、SQLAlchemy 和 Alembic。准备好 Git、Python 3.11+、Node.js 24+ 和 Docker Compose v2。
+
+### 1. 启动数据库和缓存
+
+```sh
+git clone https://github.com/FurZL/ZL-Web.git
+cd ZL-Web
+docker compose up -d --wait
 ```
 
----
+已下载过仓库的同学，直接在仓库根目录执行最后一条命令即可。Docker 在本地只负责启动 PostgreSQL 和 Redis。
 
-## 如何开始部署项目
+### 2. 启动后端
 
-### 一、本地开发环境
+首次运行时，把根目录的 [`.env.example`](.env.example) 复制为 `backend/.env`。已有配置请保留，确认数据库和 Redis 都指向本机开发环境。
 
-#### 1. 启动数据库与缓存（Docker）
-
-```bash
-docker compose up -d
-```
-
-#### 2. 启动后端（FastAPI）
-
-```bash
+```sh
 cd backend
-python -m venv venv
-# Windows: venv\Scripts\activate   |   Linux/macOS: source venv/bin/activate
-pip install -e ".[dev]"
-cp ../.env.example .env            # 按需配置 DATABASE_URL / REDIS_URL / COS_* / SMTP_* 等
-alembic upgrade head
-python scripts/create_admin.py admin admin123456 --reset-password
-python run.py --reload             # Windows 须使用 run.py（或 --loop app.loops:selector_loop_factory）
+python -m venv .venv
 ```
 
-> - 本地联调可设 `OTP_DEV_MODE=true`（验证码直接返回在 `dev_code` 字段，不发真实邮件/短信），多人共用测试桶时可设 `COS_DEV_PREFIX`。
-> - 仅开发环境开放接口文档：`http://127.0.0.1:8000/docs`。
+激活虚拟环境。Windows PowerShell 用 `.\.venv\Scripts\Activate.ps1`，macOS 或 Linux 用 `source .venv/bin/activate`。然后在同一终端继续。
 
-#### 3. 启动前端（Vite）
+```sh
+python -m pip install -e ".[dev]"
+alembic upgrade head
+python run.py --reload
+```
 
-建议使用 Node.js 22+ LTS：
+打开[本地接口文档](http://127.0.0.1:8000/docs)检查后端。需要审批测试账号时，可在本地开发库里按[管理员脚本说明](backend/scripts/create_admin.py)创建管理员。仅限本地调试时，`OTP_DEV_MODE=true` 会把验证码放进响应的 `dev_code` 字段。
 
-```bash
+### 3. 启动前端
+
+保留后端终端，另开一个终端，从仓库根目录启动前端。
+
+```sh
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-> 本地开发地址：`http://localhost:5173`（或 `http://127.0.0.1:5173`，需确保在后端 `FRONTEND_ORIGINS` 白名单内）。
+打开 [localhost:5173](http://localhost:5173)。如果换了端口，记得同步更新后端的 `FRONTEND_ORIGINS`。
 
-#### 4. 运行测试与构建检查
+### 4. 验证改动
 
-```bash
-# 后端全量测试（连接本地 Docker PostgreSQL/Redis）
-cd backend
-MEAL_TEST_LOCAL_DB=1 pytest -q
+前端在 `frontend/` 运行 `npm run build`。后端在 `backend/` 激活虚拟环境，确认使用本地测试数据库和 Redis 后，设置环境变量 `MEAL_TEST_LOCAL_DB=1` 并运行 `pytest -q`。Android 构建和签名见[发版手册](PAYLOAD.md)。
 
-# 前端类型检查与生产构建（Web）
-cd frontend
-npm run build
+</details>
 
-# 构建正式签名 Android Release APK（需本地 keystore.properties 与离线 PQC 私钥）
-powershell -ExecutionPolicy Bypass -File frontend/android/scripts/build-release.ps1
-```
+<details>
+<summary><strong>上线部署 · 域名、环境变量和服务检查</strong></summary>
 
----
-
-### 二、生产环境部署概览
-
-1. **前端（腾讯云 EdgeOne Pages）**：
-   - 连接仓库 `main` 分支，构建目录设为 `frontend`，构建命令 `npm run build`，输出目录 `frontend/dist`。
-   - 配置 `VITE_API_BASE_URL` 指向生产 API 域名（如 `https://api.furzl.cn/api/v1`），并确保 `/sitemap.xml`、`/robots.txt` 与 `/.well-known/assetlinks.json` 不被 SPA fallback 覆盖。
-2. **后端（宝塔 2C2G + Nginx + systemd）**：
-   - 使用独立发布目录（如 `/opt/furry-zjut/releases/<timestamp>/`）与 Python venv，配置 `/etc/furry-zjut/api.env`（务必设置 `APP_ENV=production`、强随机 `SECRET_KEY`、`OTP_DEV_MODE=false`、`FRONTEND_ORIGINS` 等）。
-   - 执行 `alembic upgrade head` 后，通过 `uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1` 启动，并由 `systemd` 托管。
-   - Nginx 反向代理参考 `deploy/nginx/` 模板，备份脚本参考 `deploy/scripts/`。
-3. **关键端口与域名对照**：
-
-| 项目 | 本地开发 | 生产/上线 |
-|---|---|---|
-| 前端 SPA | `http://localhost:5173` | `https://www.furzl.cn`（EdgeOne Pages） |
-| 后端 API | `http://127.0.0.1:8000` | `https://api.furzl.cn`（Nginx 反代至 `127.0.0.1:8000`） |
-| 就绪检查 | `GET /api/v1/ready` | 同时检查 PostgreSQL 与 Redis，正常返回 200 |
-| QQ / VDS 回调 | `/oauth/qq`、`/oauth/vds` | `https://www.furzl.cn/oauth/qq`、`/oauth/vds` |
-
----
+- **网站**　[EdgeOne Pages](deploy/edgeone/README.md) 跟踪 `main`，以 `frontend/` 为工作目录，执行 `npm run build` 并发布 `dist/`。设置 `VITE_API_BASE_URL=https://api.furzl.cn/api/v1`。确保 `/sitemap.xml`、`/robots.txt` 和 `/.well-known/assetlinks.json` 直接返回对应文件。
+- **接口**　使用独立的发布目录和 Python 虚拟环境。在 `/etc/furry-zjut/api.env` 设置 `APP_ENV=production`、`OTP_DEV_MODE=false`、独立的高强度随机 `SECRET_KEY` 和 `FRONTEND_ORIGINS=https://www.furzl.cn`。载入配置后执行 `alembic upgrade head`，按 [systemd 模板](deploy/systemd/furry-zjut-api.service)以单个 worker 启动服务，由 [Nginx](deploy/nginx/) 把 `api.furzl.cn` 的请求转到 `127.0.0.1:8000`。
+- **数据**　生产环境的 PostgreSQL 和 Redis 部署在本机，只监听 `127.0.0.1`。腾讯云 COS 用 `public/` 与 `private/` 区分公开和私有文件。上线前按需配置邮件、短信和第三方登录，检查[备份与恢复脚本](deploy/scripts/)。
+- **验收**　访问 `GET /api/v1/ready`，确认 PostgreSQL 和 Redis 均正常，接口返回 200。启用 QQ 或 VDS 登录时，检查网站域名下的 `/oauth/qq` 和 `/oauth/vds` 回调。
 
 ## 部署选课通知与预排
 
@@ -148,12 +138,29 @@ python scripts/sync_preselection_webvpn.py --profile "$HOME/.zl-preselection" --
 
 授权失效时采集器记录提示、保留已有目录并以状态码 3 退出，需管理员重新登录。只读运行返回 0 表示已解析课程，1 表示只有通知，2 表示检查失败。定时运行遇到一般网络错误会记录检查结果，等下一个周期再试。检查状态见管理后台。停止专用采集进程即可停用该来源。恢复公开轮询需重启启用了 `PRESELECTION_SYNC_ENABLED` 的后端。降级迁移会删除目录及成员预选数据，须先备份。
 
-## 其他文档导航
+</details>
 
-- **AI 网页设计规范与项目总入口**：[AGENTS.md](AGENTS.md)
-- **Android App 编译与发版手册**：[PAYLOAD.md](PAYLOAD.md)
-- **页面功能与设计说明**：[DESIGN-BRIEF.md](DESIGN-BRIEF.md)
-- **接口与函数契约**：[docs/API.md](docs/API.md)
-- **安全基线与风险台账**：[docs/SECURITY.md](docs/SECURITY.md)
-- **全仓库文件索引**：[docs/WHATFILE.md](docs/WHATFILE.md)
-- **版本更新记录**：[docs/UPDATE.md](docs/UPDATE.md)
+<details>
+<summary><strong>项目文档 · 设计、安全和更新记录</strong></summary>
+
+- [页面设计](DESIGN-BRIEF.md) · [无障碍说明](ACCESSIBILITY.md) · [更新记录](docs/UPDATE.md)
+- [安全说明](docs/SECURITY.md) · [文件索引](docs/WHATFILE.md) · [协作规范](AGENTS.md)
+
+</details>
+
+## 团队与贡献者
+
+谢谢[啫喱小站团队](https://github.com/FurZL)的每一位伙伴。下次约饭见！
+
+<p align="center">
+  <a href="https://github.com/RecaEENT" title="Reca (@RecaEENT)"><img src="https://avatars.githubusercontent.com/u/26407944?s=128&amp;v=4" width="64" height="64" alt="Reca"></a>&nbsp;
+  <a href="https://github.com/loading-blip" title="Alkali (@loading-blip)"><img src="https://avatars.githubusercontent.com/u/72674614?s=128&amp;v=4" width="64" height="64" alt="Alkali"></a>&nbsp;
+  <a href="https://github.com/Furruka" title="霜牙星翼·Furruka (@Furruka)"><img src="https://avatars.githubusercontent.com/u/115134726?s=128&amp;v=4" width="64" height="64" alt="霜牙星翼·Furruka"></a>&nbsp;
+  <a href="https://github.com/Tiking-owo" title="皪澄_Tiking (@Tiking-owo)"><img src="https://avatars.githubusercontent.com/u/116478171?s=128&amp;v=4" width="64" height="64" alt="皪澄_Tiking"></a>&nbsp;
+  <a href="https://github.com/CoveredEnd" title="CoveredEnd (@CoveredEnd)"><img src="https://avatars.githubusercontent.com/u/239141114?s=128&amp;v=4" width="64" height="64" alt="CoveredEnd"></a>&nbsp;
+  <a href="https://github.com/DCHGX" title="DCHGX (@DCHGX)"><img src="https://avatars.githubusercontent.com/u/354482496?s=128&amp;v=4" width="64" height="64" alt="DCHGX"></a>&nbsp;
+  <a href="https://github.com/donglanqwq-pixel" title="DongLanQwQ (@donglanqwq-pixel)"><img src="https://avatars.githubusercontent.com/u/356219119?s=128&amp;v=4" width="64" height="64" alt="DongLanQwQ"></a>&nbsp;
+  <a href="https://github.com/etao675-blip" title="etao675-blip (@etao675-blip)"><img src="https://avatars.githubusercontent.com/u/366927883?s=128&amp;v=4" width="64" height="64" alt="etao675-blip"></a>
+</p>
+
+<p align="center"><a href="https://github.com/RecaEENT">Reca</a> · <a href="https://github.com/loading-blip">Alkali</a> · <a href="https://github.com/Furruka">霜牙星翼·Furruka</a> · <a href="https://github.com/Tiking-owo">皪澄_Tiking</a> · <a href="https://github.com/CoveredEnd">CoveredEnd</a> · <a href="https://github.com/DCHGX">DCHGX</a> · <a href="https://github.com/donglanqwq-pixel">DongLanQwQ</a> · <a href="https://github.com/etao675-blip">etao675-blip</a></p>
