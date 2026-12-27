@@ -175,16 +175,16 @@
 
 ## 第三方登录 `/auth/oauth`
 
-QQ（`QQ_APP_ID` / `QQ_APP_KEY`）与 VDS 账户（`VDS_APP_ID` / `VDS_APP_SECRET`，OAuth 2.0 + PKCE `S256`）的凭据只从后端环境变量读取；`state`（VDS 模式下附带 `code_verifier`）与未绑定账号的临时授权凭证都保存在 Redis，默认 10 分钟过期且一次性消费。前端回调页固定为 `/oauth/qq` 与 `/oauth/vds`。
+QQ（`QQ_APP_ID` / `QQ_APP_KEY`）与兽频道 VDS 账户（`VDS_APP_ID` / `VDS_APP_SECRET`，OAuth 2.0 + PKCE `S256`，默认 scope `openid profile email phone`）的凭据只从后端环境变量读取；`state`（VDS 模式下附带 `code_verifier`）与未绑定账号的临时授权凭证都保存在 Redis，默认 10 分钟过期且一次性消费。前端回调页固定为 `/oauth/qq` 与 `/oauth/vds`。桌面端（宽度 `≥ 640px` 且非原生 App）发起 VDS 登录/注册/绑定时通过 `utils/oauthPopup.ts` 拉起 `520×680` 居中浏览器小窗口，回调页经同源 `BroadcastChannel` + `postMessage` 将 `/oauth/vds?...` 回传父页面并自动关闭小窗；移动端或弹窗被拦截时自动降级整页跳转。
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
 | GET | `/auth/oauth/providers` | 无 | 返回可用的第三方登录方式（`qq`、`vds`）及 `frontend_base_url` |
 | POST | `/auth/oauth/{provider}/start` | 无 + 人机验证 | 发起第三方登录，返回 `{authorize_url}`；`provider` 支持 `qq`、`vds`；当 `Origin` 命中 `NATIVE_APP_ORIGINS` 时自动为 `state` 添加 `app_` 前缀以触发网页端 `furzl://` 深链唤回 |
 | POST | `/auth/oauth/{provider}/bind-start` | Bearer + 人机验证 | 已登录用户发起账号绑定，返回 `{authorize_url}`（原生 App 来源同样附加 `app_` 前缀） |
-| GET | `/auth/oauth/{provider}/callback` | 无 | 第三方回调：消费 `state`，换取用户身份。登录模式下已绑定返回 `{bound:true,user,access_token,return_to}` 并写入 Refresh Cookie（原生 App 来源 + `X-Auth-Transport: body` 时同步返回 `refresh_token`）；已登录绑定模式下返回 `{bound:true,provider,user,return_to}`；未绑定时返回 `{bound:false,oauth_token,provider,nickname,return_to}`（其中 `user` 与 `/auth/login` 同构，包含 `uid`） |
+| GET | `/auth/oauth/{provider}/callback` | 无 | 第三方回调：消费 `state`，换取用户身份。登录模式下已绑定返回 `{bound:true,user,access_token,return_to}` 并写入 Refresh Cookie（原生 App 来源 + `X-Auth-Transport: body` 时同步返回 `refresh_token`）；已登录绑定模式下返回 `{bound:true,provider,user,return_to}`；未绑定时返回 `{bound:false,oauth_token,provider,nickname,return_to}`，VDS 模式下额外附带 `match_status`（`none`/`matched`/`conflict`）、`matched_account`（`{uid,display_name,avatar_url}`）与 `vds_profile`（`{vds_uid,vds_nickname,vds_username,vds_avatar_url,email,email_verified,email_taken,phone,phone_verified,phone_taken}`） |
 | POST | `/auth/oauth/{provider}/bind` | 人机验证 | 未绑定第三方账号用本站账号密码完成绑定并登录；请求 `{oauth_token,account,password,use_matched_account?,verification_token}`，支持 `use_matched_account=true` 直接校验匹配账号密码，同一 `oauth_token` 连续输错密码 5 次后临时凭证失效 |
-| POST | `/auth/oauth/vds/register` | 无（校验 `oauth_token` 与联系方式 OTP） | 使用 VDS `oauth_token` 完成 4 步辅助注册（含 `use_vds_nickname`/`use_vds_avatar` 偏好、联系方式唯一性与验证校验、防并发重放），创建用户与绑定并建立登录会话 |
+| POST | `/auth/oauth/vds/register` | 无（校验 `oauth_token` 与联系方式 OTP） | 使用 VDS `oauth_token` 完成 4 步辅助注册（含 `use_vds_nickname`/`use_vds_avatar` 偏好、联系方式唯一性与验证校验、`terms_accepted`/`privacy_accepted` 与版本记录、防并发重放），创建用户与绑定并建立登录会话；普通成员即刻激活，申请摄影师角色仍需人工审批 |
 
 `start` / `bind-start` 请求体为 `{verification_token, return_to?}`。`return_to` 只允许站内绝对路径（必须以 `/` 开头且不能是 `//`），否则返回 400 `INVALID_RETURN_TO`。回调参数为 `code` 与 `state`。
 
@@ -228,8 +228,8 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/profile/me` | Bearer | 获取个人信息（含 bio/avatar_url） |
-| PUT | `/profile/me` | Bearer | 修改个人信息（display_name / bio / avatar_url，字段级更新） |
+| GET | `/profile/me` | Bearer | 获取个人信息（含 `bio`、`avatar_url`，以及 VDS 资料字段 `vds_uid` / `vds_nickname` / `vds_username` / `vds_avatar_url` / `use_vds_nickname` / `use_vds_avatar`） |
+| PUT | `/profile/me` | Bearer | 修改个人信息（`display_name` / `bio` / `avatar_url` / `use_vds_avatar`，字段级更新；关闭 `use_vds_avatar` 时保留已保存的 `vds_avatar_url`，开启时自动回切展示 VDS 头像） |
 | GET | `/profile/me/images` | Bearer | 私有相册列表（仅本人可见） |
 | GET | `/profile/me/layout` | Bearer | 本人布局草稿、已发布块、主题、素材与统计（已实现） |
 | PUT | `/profile/me/layout` | Bearer | 整体替换本人草稿及可选公开开关（已实现，不发布、不保存主题） |

@@ -31,6 +31,12 @@
 
 ### 2026-12
 
+- **2026-12-27：兽频道 VDS 账户全链路登录/注册/绑定体系、桌面端小窗口授权与 PixelSnow WebGL2 性能优化**：
+  - **VDS 完整登录、匹配绑定与 4 步辅助注册**：接入 `openid profile email phone` 权限，新增迁移 `8f2c1a9d4e71` 在 `users` 表保存 VDS 原始资料与展示偏好（`vds_uid` / `vds_nickname` / `vds_username` / `vds_avatar_url` / `use_vds_nickname` / `use_vds_avatar`）；`GET /auth/oauth/vds/callback` 支持已绑定直接登录、基于已验证联系方式匹配本站账号（经后端密码验证绑定，连错 5 次作废）、多账号冲突拦截，以及 `POST /auth/oauth/vds/register` 4 步辅助注册向导（独立选择昵称/头像、补全验证联系方式、填写账号密码与协议、最终确认提交）；个人资料编辑弹窗（`EditProfileDialog.vue`）新增「使用 VDS 头像」开关且关闭时不删除原始 `vds_avatar_url`。
+  - **注册页 VDS 快捷注册推荐与协议前置确认**：在 `Register.vue` 第 1 步新增「推荐使用 兽频道 VDS账户快捷注册」卡片（清晰标注自动带入昵称头像、免重复验证码、普通成员即刻激活且摄影师仍需人工审核），并在 `VdsLoginButton.vue` 增加 `requireConsent` 前置《用户协议》/《隐私政策》确认弹窗。
+  - **桌面端 VDS 居中浏览器小窗口授权**：新增 `frontend/src/utils/oauthPopup.ts`，在桌面端登录、注册与账号绑定时拉起 `520×680` 居中独立小窗口，回调页通过同源 `BroadcastChannel` + `postMessage` 双通道回传 `/oauth/vds?...` 并自动关闭小窗（校验同源、`https:`/`http:` 与 `/oauth/{provider}` 路径白名单；移动端、原生 App 或弹窗被拦截时无缝降级原流程）。
+  - **PixelSnow 全局雪花性能优化**：修复 `PixelSnow.vue` 着色器 `ive2` → `ivec2` 拼写错误恢复 WebGL2 GPU 实例化渲染（此前静默退化为 CPU 2D 上万次 `fillRect`）；改用 `gl.bufferSubData` 复用显存、默认 1x 像素倍率、缓存容器坐标消除 `pointermove` 同步回流、包围盒与距离平方裁剪鼠标交互、预计算积雪地形与分级权重表，并为 Canvas2D 兜底增加离屏 Sprite 缓存。
+
 - **2026-12-27：Android App 升级至 `v1.0.2`（`versionCode 3`）— 新功能合入与全站资源本地缓存深化**：
   - 完整整合主线最新功能：Android 原生教务课表 PDF 导入（`:timetable` 隔离进程 + `ScheduleImportPlugin`）、选课通知与预排、超星课表入口、`PixelSnow` 雪花特效与 `axios 1.23.0` 安全升级。
   - 深化 App 端本地缓存减少在线获取：`useSiteConfig.ts` 冷启动 0ms 同步回填上次本地缓存的公开站点配置（含雪花与课表开关）；App 模式下对低频公开元数据（`/site/public-config`、`/site/footer`、`/site/legal`、`/club/intro`、`/club/stats`、`/profile/members`）启用 5 分钟本地新鲜直出并在写操作后自动失效；`CosImageCache.java` 扩展覆盖 `cos.ap-zl.furzl.cn` 与 `www.furzl.cn` 公开静态图片并禁用跨站重定向；`offlineWarmup.ts` 补齐站点配置/页脚/成员墙/群组预热及非省流量模式下至多 24 张公开缩略图与头像后台落盘预缓存（严格排除选课预排与私有图片）。

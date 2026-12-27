@@ -27,7 +27,8 @@
 - Cookie 刷新和登出按 `FRONTEND_ORIGINS` 严格校验 Origin，缺失时检查 Referer；登录请求带 Origin 时也校验。无 Cookie 的显式 refresh body 客户端不依赖此校验。CORS 必须限定来源并允许凭据，禁止 `* + credentials`。
 - 每次刷新轮换令牌；重放已撤销令牌会撤销同一会话族，PostgreSQL 事务锁串行化同族刷新。浏览器支持 Web Locks 时跨标签页串行刷新；不支持时并发可能触发重放保护，需要重新登录。已签发 Access Token 在过期前仍有效。
 - 旧版灰度兼容默认关闭；启用时只接受满足时间边界的无 `purpose` 旧 Access Token，截止点加原 TTL 后自动失效。旧版实例刷新不会传递会话族，过渡期不能保证跨版本重放检测；过渡后应移除兼容配置。
-- 第三方登录（QQ OAuth 与 VDS Account PKCE `S256`）使用 Redis 保存 10 分钟有效、一次性消费的 `state` 和未绑定临时凭证；回调地址分别为 `https://www.furzl.cn/oauth/qq` 与 `https://www.furzl.cn/oauth/vds`，`return_to` 只接受站内绝对路径。未绑定凭据登录绑定时，同一 `oauth_token` 连续输错密码 5 次即作废。
+- 第三方登录（QQ OAuth 与兽频道 VDS Account PKCE `S256`，默认 scope `openid profile email phone`）使用 Redis 保存 10 分钟有效、一次性消费的 `state` 和未绑定临时凭证；回调地址分别为 `https://www.furzl.cn/oauth/qq` 与 `https://www.furzl.cn/oauth/vds`，`return_to` 只接受站内绝对路径。未绑定凭据登录绑定时，同一 `oauth_token` 连续输错密码 5 次即作废。
+- **VDS 账号识别、绑定与注册安全边界（2026-12-27）**：仅使用 VDS 已验证的邮箱/手机号与本站已验证联系方式匹配已有账号；若邮箱与手机号分别命中不同本站账号，则暂停自动绑定进入冲突处理；绑定已有账号必须经后端密码校验，日志不输出明文密码、OTP 或 Access Token；4 步辅助注册服务端校验 `terms_accepted` / `privacy_accepted`、联系方式唯一性与验证码并在数据库事务内原子落库防并发重放。桌面端小窗口授权（`utils/oauthPopup.ts`）严格校验 `event.origin === window.location.origin`、限定回传路径仅为 `/oauth/{provider}`、限定授权地址仅允许 `https:`/`http:`，且不通过消息通道传输会话令牌。
 - `QQ_APP_ID` / `QQ_APP_KEY` 与 `VDS_APP_ID` / `VDS_APP_SECRET` 只从环境变量或 Secret 注入，不写入 `site_settings`、不返回前端；后台 Provider 测试只返回是否配置与回调地址。
 - 登录、刷新令牌（校验 `status == "active" and is_active`）、绑定、解绑和 OAuth 开始/完成均校验账号状态；未审批/禁用账号不能绕过审批。
 

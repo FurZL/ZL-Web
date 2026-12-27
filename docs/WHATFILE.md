@@ -154,7 +154,7 @@
 |---|---|
 | `SliderCaptcha.vue` | 滑块拼图人机验证组件（Bing 壁纸背景、自适应窄屏尺寸、Pointer Events + 触摸拖拽、打开时收起软键盘、CSS background-image 拼图块） |
 | `AppDialog.vue` | 全局对话框 UI（Toast 滑入提示 + Confirm 玻璃卡片弹窗，挂载于 App.vue） |
-| `PixelSnow.vue` | 全站 WebGL2 像素雪花背景组件（支持雪花/方块/圆粒样式、颜色、底部积雪、鼠标交互与 `prefers-reduced-motion` 适配，由后台 `snow_config` 控制） |
+| `PixelSnow.vue` | 全站 WebGL2 GPU 实例化像素雪花背景组件（支持雪花/方块/圆粒样式、颜色、底部积雪、鼠标交互与 `prefers-reduced-motion` 适配；默认 1x 倍率、`gl.bufferSubData` 显存复用、预计算积雪曲线与缓存坐标防回流，含离屏 Sprite 缓存的 Canvas2D 兜底，由后台 `snow_config` 控制） |
 | `AppTabBar.vue` | 仅原生 App / PWA（`isAppMode()`）显示的固定底部 5-Tab 玻璃手账导航栏（首页 / 课表 / 活动 / 图库 / 我的或登录，支持触觉反馈） |
 | `AppUpdateDialog.vue` | 原生 App 经 ML-DSA-65 验签的官方版本更新提示弹窗（支持可选更新与最低版本强制升级，展示官方安装包 SHA-256） |
 | `PasskeyManagerCard.vue` | 个人空间通行密钥（Passkeys）手账管理卡片（添加设备、重命名、移除及管理员一次性应急恢复码查看/重置） |
@@ -164,7 +164,7 @@
 | `ImageLightbox.vue` | 图片详情弹窗（大图展示、描述、拍摄者、下载按钮，Gallery 与私有相册共用） |
 | `ImagePlaceholder.vue` | 图片占位符（加载/缺图时的渐变背景 + 首字母占位） |
 | `QqLoginButton.vue` | QQ 互联官方透明图标胶囊登录按钮（使用 `/oauth/qq-symbol.png`，点击先触发滑块验证再发起 `/auth/oauth/qq/start`） |
-| `VdsLoginButton.vue` | VDS 账户胶囊登录按钮（点击先触发滑块验证再发起 `/auth/oauth/vds/start`） |
+| `VdsLoginButton.vue` | 兽频道 VDS 账户胶囊登录/快捷注册按钮（支持 `requireConsent` 前置协议弹窗、滑块验证、桌面端 `520×680` 居中授权小窗口拉起与移动端/拦截自动降级） |
 
 #### src/components/schedule/ — 课表对比子组件
 
@@ -269,7 +269,7 @@
 | 文件 | 用途 |
 |---|---|
 | `UploadPrivateDialog.vue` | 私有图片上传弹窗（文件选择/预览/描述/预签名直传） |
-| `EditProfileDialog.vue` | 编辑资料弹窗（昵称/简介/头像上传：选择图片→裁剪弹窗→保存时上传 COS→实时预览） |
+| `EditProfileDialog.vue` | 编辑资料弹窗（昵称/简介/头像上传：选择图片→裁剪弹窗→保存时上传 COS→实时预览；已绑定 VDS 且保存有 `vds_avatar_url` 时支持一键切换是否使用 VDS 头像） |
 | `ProfileRenderer.vue` | 主页白名单模块渲染器（响应式栅格、主题变量、背景及素材） |
 | `ProfileMediaPickerDialog.vue` | 主页图片展示授权管理弹窗（调用已实现的本人素材清单与 PATCH 授权接口） |
 | `AvatarCropDialog.vue` | 头像裁剪弹窗（拖拽/缩放正方形选区、网格辅助线、128×128 Canvas 预览、两步高质量缩放输出 JPEG） |
@@ -341,7 +341,7 @@
 | `Schedule.vue` | 统筹手机教务、五类文件与扩展导入，管理预览、私有保存、在线核对及切换账号时的清理。负责课表架、作息与网格编辑、群组对比、固定邀约和 App 离线快照 |
 | `Profile.vue` | 个人空间（本人布局与私有相册、128×128 头像裁剪、公开主页链接分享；访客可读取已发布主页，未公开主页仍显示头像与昵称并带返回按钮） |
 | `ProfileEditor.vue` | 个人主页编辑页（/profile/me/edit，模块库/画布/属性/主题/预览、快捷键、离开前未保存提示、统计在前台每分钟刷新） |
-| `AccountSettings.vue` | 账号设置页（`/account/settings`，集中管理 QQ / VDS 第三方账号绑定解绑与 `PasskeyManagerCard.vue` 通行密钥/应急恢复码，由顶栏账号菜单与移动端抽屉进入） |
+| `AccountSettings.vue` | 账号设置页（`/account/settings`，集中管理 QQ / 兽频道 VDS 第三方账号绑定解绑[桌面端 VDS 支持小窗口授权]与 `PasskeyManagerCard.vue` 通行密钥/应急恢复码，由顶栏账号菜单与移动端抽屉进入） |
 | `Login.vue` | 登录页（居中紧凑手账卡片，桌面与 App 均不溢出视口；支持密码登录[滑块人机验证]、Passkey 一键免密登录、可选管理员 MFA 二次验证/应急恢复码，以及第三方登录开关下的 `QqLoginButton` / `VdsLoginButton`；注册关闭时隐藏去注册链接） |
 | `Register.vue` | 4 步分步注册向导（① 用户名实时查重 `/auth/check-username` + 昵称 + 用户协议/隐私政策独立勾选[版本 `2026-12-10`] → ② 邮箱/手机 OTP 验证[120s 冷却，随后台注册配置动态显隐] → ③ 密码设置与强度确认 → ④ 普通成员/摄影师身份与作品集提交） |
 | `RegisterPending.vue` | 注册成功等待审批提示页 |
@@ -350,7 +350,7 @@
 | `Events.vue` | 活动页（活动列表、筛选 Tab、报名/取消/签到、候补状态显示） |
 | `DynamicPage.vue` | 动态页面渲染器（白名单 Schema 组件：hero/rich_text/image/countdown/button/notice/event_info/card/divider，未知组件忽略） |
 | `LegalPage.vue` | 法律页面（`/legal/:slug`：用户协议、隐私政策、版权声明、联系我们；含 EdgeOne/COS/QQ/VDS Account（`account.vds.pub`）/阿里云短信/飞书/Bing/Google Fonts 服务清单与官方链接、依法配合条款；联系邮箱 contact@furzl.cn） |
-| `OAuthCallback.vue` | 第三方 OAuth 回调页（`/oauth/qq` 与 `/oauth/vds`；若回调 `state` 含 `app_` 且处于网页浏览器，则自动中转唤回 `furzl://oauth/{provider}` 交回原生 App；已登录绑定完成后默认回跳 `/account/settings`，登录/绑定在原生 App 下写入硬件加密 `setNativeRefreshToken`，未绑定账号走滑块验证与密码绑定） |
+| `OAuthCallback.vue` | 第三方 OAuth 回调页（`/oauth/qq` 与 `/oauth/vds`；原生 App 来源 `app_` state 自动中转唤回 `furzl://oauth/{provider}`；桌面端 VDS 小窗口授权优先经同源握手回传父页面并自动关闭小窗；支持已绑定直接登录、已有账号匹配确认与密码验证绑定、多账号冲突分流及 4 步 VDS 辅助注册向导） |
 | `NotFound.vue` | 404 页面 |
 
 #### src/views/admin/ — 管理后台页面
@@ -601,7 +601,8 @@
 | `versions/c7a1e9b42d18_widen_third_party_tokens_to_text.py` | 将 `user_third_parties.access_token` 与 `refresh_token` 由 `VARCHAR(512)` 无锁扩列为 `TEXT` 以承载 AES-256-GCM AEAD 密文 |
 | `versions/d4f8c2a19e30_add_passkeys_and_recovery_codes.py` | 新建 `user_passkeys` 与 `user_recovery_codes` 表支撑 WebAuthn Passkeys 与可选管理员 MFA |
 | `versions/e9c3b7a14f52_add_audit_hash_chain.py` | 为 `audit_logs` 增加 `chain_seq`、`prev_hash`、`entry_hash` 支撑 `SHA3-256` 防篡改哈希链 |
-| `versions/3d41f907a621_course_preselection.py` | 当前 head，增加课程目录、私有预选、同步状态三表与初始检查状态 |
+| `versions/3d41f907a621_course_preselection.py` | 增加课程目录、私有预选、同步状态三表与初始检查状态 |
+| `versions/8f2c1a9d4e71_add_vds_profile_fields_to_users.py` | 当前 head，在 `users` 表新增 VDS 原始资料与展示偏好字段（`vds_uid` / `vds_nickname` / `vds_username` / `vds_avatar_url` / `use_vds_nickname` / `use_vds_avatar`） |
 
 ### scripts/ — 运维/测试脚本
 
