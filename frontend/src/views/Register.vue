@@ -5,13 +5,14 @@ import { request } from '@/api/client'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import type { RegistrationConfig } from '@/types'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
+import VdsLoginButton from '@/components/VdsLoginButton.vue'
 import { hapticTap, isAppMode } from '@/utils/native'
 
 const LEGAL_VERSION = '2026-12-10'
 
 const router = useRouter()
 const appMode = isAppMode()
-const { registrationConfig } = useSiteConfig()
+const { registrationConfig, oauthConfig, configLoaded } = useSiteConfig()
 
 const step = ref<1 | 2 | 3 | 4>(1)
 const checkingUsername = ref(false)
@@ -392,6 +393,42 @@ function handleFormSubmit() {
               :class="step > item.num ? 'border-ink/45' : 'border-[#C4D6D0]'"
             ></span>
           </template>
+        </div>
+
+        <!-- 推荐：兽频道 VDS账户快捷注册（仅第 1 步且站点开启 VDS 时展示） -->
+        <div
+          v-if="step === 1 && configLoaded && oauthConfig.enabled && oauthConfig.vds_enabled && regCfg.registration_enabled"
+          class="mt-3 sm:mt-4 rounded-2xl border-2 border-ink/80 bg-mint-soft/45 p-3 sm:p-4 space-y-2.5"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs sm:text-sm font-bold text-ink">推荐使用 兽频道 VDS账户快捷注册</span>
+            <span class="sticker honey !py-0.5 !px-2 !text-[10px] shrink-0">推荐</span>
+          </div>
+          <ul class="space-y-1 text-[11px] sm:text-xs text-sub leading-relaxed">
+            <li class="flex items-start gap-1.5">
+              <span class="text-primary-700 font-bold">✓</span>
+              <span>自动带入 VDS 昵称与头像（可自由选择是否使用，后续随时切换）</span>
+            </li>
+            <li class="flex items-start gap-1.5">
+              <span class="text-primary-700 font-bold">✓</span>
+              <span>VDS 已验证的邮箱 / 手机号免重复接收验证码</span>
+            </li>
+            <li class="flex items-start gap-1.5">
+              <span class="text-primary-700 font-bold">✓</span>
+              <span>普通成员注册确认后即刻激活登录，无需等待人工审批（申请摄影师身份仍需管理员审核）</span>
+            </li>
+          </ul>
+          <VdsLoginButton
+            block
+            require-consent
+            label="使用 兽频道 VDS账户快捷注册"
+            mobile-label="兽频道 VDS 快捷注册"
+          />
+          <div class="flex items-center gap-2 pt-0.5">
+            <span class="h-px flex-1 bg-ink/15"></span>
+            <span class="text-[10.5px] text-faint">或继续下方常规注册</span>
+            <span class="h-px flex-1 bg-ink/15"></span>
+          </div>
         </div>
 
         <form class="mt-3 sm:mt-4 space-y-2.5 sm:space-y-3.5" novalidate @submit.prevent="handleFormSubmit">

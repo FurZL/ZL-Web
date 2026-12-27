@@ -103,14 +103,53 @@ const SPRITES: Record<SnowVariant, string[][]> = {
 }
 
 const VARIANTS: SnowVariant[] = ['square', 'round', 'snowflake']
+const SPRITE_SIZES: Record<SnowVariant, number[]> = {
+  square: SPRITES.square.map((rows) => rows.length),
+  round: SPRITES.round.map((rows) => rows.length),
+  snowflake: SPRITES.snowflake.map((rows) => rows.length),
+}
 const CELL = 9
 const LEVELS = 5
 const SLOTS = 8
-const MAX_FLAKES = 4000
+const MAX_FLAKES = 1800
+const MAX_FLAKES_2D = 450
 const LEVEL_WEIGHTS = [0.46, 0.27, 0.15, 0.08, 0.04]
 const LEVEL_FALL = [16, 24, 34, 48, 66]
 const LEVEL_LIGHT = [0.42, 0.58, 0.76, 0.92, 1]
 const INTRO_SECONDS = 1.4
+
+function buildLevelCdf(flakeSize: number) {
+  const shift = flakeSize - 1
+  const cdf = new Float32Array(LEVELS)
+  let sum = 0
+  for (let level = 0; level < LEVELS; level++) {
+    const w = LEVEL_WEIGHTS[level] * Math.pow(2.2, shift * (level - 1.5))
+    cdf[level] = w
+    sum += w
+  }
+  let acc = 0
+  for (let level = 0; level < LEVELS; level++) {
+    acc += cdf[level] / sum
+    cdf[level] = acc
+  }
+  cdf[LEVELS - 1] = 1
+  return cdf
+}
+
+function pickFromCdf(r: number, cdf: Float32Array): number {
+  for (let level = 0; level < LEVELS; level++) {
+    if (r <= cdf[level]) return level
+  }
+  return LEVELS - 1
+}
+
+function buildDuneProfile(length: number) {
+  const profile = new Float32Array(length)
+  for (let i = 0; i < length; i++) {
+    profile[i] = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
+  }
+  return profile
+}
 
 const QUAD_VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -124,8 +163,8 @@ in vec4 aFlake;
 uniform vec2 uGrid;
 uniform vec4 uSizes;
 uniform float uLargest;
-flat out ive2 vOrigin;
-flat out ive2 vCell;
+flat out ivec2 vOrigin;
+flat out ivec2 vCell;
 flat out int vSize;
 flat out float vLight;
 void main() {
@@ -439,28 +478,56 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
     alt: boolean
   }
   const flakes: Flake2D[] = []
-  const view = { width: 1, height: 1, ratio: 1, pixel: 3, gridWidth: 1, gridHeight: 1 }
+  const view = { width: 1, height: 1, ratio: 1, pixel: 3, gridWidth: 1, gridHeight: 1, left: 0, top: 0 }
   const pointer = { x: 0, y: 0, vx: 0, vy: 0, inside: false, time: 0 }
   let pile = new Float32Array(0)
+  let duneProfile = new Float32Array(0)
+  let hasPile = false
+  let levelCdf = buildLevelCdf(settings.flakeSize)
+  let cachedFlakeSize = settings.flakeSize
+  let spriteCanvases: HTMLCanvasElement[] = []
+  let spriteKey = ''
   let time = 0
   let raf = 0
   let last = 0
   let visible = true
 
-  const pickLevel = (r: number, s: typeof settings) => {
-    const shift = s.flakeSize - 1
-    let total = 0
-    const weights = LEVEL_WEIGHTS.map((weight, level) => weight * Math.pow(2.2, shift * (level - 1.5)))
-    const sum = weights.reduce((a, b) => a + b, 0)
-    for (let level = 0; level < LEVELS; level++) {
-      total += weights[level] / sum
-      if (r <= total) return level
+  const ensureCdf = (s: typeof settings) => {
+    if (s.flakeSize !== cachedFlakeSize) {
+      cachedFlakeSize = s.flakeSize
+      levelCdf = buildLevelCdf(s.flakeSize)
     }
-    return LEVELS - 1
+  }
+
+  const ensureSprites = (s: typeof settings) => {
+    const key = `${s.variant}:${s.color}:${view.pixel}`
+    if (key === spriteKey) return
+    spriteKey = key
+    const variantName = VARIANTS[s.variant] || 'snowflake'
+    const sprites = SPRITES[variantName]
+    const p = view.pixel
+    spriteCanvases = sprites.map((rows) => {
+      const dim = rows.length * p
+      const off = document.createElement('canvas')
+      off.width = Math.max(1, Math.ceil(dim))
+      off.height = Math.max(1, Math.ceil(dim))
+      const octx = off.getContext('2d')
+      if (octx) {
+        octx.fillStyle = s.color
+        for (let y = 0; y < rows.length; y++) {
+          const line = rows[y]
+          for (let x = 0; x < line.length; x++) {
+            if (line[x] !== '.') octx.fillRect(x * p, y * p, p, p)
+          }
+        }
+      }
+      return off
+    })
   }
 
   const spawn = (f: Partial<Flake2D>, s: typeof settings, top: boolean): Flake2D => {
-    f.level = pickLevel(rng(), s)
+    ensureCdf(s)
+    f.level = pickFromCdf(rng(), levelCdf)
     f.x = rng() * (view.width + 40) - 20
     f.y = top ? -10 - rng() * 30 : rng() * view.height
     f.vx = 0
@@ -473,49 +540,45 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
   }
 
   const populate = (s: typeof settings) => {
-    const target = Math.round(clamp((view.width * view.height * s.density) / 1100, 0, MAX_FLAKES))
+    const target = Math.round(clamp((view.width * view.height * s.density) / 1400, 0, MAX_FLAKES_2D))
     while (flakes.length < target) flakes.push(spawn({}, s, false))
     if (flakes.length > target) flakes.length = target
   }
 
   const render = () => {
     const s = settings
+    ensureSprites(s)
     ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0)
     ctx.clearRect(0, 0, view.width, view.height)
-    const variantName = VARIANTS[s.variant] || 'snowflake'
-    const sprites = SPRITES[variantName]
     const p = view.pixel
 
-    if (pile.length && pile.some((h) => h > 0.4)) {
+    if (hasPile && pile.length) {
       const baseAlpha = s.opacity * 0.88
+      ctx.fillStyle = s.color
+      ctx.globalAlpha = baseAlpha
       for (let i = 0; i < pile.length; i++) {
         const h = Math.round(pile[i])
-        if (h > 0) {
-          const topY = view.height - h * p
-          ctx.fillStyle = s.color
-          ctx.globalAlpha = baseAlpha
-          ctx.fillRect(i * p, topY, p, h * p)
-          ctx.fillStyle = '#ffffff'
-          ctx.globalAlpha = baseAlpha * 0.45
-          ctx.fillRect(i * p, topY, p, p)
-        }
+        if (h > 0) ctx.fillRect(i * p, view.height - h * p, p, h * p)
+      }
+      ctx.fillStyle = '#ffffff'
+      ctx.globalAlpha = baseAlpha * 0.45
+      for (let i = 0; i < pile.length; i++) {
+        const h = Math.round(pile[i])
+        if (h > 0) ctx.fillRect(i * p, view.height - h * p, p, p)
       }
     }
 
-    ctx.fillStyle = s.color
+    const sizes = SPRITE_SIZES[VARIANTS[s.variant] || 'snowflake']
     for (const f of flakes) {
       const slot = f.level >= 2 && f.alt ? f.level + 3 : f.level
-      const rows = sprites[slot] || sprites[0]
+      const sprite = spriteCanvases[slot] || spriteCanvases[0]
+      if (!sprite) continue
       const depthLight = 1 - s.depth * (1 - LEVEL_LIGHT[f.level])
       ctx.globalAlpha = clamp(depthLight * s.opacity * 0.9, 0.1, 1)
-      const ox = Math.floor(f.x / p) * p - Math.floor(rows.length * 0.5) * p
-      const oy = Math.floor(f.y / p) * p - Math.floor(rows.length * 0.5) * p
-      for (let y = 0; y < rows.length; y++) {
-        const line = rows[y]
-        for (let x = 0; x < line.length; x++) {
-          if (line[x] !== '.') ctx.fillRect(ox + x * p, oy + y * p, p, p)
-        }
-      }
+      const half = Math.floor((sizes[slot] || 1) * 0.5) * p
+      const ox = Math.floor(f.x / p) * p - half
+      const oy = Math.floor(f.y / p) * p - half
+      ctx.drawImage(sprite, ox, oy)
     }
     ctx.globalAlpha = 1
   }
@@ -535,24 +598,30 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
       const windSpeed = s.wind * 46
       const settle = s.accumulate && s.speed > 0 && pile.length > 0
       const radius = 150
+      const radiusSq = radius * radius
+      const ease = 1 - Math.exp(-dt * 2.2)
+      const interact = s.mouseInteraction && pointer.inside
       for (const f of flakes) {
         const parallax = 1 - s.depth * (1 - (f.level + 1) / LEVELS) * 0.75
         const swing = Math.sin(time * f.rate + f.phase) * s.sway * (6 + f.level * 7)
         const targetX = (windSpeed * parallax + swing) * f.drift
         const targetY = LEVEL_FALL[f.level] * parallax * s.speed * f.drift
-        const ease = 1 - Math.exp(-dt * 2.2)
         f.vx += (targetX - f.vx) * ease
         f.vy += (targetY - f.vy) * ease
-        if (s.mouseInteraction && pointer.inside) {
+        if (interact) {
           const dx = f.x - pointer.x
           const dy = f.y - pointer.y
-          const dist = Math.hypot(dx, dy)
-          if (dist < radius && dist > 0.001) {
-            const near = 1 - dist / radius
-            const repel = near * near * 2800 * dt
-            const carry = near * near * dt * 3
-            f.vx += (dx / dist) * repel + pointer.vx * carry
-            f.vy += (dy / dist) * repel + pointer.vy * carry
+          if (dx > -radius && dx < radius && dy > -radius && dy < radius) {
+            const distSq = dx * dx + dy * dy
+            if (distSq < radiusSq && distSq > 0.000001) {
+              const dist = Math.sqrt(distSq)
+              const near = 1 - dist / radius
+              const nearSq = near * near
+              const repel = nearSq * 2800 * dt
+              const carry = nearSq * dt * 3
+              f.vx += (dx / dist) * repel + pointer.vx * carry
+              f.vy += (dy / dist) * repel + pointer.vy * carry
+            }
           }
         }
         f.x += f.vx * dt
@@ -567,6 +636,7 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
                 const idx = col + k
                 if (idx >= 0 && idx < pile.length) pile[idx] += (0.35 + f.level * 0.15) * (1 - Math.abs(k) / (reach + 1))
               }
+              hasPile = true
               spawn(f, s, true)
               continue
             }
@@ -576,12 +646,12 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
         if (f.x < -24) f.x += view.width + 48
         else if (f.x > view.width + 24) f.x -= view.width + 48
       }
-      if (pile.length) {
+      if (pile.length && (s.accumulate || hasPile)) {
         const cap = Math.max(10, view.gridHeight * 0.11)
         if (s.accumulate && s.speed > 0) {
           const grow = (1.2 + s.density * 2.2) * dt * Math.min(1, s.speed)
           for (let i = 0; i < pile.length; i++) {
-            const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
+            const dune = duneProfile[i]
             if (pile[i] < cap * dune) pile[i] += grow * (0.6 + 0.8 * dune)
           }
         }
@@ -597,11 +667,15 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
             }
           }
         }
+        let maxH = 0
         for (let i = 0; i < pile.length; i++) {
           const excess = Math.max(0, pile[i] - cap)
           const rate = s.accumulate && s.speed > 0 ? excess * 0.8 : 2 + pile[i] * 0.6
-          pile[i] = Math.max(0, pile[i] - rate * dt)
+          const next = Math.max(0, pile[i] - rate * dt)
+          pile[i] = next
+          if (next > maxH) maxH = next
         }
+        hasPile = maxH > 0.4
       }
     }
     render()
@@ -615,11 +689,14 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
 
   const resize = () => {
     const s = settings
+    const rect = container.getBoundingClientRect()
     const width = Math.max(1, container.clientWidth)
     const height = Math.max(1, container.clientHeight)
-    const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2)
+    const ratio = Math.min(s.dpr || 1, 1.5)
     view.width = width
     view.height = height
+    view.left = rect.left
+    view.top = rect.top
     view.ratio = ratio
     view.pixel = Math.max(1, Math.round(s.pixelSize * ratio)) / ratio
     canvas.width = Math.max(1, Math.round(width * ratio))
@@ -628,12 +705,14 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
     view.gridHeight = Math.max(1, Math.ceil(height / view.pixel))
     if (pile.length !== view.gridWidth) {
       pile = new Float32Array(view.gridWidth)
+      duneProfile = buildDuneProfile(view.gridWidth)
+      hasPile = false
       if (s.accumulate) {
         const cap = Math.max(10, view.gridHeight * 0.11)
         for (let i = 0; i < pile.length; i++) {
-          const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
-          pile[i] = cap * dune * 0.42
+          pile[i] = cap * duneProfile[i] * 0.42
         }
+        hasPile = true
       }
     }
     populate(s)
@@ -642,9 +721,8 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
   }
 
   const onPointerMove = (e: PointerEvent) => {
-    const rect = container.getBoundingClientRect()
-    const x = e.clientX - rect.left
-    const y = e.clientY - rect.top
+    const x = e.clientX - view.left
+    const y = e.clientY - view.top
     const now = performance.now()
     if (pointer.inside && pointer.time) {
       const elapsed = Math.max(1, now - pointer.time) / 1000
@@ -654,7 +732,7 @@ function startCanvas2DFallback(container: HTMLDivElement, oldCanvas: HTMLCanvasE
     pointer.x = x
     pointer.y = y
     pointer.time = now
-    pointer.inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height
+    pointer.inside = x >= 0 && y >= 0 && x <= view.width && y <= view.height
     wake()
   }
   const onPointerLeave = () => { pointer.inside = false }
@@ -749,6 +827,7 @@ onMounted(() => {
   gl.enableVertexAttribArray(0)
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer)
+  gl.bufferData(gl.ARRAY_BUFFER, MAX_FLAKES * 4 * 4, gl.DYNAMIC_DRAW)
   gl.enableVertexAttribArray(1)
   gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0)
   gl.vertexAttribDivisor(1, 1)
@@ -786,6 +865,8 @@ onMounted(() => {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   let pile = new Float32Array(0)
+  let duneProfile = new Float32Array(0)
+  let hasPile = false
   let pileWidth = 0
   const down = [createTarget(gl.LINEAR), createTarget(gl.LINEAR), createTarget(gl.LINEAR)]
   const up = [createTarget(gl.LINEAR), createTarget(gl.LINEAR)]
@@ -824,28 +905,26 @@ onMounted(() => {
   }
   const rng = seeded(4271)
   const flakes: Flake[] = []
-  const view = { width: 1, height: 1, ratio: 1, pixel: 1, gridWidth: 1, gridHeight: 1 }
+  const view = { width: 1, height: 1, ratio: 1, pixel: 1, gridWidth: 1, gridHeight: 1, left: 0, top: 0 }
   const pointer = { x: 0, y: 0, vx: 0, vy: 0, inside: false, time: 0 }
   const state = { time: 0, intro: settings.intro && !reduce ? 0 : 1, push: 0 }
   const instances = new Float32Array(MAX_FLAKES * 4)
+  let levelCdf = buildLevelCdf(settings.flakeSize)
+  let cachedFlakeSize = settings.flakeSize
   let raf = 0
   let last = 0
   let visible = true
 
-  const pickLevel = (r: number, s: typeof settings) => {
-    const shift = s.flakeSize - 1
-    let total = 0
-    const weights = LEVEL_WEIGHTS.map((weight, level) => weight * Math.pow(2.2, shift * (level - 1.5)))
-    const sum = weights.reduce((a, b) => a + b, 0)
-    for (let level = 0; level < LEVELS; level++) {
-      total += weights[level] / sum
-      if (r <= total) return level
+  const ensureCdf = (s: typeof settings) => {
+    if (s.flakeSize !== cachedFlakeSize) {
+      cachedFlakeSize = s.flakeSize
+      levelCdf = buildLevelCdf(s.flakeSize)
     }
-    return LEVELS - 1
   }
 
   const spawn = (flake: Partial<Flake>, s: typeof settings, top: boolean): Flake => {
-    flake.level = pickLevel(rng(), s)
+    ensureCdf(s)
+    flake.level = pickFromCdf(rng(), levelCdf)
     flake.x = rng() * (view.width + 40) - 20
     flake.y = top ? -10 - rng() * 30 : rng() * view.height
     flake.vx = 0
@@ -869,15 +948,18 @@ onMounted(() => {
   }
 
   const simulate = (s: typeof settings, dt: number) => {
+    ensureCdf(s)
     const fall = s.speed
     const windSpeed = s.wind * 46
     const radius = 150
+    const radiusSq = radius * radius
     const pushing = state.push > 0.001 && pointer.inside
     const margin = 24
     const settle = s.accumulate && fall > 0 && pile.length > 0
+    const ease = 1 - Math.exp(-dt * 2.2)
     for (const flake of flakes) {
       if (flake.levelSize !== s.flakeSize) {
-        flake.level = pickLevel(rng(), s)
+        flake.level = pickFromCdf(rng(), levelCdf)
         flake.levelSize = s.flakeSize
       }
       const level = flake.level
@@ -885,19 +967,22 @@ onMounted(() => {
       const swing = Math.sin(state.time * flake.rate + flake.phase) * s.sway * (6 + level * 7)
       const targetX = (windSpeed * parallax + swing) * flake.drift
       const targetY = LEVEL_FALL[level] * parallax * fall * flake.drift
-      const ease = 1 - Math.exp(-dt * 2.2)
       flake.vx += (targetX - flake.vx) * ease
       flake.vy += (targetY - flake.vy) * ease
       if (pushing) {
         const dx = flake.x - pointer.x
         const dy = flake.y - pointer.y
-        const distance = Math.hypot(dx, dy)
-        if (distance < radius && distance > 0.001) {
-          const near = 1 - distance / radius
-          const repel = near * near * state.push * 2800 * dt
-          const carry = near * near * state.push * dt * 3
-          flake.vx += (dx / distance) * repel + pointer.vx * carry
-          flake.vy += (dy / distance) * repel + pointer.vy * carry
+        if (dx > -radius && dx < radius && dy > -radius && dy < radius) {
+          const distSq = dx * dx + dy * dy
+          if (distSq < radiusSq && distSq > 0.000001) {
+            const distance = Math.sqrt(distSq)
+            const near = 1 - distance / radius
+            const nearSq = near * near
+            const repel = nearSq * state.push * 2800 * dt
+            const carry = nearSq * state.push * dt * 3
+            flake.vx += (dx / distance) * repel + pointer.vx * carry
+            flake.vy += (dy / distance) * repel + pointer.vy * carry
+          }
         }
       }
       flake.x += flake.vx * dt
@@ -913,6 +998,7 @@ onMounted(() => {
               if (index >= 0 && index < pile.length)
                 pile[index] += (0.35 + level * 0.15) * (1 - Math.abs(k) / (reach + 1))
             }
+            hasPile = true
             spawn(flake, s, true)
             flake.reveal = -1
             continue
@@ -930,12 +1016,12 @@ onMounted(() => {
   }
 
   const settlePile = (s: typeof settings, dt: number) => {
-    if (!pile.length) return
+    if (!pile.length || (!s.accumulate && !hasPile)) return
     const cap = Math.max(10, view.gridHeight * 0.11)
     if (s.accumulate && s.speed > 0) {
       const grow = (1.2 + s.density * 2.2) * dt * Math.min(1, s.speed)
       for (let i = 0; i < pile.length; i++) {
-        const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
+        const dune = duneProfile[i]
         if (pile[i] < cap * dune) pile[i] += grow * (0.6 + 0.8 * dune)
       }
     }
@@ -951,11 +1037,15 @@ onMounted(() => {
         }
       }
     }
+    let maxH = 0
     for (let i = 0; i < pile.length; i++) {
       const excess = Math.max(0, pile[i] - cap)
       const rate = s.accumulate && s.speed > 0 ? excess * 0.8 : 2 + pile[i] * 0.6
-      pile[i] = Math.max(0, pile[i] - rate * dt)
+      const next = Math.max(0, pile[i] - rate * dt)
+      pile[i] = next
+      if (next > maxH) maxH = next
     }
+    hasPile = maxH > 0.4
   }
 
   const run = (entry: ProgramEntry, target: RenderTarget | null, width: number, height: number) => {
@@ -975,22 +1065,31 @@ onMounted(() => {
     const s = settings
     sizeTarget(snow, view.gridWidth, view.gridHeight)
     let count = 0
-    const sizes = SPRITES[VARIANTS[s.variant]].map((rows) => rows.length)
+    const sizes = SPRITE_SIZES[VARIANTS[s.variant] || 'snowflake']
     const sweep = state.intro * 1.75
+    const introDone = state.intro >= 1
+    const twinkleOn = s.twinkle > 0.001
+    const invPixel = 1 / view.pixel
+    const invHeight = 1 / view.height
+    const variantBase = s.variant * SLOTS
     for (const flake of flakes) {
       const level = flake.level
       const depthLight = 1 - s.depth * (1 - LEVEL_LIGHT[level])
-      const spark = Math.pow(Math.max(0, Math.sin(state.time * 0.9 + flake.sparkle)), 60) * s.twinkle
+      let spark = 0
+      if (twinkleOn) {
+        const sn = Math.sin(state.time * 0.9 + flake.sparkle)
+        if (sn > 0.85) spark = Math.pow(sn, 60) * s.twinkle
+      }
       const reveal =
-        flake.reveal < 0 || state.intro >= 1
+        flake.reveal < 0 || introDone
           ? 1
-          : clamp((sweep - flake.y / view.height - flake.reveal * 0.25) / 0.35, 0, 1)
+          : clamp((sweep - flake.y * invHeight - flake.reveal * 0.25) / 0.35, 0, 1)
       if (reveal <= 0) continue
       const slot = level >= 2 && flake.alt ? level + 3 : level
       const o = count * 4
-      instances[o] = flake.x / view.pixel
-      instances[o + 1] = flake.y / view.pixel
-      instances[o + 2] = s.variant * SLOTS + slot
+      instances[o] = flake.x * invPixel
+      instances[o + 1] = flake.y * invPixel
+      instances[o + 2] = variantBase + slot
       instances[o + 3] = Math.min(1, depthLight * (0.85 + spark * 0.6)) * reveal * reveal
       count++
     }
@@ -998,7 +1097,7 @@ onMounted(() => {
     gl.viewport(0, 0, snow.width, snow.height)
     gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT)
-    if (pile.length && pile.some((height) => height > 0.4)) {
+    if (hasPile && pile.length) {
       gl.bindTexture(gl.TEXTURE_2D, pileTexture)
       if (pileWidth !== pile.length) {
         pileWidth = pile.length
@@ -1027,34 +1126,37 @@ onMounted(() => {
       gl.blendEquation(gl.MAX)
       gl.bindVertexArray(flakeVao)
       gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer)
-      gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(0, count * 4), gl.DYNAMIC_DRAW)
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances.subarray(0, count * 4))
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count)
       gl.blendEquation(gl.FUNC_ADD)
       gl.disable(gl.BLEND)
     }
 
     gl.bindVertexArray(quadVao)
-    let source = snow
-    for (let level = 0; level < down.length; level++) {
-      const target = down[level]
-      sizeTarget(target, Math.max(1, Math.ceil(source.width / 2)), Math.max(1, Math.ceil(source.height / 2)))
-      gl.useProgram(downProg.program)
-      gl.uniform2f(downProg.uniforms.uTexel, 1 / source.width, 1 / source.height)
-      gl.uniform2f(downProg.uniforms.uTarget, target.width, target.height)
-      bindTexture(downProg, 'uSource', 0, source.texture)
-      run(downProg, target, target.width, target.height)
-      source = target
-    }
-    for (let level = up.length - 1; level >= 0; level--) {
-      const from = level === up.length - 1 ? down[down.length - 1] : up[level + 1]
-      const target = up[level]
-      sizeTarget(target, down[level].width, down[level].height)
-      gl.useProgram(upProg.program)
-      gl.uniform2f(upProg.uniforms.uTexel, 1 / from.width, 1 / from.height)
-      gl.uniform2f(upProg.uniforms.uTarget, target.width, target.height)
-      bindTexture(upProg, 'uSource', 0, from.texture)
-      bindTexture(upProg, 'uBase', 1, down[level].texture)
-      run(upProg, target, target.width, target.height)
+    const useGlow = s.glow > 0.01
+    if (useGlow) {
+      let source = snow
+      for (let level = 0; level < down.length; level++) {
+        const target = down[level]
+        sizeTarget(target, Math.max(1, Math.ceil(source.width / 2)), Math.max(1, Math.ceil(source.height / 2)))
+        gl.useProgram(downProg.program)
+        gl.uniform2f(downProg.uniforms.uTexel, 1 / source.width, 1 / source.height)
+        gl.uniform2f(downProg.uniforms.uTarget, target.width, target.height)
+        bindTexture(downProg, 'uSource', 0, source.texture)
+        run(downProg, target, target.width, target.height)
+        source = target
+      }
+      for (let level = up.length - 1; level >= 0; level--) {
+        const from = level === up.length - 1 ? down[down.length - 1] : up[level + 1]
+        const target = up[level]
+        sizeTarget(target, down[level].width, down[level].height)
+        gl.useProgram(upProg.program)
+        gl.uniform2f(upProg.uniforms.uTexel, 1 / from.width, 1 / from.height)
+        gl.uniform2f(upProg.uniforms.uTarget, target.width, target.height)
+        bindTexture(upProg, 'uSource', 0, from.texture)
+        bindTexture(upProg, 'uBase', 1, down[level].texture)
+        run(upProg, target, target.width, target.height)
+      }
     }
 
     const c = compositeProg.uniforms
@@ -1064,12 +1166,12 @@ onMounted(() => {
     gl.uniform1f(c.uPixel, view.pixel * view.ratio)
     gl.uniform3fv(c.uColor, toRgb(s.color))
     gl.uniform1f(c.uBrightness, s.brightness)
-    gl.uniform1f(c.uGlow, s.glow)
+    gl.uniform1f(c.uGlow, useGlow ? s.glow : 0)
     gl.uniform1f(c.uFade, s.fade)
     gl.uniform1f(c.uOpacity, s.opacity)
     gl.uniform1f(c.uLightMode, s.lightMode ? 1 : 0)
     bindTexture(compositeProg, 'uSnow', 0, snow.texture)
-    bindTexture(compositeProg, 'uGlowMap', 1, up[0].texture)
+    bindTexture(compositeProg, 'uGlowMap', 1, useGlow ? up[0].texture : snow.texture)
     run(compositeProg, null, canvas.width, canvas.height)
   }
 
@@ -1103,11 +1205,14 @@ onMounted(() => {
 
   const resize = () => {
     const s = settings
+    const rect = container.getBoundingClientRect()
     const width = Math.max(1, container.clientWidth)
     const height = Math.max(1, container.clientHeight)
-    const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2)
+    const ratio = Math.min(s.dpr || 1, 1.5)
     view.width = width
     view.height = height
+    view.left = rect.left
+    view.top = rect.top
     view.ratio = ratio
     view.pixel = Math.max(1, Math.round(s.pixelSize * ratio)) / ratio
     canvas.width = Math.max(1, Math.round(width * ratio))
@@ -1116,12 +1221,14 @@ onMounted(() => {
     view.gridHeight = Math.max(1, Math.ceil(height / view.pixel))
     if (pile.length !== view.gridWidth) {
       pile = new Float32Array(view.gridWidth)
+      duneProfile = buildDuneProfile(view.gridWidth)
+      hasPile = false
       if (s.accumulate) {
         const cap = Math.max(10, view.gridHeight * 0.11)
         for (let i = 0; i < pile.length; i++) {
-          const dune = 0.55 + 0.45 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 2.1) * Math.sin(i * 0.021 + 1.3)
-          pile[i] = cap * dune * 0.42
+          pile[i] = cap * duneProfile[i] * 0.42
         }
+        hasPile = true
       }
     }
     populate(s)
@@ -1130,9 +1237,8 @@ onMounted(() => {
   }
 
   const onPointerMove = (event: PointerEvent) => {
-    const rect = container.getBoundingClientRect()
-    const x = event.clientX - rect.left
-    const y = event.clientY - rect.top
+    const x = event.clientX - view.left
+    const y = event.clientY - view.top
     const now = performance.now()
     if (pointer.inside && pointer.time) {
       const elapsed = Math.max(1, now - pointer.time) / 1000
@@ -1142,7 +1248,7 @@ onMounted(() => {
     pointer.x = x
     pointer.y = y
     pointer.time = now
-    pointer.inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height
+    pointer.inside = x >= 0 && y >= 0 && x <= view.width && y <= view.height
     wake()
   }
 
@@ -1230,6 +1336,8 @@ onBeforeUnmount(() => {
   height: 100%;
   overflow: hidden;
   pointer-events: none;
+  contain: strict;
+  transform: translateZ(0);
 }
 
 .pixel-snow-canvas {
