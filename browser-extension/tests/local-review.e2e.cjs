@@ -27,13 +27,13 @@ const plan = { term, owner_id: owner, revision: 1, courses, course_ids: courses.
 function result(index, places, state, teacher = '原教师') {
   const { code, name, group } = courses[index];
   const cells = [code, name, group, teacher, '周三', places, state].map(value => '<td>' + value + '</td>');
-  return '<tr>' + cells.join('') + '<td><button onclick="window.submits++">' + (state === '已选' ? '退选' : '选课') + '</button></td></tr>';
+  return '<tr>' + cells.join('') + '<td><button onclick="window.submits++">' + (state === '已选上' ? '退选' : '选课') + '</button></td></tr>';
 }
 const responses = {
-  '00101': result(0, 0, '已选') + result(1, 0, ''),
+  '00101': result(0, 0, '已选上') + result(1, 0, ''),
   '00102': result(2, 3, '可选', '新教师'),
   // 同班出现两次且结果冲突。另一预选班没有出现，两者都需人工确认。
-  '00103': result(3, 0, '已满') + result(3, 5, '已选'),
+  '00103': result(3, 0, '已满') + result(3, 5, '已选上'),
 };
 function schoolPage(semester) {
   const heading = semester ? '<h1>2026-2027学年第' + semester + '学期</h1>' +
@@ -98,6 +98,7 @@ function schoolPage(semester) {
         if (key === 'educlient/preselection/notices') return reply({ items: [notice] });
         if (key === 'educlient/preselection/catalog/' + term) return reply({ notice, courses: catalog });
         if (key === 'educlient/preselection/plan/' + term) return reply(plan);
+        if (key === 'educlient/preselection/selection/' + term) return reply({ owner_id: owner, term, revision: 0, synced_at: null, selection: null });
         if (key.startsWith('educlient/')) errors.push(key);
         return reply({ items: [] });
       }

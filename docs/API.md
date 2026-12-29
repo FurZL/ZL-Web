@@ -60,7 +60,7 @@
 | 站点配置 | `/site` | `endpoints/site.py` |
 | 用户管理 | `/admin/users` | `endpoints/admin_users.py` |
 | 课表运营管理 | `/admin/schedule` | `endpoints/admin_schedule.py` |
-| 选课通知、预排和目录维护 | `/educlient/preselection`、`/admin/preselection` | `endpoints/preselection.py` |
+| 选课通知、预排、本人选课记录和目录维护 | `/educlient/preselection`、`/admin/preselection` | `endpoints/preselection.py` |
 | 操作审计 | `/admin/audit` | `endpoints/admin_audit.py` |
 | 管理仪表盘 | `/admin/dashboard` | `endpoints/admin_dashboard.py` |
 | 网站设置 | `/admin/settings` | `endpoints/admin_settings.py` |
@@ -636,7 +636,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 | 方法 | 路径 | 请求与返回 |
 |---|---|---|
-| GET | `/educlient/preselection/notices` | 返回 `{items: Notice[], sync_note, checked_at}`，学期倒序。最后检查时间可空，状态说明反映最近一次来源检查。 |
+| GET | `/educlient/preselection/notices` | 返回 `{items: Notice[], sync_note, checked_at, active_term, as_of}`，学期倒序。最后检查时间可空，`as_of` 是服务端判断轮次时的 ISO 时间。只在唯一学期开放时提供默认学期 `active_term`，否则为 null。 |
 | GET | `/educlient/preselection/catalog/{term}` | 返回 `{notice: Notice, courses: Course[]}`。仅有通知时数组为空，学期尚未发布返回 404。 |
 | GET | `/educlient/preselection/plan/{term}` | 只读本人 `Plan`。未保存时版本为 0，列表为空，时间为 null。 |
 | PUT | `/educlient/preselection/plan/{term}` | JSON `{owner_id, base_revision, catalog_revision, course_ids}`。按给定顺序替换本人清单，返回新 `Plan`。空数组清空预选并递增版本。 |
@@ -655,6 +655,41 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 - 未登录返回 401。业务错误放在 `detail.{code,message}`。403 `FORBIDDEN` 表示权限不足。403 账号切换、404 目录不存在、413 上传文件超限和 422 来源或附件不合规使用 `PRESELECTION_INVALID`。字段校验不通过时返回 422 和 FastAPI 的 `detail[]`。409 `PRESELECTION_CONFLICT` 表示版本、预览内容、教学班或同步任务有冲突，应重新读取后核对。管理同步与发布写入审计，只记录操作人、学期、版本、数量等信息。
 - 迁移 `3d41f907a621` 新增 `course_catalogs`、`course_plans` 和 `course_sync`。生产默认每 6 小时检查一次，其他环境默认关闭。`PRESELECTION_SYNC_ENABLED` 可显式控制。`PRESELECTION_INDEX_URL` 默认为 `https://jwc.zstu.edu.cn/`，可配置教务处静态列表页或允许的通知原文。默认列表返回 401、403 或 483 时检查[计算机学院本科生教育栏目](https://jsjxy.zstu.edu.cn/rcpy1/bksjy.htm)，以 9 月为学年分界，忽略往年转发。只读取无需登录的内容，受限时由管理员补录。
 
+### 本人选课记录跨设备同步
+
+下表省略 `/api/v1`。仅当前小站登录账号可读写自己的记录。管理员也只能读取本人记录。每个账号、每个学期独立保留最近一份完整快照。此处 `term` 匹配 `^20[0-9]{2}-[123]$`，允许第三学期，无需事先发布课程目录。同步不会修改预选清单、正式课表或成绩，也不会向学校发送选课或退选请求。
+
+| 方法 | 路径 | 请求 |
+|---|---|---|
+| GET | `/educlient/preselection/selection/{term}` | 不带参数立即读取。可传查询参数 `after`（非负整数），表示本机已见的版本。 |
+| PUT | `/educlient/preselection/selection/{term}` | JSON `{owner_id, base_revision, confirmed: true, selection}`。本人确认学校账号和同步范围后整份替换。 |
+| DELETE | `/educlient/preselection/selection/{term}` | JSON 请求体 `{owner_id, base_revision}`。删除当前学期的快照。 |
+
+成功均返回 HTTP 200、`Cache-Control: private, no-store` 和标准信封。`data` 为 `{owner_id, term, revision, synced_at, selection}`。`owner_id` 是小站用户 UUID，`synced_at` 是服务端写入时间（UTC ISO 8601）。首次读取时 `revision` 为 0，`synced_at` 和 `selection` 均为 `null`。写入和删除要求 `owner_id` 与当前用户相同，`base_revision` 为最近读到的非负整数版本。每次成功操作将版本加一。删除时将快照和时间置空，保留版本以拒绝旧设备重放。已确认的空课表 `rows: []` 仍是一份有时间戳的有效快照。
+
+#### 上传字段
+
+`selection` 为 `{term, firstRound, identity, complete, rows}`。所有层级仅接受列明的字段，字段均必填。`term` 必须与路径相同。`firstRound` 为布尔值，`complete` 和请求体的 `confirmed` 必须为布尔值 `true`。`identity` 为 `verified`（设备读到唯一学校身份）或 `missing`（缺少可核实的身份字段），两者都需本人确认。身份冲突和不完整的列表不能上传。身份标记来自客户端，不能用作校方认证或申请凭据。
+
+`rows` 允许 0 至 60 个教学班。每行以下字段均为字符串，不接受首尾空白、ASCII 控制字符、`<` 或 `>`。
+
+| 字段 | 约束 |
+|---|---|
+| `code`、`group` | 课号和完整教学班号各 1 至 100 字符。课号限英文字母、数字、下划线和连字符，保留前导零。班号如 `(2026-2027-2)-00101-02`，学年、学期、课号必须吻合。班次为两位数字可附一个大写字母，或四位数字。班号不可重复。 |
+| `course`、`teacher` | 课程名 1 至 250 字符，教师名最多 250 字符。 |
+| `time`、`location` | 上课时间（含学校提供的周次和节次）和地点各最多 500 字符。 |
+| `credits`、`taken`、`capacity` | 学分限非负整数或小数，最多 16 字符。人数、容量各限 10 位以内数字。三项未知时传空串，`"0"` 表示明确的零。 |
+| `state` | `已选`、`待筛选`、`未选上`、`待核对`。第一轮仅有申请记录时保留待筛选状态，容量不能证明是否录取。 |
+
+#### 版本通知与隐私
+
+- 携带 `after` 时，服务端先订阅当前账号、学期的 Redis 通知，再比对数据库版本。版本不同时立即返回，相同时释放数据库连接，最多等待约 15 秒。通知到达或超时后再次核对账号状态并返回数据库中的完整结果。Redis 订阅故障时等待约 2 秒后读库。写入提交后仅发布版本号，通知失败不回滚已提交的写入。
+- 401 表示需要重新认证，等待中账号失效返回 `INVALID_TOKEN`。403 `SELECTION_OWNER_CHANGED` 表示账号已切换，409 `SELECTION_REVISION_CHANGED` 表示版本过期。重新读取后须由本人核对，不能自动覆盖。路径与快照学期不一致返回 422 `PRESELECTION_INVALID`。其他参数校验失败返回 422 和 `detail[]`。
+- 迁移 `f4b2d6c89031` 新增 `course_selections`，主键为 `(user_id, term)`，用户删除时级联清理。服务端使用 AES-256-GCM 加密快照，密钥派生域为 `aead:course_selections:v1`，附加认证数据为 `course_selections:{user_id}:{term}:{revision}`。账号、学期、版本和同步时间用于索引及同步。接口不接收学校账号、密码、验证码、Cookie、学号、成绩、原始页面或校方操作标识。快照不写入管理审计。
+- 仅在用户设备的学校页面更新且本次允许上传后，其他设备才能收到新版本。服务器不持有个人教务会话，也不代查学校。校方后台变化尚未显示在页面时，其他设备仍显示最近的同步时间和记录。
+- 开启上传需要点击「确认是本人，开启跨设备同步」。安卓也可在核验前勾选「确认学校账号是本人，本次同步到我的小站账号」。同一会话内合并 350 毫秒内的页面变化，相同内容跳过写入。自动更新遇到非空记录变为空列表、其他设备写入新版本或写入结果未确认时暂停上传，待本人重新核实。「停止并清除」只清除本机记录。要移除小站保存的快照，需单独确认「删除云端记录」。
+- 隔离回归见 `backend/tests/test_selection.py`。数据库和唤醒测试需将 `DATABASE_URL`、`REDIS_URL` 分别指向已迁移的本机专用测试 PostgreSQL 和本机测试 Redis，并启用 `MEAL_TEST_LOCAL_DB=1`、`MEAL_TEST_LOCAL_REDIS=1`。覆盖字段、密文归属、账号和学期隔离、版本冲突、删除后旧写入、双设备唤醒与 Redis 故障回退。
+
 ### 成绩快照
 
 - `grades` 最多 5000 行。每行是 `{year, semester, course_code, course_name, credits, score, grade_point}`，七个字段均为字符串。真实的空成绩列表可保存。
@@ -670,8 +705,31 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 - PDF 解析错误返回 422 和 `detail.{code,message}`。文件、页数、课程条数超限分别为 `PLAN_TOO_LARGE`、`PLAN_TOO_MANY_PAGES`、`PLAN_TOO_MANY_COURSES`。无框执行计划课程或学期不完整返回 `PLAN_INCOMPLETE`，同课号信息冲突返回 `PLAN_CONFLICT`，混合计划返回 `PLAN_MULTIPLE`。文件不落入业务存储，成功响应设置 `Cache-Control: private, no-store`。
 - PDF 解析后释放上传内容。扫描、无可识别课程和损坏文档等返回 422，例如 `PLAN_NO_COURSES`、`PLAN_UNREADABLE`。学校没有可读取的 PDF 时，扩展可直接交回规范化的学业明细，小站按当前浏览器与账号保存计划。
 - 预选推荐在当前浏览器内计算。使用本账号的学校修读状态，或用已有成绩快照核查 PDF 计划。选择教学班只更新草稿，保存仍使用原预选接口，不附带成绩、计划或推荐理由。未新增 HTTP 路径、参数或扩展消息。
-- 选课在当前浏览器的学校页面完成。查询教学班、提交和结果读取通过扩展交互，小站没有选课写入接口。
+- 选课中心复用上述通知接口。每个列表项增加 `phase`（`open`、`upcoming` 或 `unknown`）、`round`（正整数或 null）、`starts_at` 和 `ends_at`（带东八区偏移的 ISO 时间或 null）。只有通知中的明确时间段用于提示，起点包含、终点不含。冲突、缺少日期或没有有效窗口时不推算开放。旧版缺少这些字段时沿用原先的学期选择，主动选定的学期优先。
+- 成员在小站选课中心查课、展开班次并逐班确认。学校会话在本机扩展或 Android 独立窗口中执行操作。学校决定资格、轮次与实际结果。小站后端没有代选、退选写入接口，通知目录也不代表个人资格。后台已有通知采集与本人授权的跨设备快照接口各自保持独立。
 - 扩展检测到同一学校选课页的账号标识变化时，发送 `ENROLL_LEAVING`，停止原页面联动。小站收到 `error` 和 `reason: 'account-changed'` 后断开并清除结果。此消息不传账号内容。
+
+#### 本机教务登录（教务助手 0.9.0 和 Android 9 起）
+
+「教务账号管理」位于 `/account/settings` 与 `/educlient`。管理操作只关联本设备上的登录，不增加后端接口、数据库字段或学校授权。以下协议中的 `owner` 是当前小站用户 ID。上次认证时间只表示最近一次成功检查。每次使用仍服从学校验证、会话有效期及具体功能授权。
+
+**Android 本机插件**
+
+- `SchoolSession.status({owner})` 只返回 `{remember, route, checkedAt}`。开启保持登录后，只有同一小站用户、同一线路能复用。未验证时后两项为 `null`。时间为毫秒时间戳。小站用户切换会先清除旧登录。
+- `SchoolSession.setRemember({owner,remember:boolean})` 开关保持登录。`SchoolSession.clear({owner?})` 关闭并清除，本机登出或凭据失效也调用。两者返回同一状态结构。清理未确认时阻止继续使用。Android 的 `owner` 为 1 至 128 位英文字母、数字、下划线或短横线。
+- `SchoolSession.connect({owner,route})` 打开校方首页，返回上述状态及 `reached:boolean` 和 `loginRequired:boolean`。线路为 `webvpn` 或 `campus`。仅隔离演练、只读调试包可在教务页使用 `probe({owner,route,feature})` 检查指定入口，`feature` 限 `schedule | enrollment | curriculum | grades`。只检查能否到达及是否遇到认证。
+- 安卓从所选线路的教务首页解析对应的功能菜单，课表重名时优先使用「信息查询」分组。客户端只接受已知页面和校方菜单中的功能号，调用方不能传入网址或脚本。只读检查需确认功能页标识才能返回 `reached: true`，不代表已查询到课程、成绩或选课结果。
+- 只读检查中，`reached: false` 且 `loginRequired: false` 仅表示这个入口未确认。原账号、线路和验证时间仍有效时继续检查下一项。用户主动关闭检查窗口会中断调用，整轮停止。需要本人认证、会话已清除或账号和线路变化也会停止。
+- `SchoolAcademic.open({owner,route,type})` 在教务页接受 `grades` 或 `curriculum`。成绩只在校方查看。培养计划打开执行计划预览、确认后返回 `{pdf:true,id}`，通过下文 `takeSchoolPdf(id)` 取一次性文件并沿用培养计划 PDF 预览接口。关闭返回 `{cancelled:true}`，读取中止可拒绝并附 `STOPPED`。两个学业入口在演练包中关闭。
+- `ScheduleImport` 和 `SchoolEnrollment` 使用同一校方窗口管理器。旧调用方未传 `owner` 时按临时窗口处理。
+
+**浏览器消息**
+
+- 同源同窗口发送 `{source:'furzl-school-session-page',type,owner,id,route}`，`type` 取 `state | connect | probe | forget | logout | cancel`。账号和请求标识各 1 至 64 位英文字母、数字、下划线或短横线。`route` 取 `webvpn | direct`。连接、检查和断开只接受上述两页近期对应按钮的本人点击。
+- 教务助手 0.10.0 起在消息中声明 `probeReady:true`。仅已验证的同一小站账号和线路可请求 `probe`。扩展在教务首页解析菜单，依次只读检查四个入口。页面不能指定目标网址，检查不提交查询或表单。旧版未声明此能力时保留连接功能，提示升级。
+- 检查完成时状态回执可带 `checks`，键为 `schedule | enrollment | curriculum | grades`，值为 `reached`（已确认功能页）、`missing`（未找到唯一菜单）、`blocked`（访问受限或响应不符合预期）、`unconfirmed`（未能确认）、`expired`（需重新验证）或 `skipped`（前项需要验证，后续未检查）。只在当前页面展示，不返回校方正文。入口可达不代表已查成绩、已导入数据或已选上课程。
+- 助手发出 `{source:'furzl-school-session',version:1,event:'hello'}`。状态回执同来源、版本，`event:'state'` 带 `owner,id,keep:boolean,route,checkedAt,status`。线路和毫秒时间可为空。`status` 取 `none | checking | waiting | connected | expired | changed | error`。只消费本账号当前请求。等待学校验证时后续沿用原请求标识。连接超时发送同一账号、同一请求的 `cancel`，只停止发起页面的未完成连接。本人操作的校方窗口保留。
+- 换号、断开或切换关联线路时停止原任务和原成绩授权。被阻止的单项操作可返回 `reason:'school-session'`，需本人重新确认关联。助手不会退出其他学校标签页，网站不接收学校登录凭据或账号摘要。
 
 #### 整表核对（教务助手 0.6.0 起）
 
@@ -680,6 +738,45 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 - 学校页面本次查询得到新结果后，扩展发出 `review-result {id, run, code, rows}`。页面按连接、本轮标识与课号顺序接收，只接受课号和教学班唯一匹配的状态。没查到、重复、未展开或状态不明时保留待核对。教师、时间、地点、校区文字差异仅作提醒。表列容量不作为学校余量。
 - `review-end {id, run, reason}` 中空串表示本轮完成，`changed`、`blocked`、`term`、`timeout`、`cancelled` 表示停止原因。小站可用 `cancel-review {id, run}` 停止后续查询，不接受页面消息启动查询。单门结果等待上限 9 秒，超时不重发。结果只在当前页面内存展示，不写回预选或成绩。正式选课仍要求逐班本人确认。
 
+
+#### 从待选清单逐班申请（教务助手 0.7.0 起）
+
+自教务助手 0.7.1 起，扩展和安卓端共用分组课表解析逻辑。识别时只统计已展开且可见的教学班，班号保留学年、学期、课号和班次。折叠标题、隐藏列和未刷新的旧行不能作为新查询结果。仅凭人数达到表内容量无法判断能否申请。学校明确标为不可选、待筛选或待确认的班次不提供申请操作。此调整在本机完成，不新增服务端接口、参数或权限。
+
+课表叠加、核对、申请和回执沿用已有的课表与预选读取接口。下列字段只用于本机通信，未增加 HTTP 参数、路由或数据库迁移。核对结果不写入预选、正式课表或成绩。
+
+- 扩展 `ready` 通过 `apply: true` 声明逐班申请能力，0.11 起另有 `center: true`。点击「连接学校选课」时 `ENROLL_OPEN` 可传 `center: true`。普通只读模式仅支持 `show` 和 `refresh`。只读中心可额外执行 `category`、`search`、`expand`、`page`，禁止申请与退选。
+- 中心的 `view` 增加 `round`（无法核实为 0）、`pages: {id,name}[]`、`withdrawals: {id,code,group}[]`。关闭或验证时这些字段可缺省。翻页通过 `ENROLL_ACTION` 的 `action: 'page'` 和当前 `item` 标识触发。可写中心可在当前小站页面展示 `selection`，断开后清除。跨设备上传必须另行确认，只保存完整且已核实的记录，不保存按钮标识或页面原文。
+- 退选必须来自学校本人记录的唯一可用退选按钮。扩展捕获本人 `prepare-withdraw` 点击后，45 秒内再次确认才发 `ENROLL_ACTION`，字段为 `action: 'withdraw', id, owner, item, target: {term,code,group}`。核对账号、学期、分类、轮次、完整记录与当前控件，重复请求和旧标识失效。申请和退选分别防重复，`sent` 只代表已发起，结果以学校为准。
+- 学校 `view` 增加 `accountHint`（账号尾号提示）和 `firstRound`。教学班行使用 `capacity`、`taken`、`places`、`firstRound`、`canApply`、`state` 展示校方信息。第一轮满额或超容量且有可用选课按钮时可申请。只有明确录取才按选上处理，第一轮泛化的“已选”按“待筛选”处理，轮次不明或回执不明确时显示“结果待核对”。
+- 教务助手 0.10.1 起，当前连接已经申请的班次若仅显示退选按钮且无目录状态，允许以本页完整的本人记录补充 `state`。要求身份已核实，学期、课号、完整教学班号和课程名一致，个人记录明确显示待筛选或已选。记录不再匹配时回到待核对，保留防重复提交保护。回执补全不会开启云端同步。0.11 起中心可本机查看本人记录。
+- 本人点击「核对并申请」后，复用 `ENROLL_ACTION` 的 `review`，仅查询一个课号并附加 `prepareGroup`（目标班号）。学校学期必须明确一致。唯一匹配且可操作的行带本次专用 `id`。整表查询不授予申请标识。页面确认限时 60 秒，班次变化或身份不符时失效。
+- 再次本人点击确认，发送 `action: 'enroll'`、`item`、`target: {term, code, group}`。从清单发起时还须 `prepared: true`。扩展按小站来源、账号、当前学校身份和学期课号班号组合防重。`sent {id, item, code, group}` 表示已尝试或无法排除已发送，不能据此判定选上。若 `reason` 为 `stale` 需重新核对，为 `uncertain` 时先查学校申请记录。连接结束后仍以学校记录为准。
+
+#### 学校选课记录实时同步（教务助手 0.8.0 起）
+
+已选区的教学班号在窄屏上可能缩写成 `(20…`。读取器仅在本行「教学班」这一格及其可见子元素中核对完整文本、`title`、`data-original-title`、`data-bs-original-title` 和 `aria-label`。完整值必须唯一，与可见前缀、目标学期和课程标题中的课号一致。只有缩写、候选冲突或班号不合法时不计入有效行，禁止用课程目录或尾号补全。该规则仅用于已选记录，不授予申请权限。
+
+- 扩展 `ready` 增加 `live: true`。本人点击「核验并同步」后，新连接发送 `ENROLL_OPEN` 并置 `readOnly: true`，已有连接使用 `ENROLL_ACTION` 的 `refresh`。独立同步仅向同一连接的页面提供 `view.selection`。`stop-live {id}` 停止该订阅，专用只读连接用 `end {id}` 结束。使用中的选课中心仍可本机查看「我的已选」。
+- 扩展和安卓共用 `enrollment-core.js`，观察学校自主选课页中「选课信息」的可见记录，以「选上否」判读个人状态。目录只能在相同完整班号唯一匹配时补充人数与容量。不会为同步自动展开、查询、申请或退选。
+- 本机 `selection` 沿用[本人选课记录](#本人选课记录跨设备同步)的快照字段，还允许 `complete: false` 或整体为 `null`。仅当已选总数与有效的唯一班号数相符且解析完整时才可上传。不完整的列表仅供本机参考。验证、登录或页面未就绪时不推断空课表。身份冲突、学期不符或连接失效时丢弃不可信结果。身份缺失时须本人核实，不能凭此授权申请。
+- 本机按学期、课号和班号对照待选清单，另列仅在学校选择的课。小站优先展示本机记录，清除后可查看账号上次同步的记录。扩展和安卓原生插件均不直接向账号接口上传，上传由小站在本人确认后发起。
+- 隔离用例 `frontend/tests/liveSelection.test.mjs` 校验字段、数量、身份和班号对照。`browser-extension/tests/enrollment-live.browser.cjs` 通过合成的学校页面检查状态和人数变化、表格完整性、未授权字段过滤，以及同步期间没有点击或网络请求。
+
+#### Android 本机插件 SchoolEnrollment
+
+- `open({id, owner, route, term, courses, target?, syncOnly?, center?})` 只接受小站教务页调用。`id` 为 32 位小写十六进制会话标识，`route` 为 `webvpn` 或 `campus`，`term` 如 `2026-2`。默认 `syncOnly: false`，普通核对传 1 至 60 个唯一教学班，`courses[]` 含 `code, group, name, teacher, time, location, campus` 和可选 `checkOnly`。课号、班号各 1 至 100 字符，保留前导零。`checkOnly: true` 禁止该班再次申请。`target: {code, group}` 只用于优先展示清单中指定的班次，不能代替确认。
+- Android 选课中心调用 `open` 时补充 `center: true, term: 'current', courses: []`，禁止同时传入目标班或启用 `syncOnly`。进入校方页面后绑定唯一学期，原生界面按每页 20 条展示，查课、追加、确认和退选仅由用户主动操作。学校需要本人验证时显示原页。返回 `{id, term: 'current', results: [], selection}`，实际学期在 `selection.term`，未取得有效记录可返回 `{cancelled:true}`。结束连接后仅保留这次的本机快照，上传仍需单独同意。
+  - APK 内部 `list` 结果的 `total` 为已加载记录数，`offset` 最多为末页起点，`courseCount` 按完整列表的课号去重，缺课号时为 `null`。用户点击追加后，只有原课号全保留、课程数增加且翻页控件消失时才置 `atEnd: true`。「筛选本页」不发起校方请求。这些展示字段不回传给小站网页或后端。
+  - Android 交互式选课窗口（含待选清单核对）在连续 12 分钟无操作后关闭。前台触摸、翻页和输入会重新计时，切回前台、网页变化及后台读取不会延长时限。独立 `syncOnly` 同步仍有 12 分钟总时限。校方登录失效、身份变化和操作回执的检查分别生效，窗口计时不向学校发送保活请求。
+- 专用只读同步传 `syncOnly: true`、`courses: []`，不得传 `target`。先订阅 `selectionChanged`，只接收当前会话的 `{id, selection}`。原生窗口每 750 毫秒检查本机页面观察结果，无需按此频率访问学校服务器。快照仅保留上文列明的展示字段，长度上限 128 × 1024 个 UTF-16 代码单元。无有效快照时 `selection` 可为 `null`。
+- 只读同步正常返回 `{id, term, results: [], selection}`，小站移除监听。离开校方窗口后不再跟随学校页面变化。已授权且最后一份完整记录得到保存确认后，回到账号记录视图，继续接收其他设备的更新和删除。未授权、部分读取或保存失败时保留本机预览。取消返回 `{cancelled: true}`。
+- 读取已选区时可进一步区分 `SYNC_ROUND`（页面状态及当前轮次）、`SYNC_COLUMNS`（课程标题及表头）、`SYNC_COUNTS`（教学班人数）。缺少人数时仍可正常显示课程，不推断满额或录取。
+- 只读调试包在本机原生弹窗显示校方声明总数、候选表头数、匹配表头数、课程分组数、列数对齐行数和拒收行数。总数无法确定时显示「—」。这些诊断计数不进入 `selection`、插件事件或后端请求，不能视为录取结果。
+- 同步中断时 `open` 可拒绝并提供固定 `code`。身份错误为 `SYNC_IDENTITY_INVALID`、`SYNC_IDENTITY_CONFLICT`、`SYNC_IDENTITY_CHANGED`，学期问题为 `SYNC_TERM_UNKNOWN`、`SYNC_TERM_MISMATCH`。页面重载、上下文、初始化、学期及身份读取、已选记录读取、脚本回传分别为 `SYNC_RELOADED`、`SYNC_CONTEXT`、`SYNC_INIT`、`SYNC_STATUS`、`SYNC_RECORDS`、`SYNC_SCRIPT`。其他错误包括 `SYNC_DATA`、`SYNC_SIZE`、`SYNC_PAGE`、`SYNC_TIMEOUT` 和 `SYNC_EXPIRED`。中断后须重新核验，禁止转发学校网页、账号、异常原文或堆栈。
+- 普通核对返回 `{cancelled: true}` 或 `{id, term, results: [{code, group, status, reason, row?}], selection?}`。状态 `checked`、`unknown`、`pending`、`rejected`、`uncertain` 分别表示已核对、待核对、待筛选、学校未受理、结果待核对。`row` 只带展示字段，`id` 和 `action` 均清空。原生窗口往返 JSON 长度上限分别为 128 × 1024、176 × 1024 个 UTF-16 代码单元。
+- `close({id})` 只关闭匹配的会话。窗口失效、异常退出或回执校验失败时不重试。关闭页面不能撤销学校已受理的申请。插件不提供直接申请、退选、传入 URL 或脚本的方法。
+- 独立教务窗口的 `connect` 在本机统计 `sections`（可见且有完整课号、班号的班次）和 `counted`（其中人数与容量都能读取的班次）。只读调试包在弹窗显示这两项，均不进入 `open` 的返回值。首次无法确认唯一账号时保留页面，允许本人再次核对。绑定后若账号改变或无法再确认则结束会话。只读失败不会把清单标为已申请或待确认。
 
 ## 前端 API 封装对照
 
@@ -693,7 +790,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `src/api/profile.ts` | 个人主页布局、发布/丢弃、主题、素材、公开页与展示授权 API 封装；另含头像上传/删除 |
 | `src/api/schedule.ts` | 课表、日程与约饭 API（见下文） |
 | `src/api/educlient.ts` | 本人成绩快照读写 |
-| `src/api/preselection.ts` | 选课通知、学期目录、个人预选的在线读取和保存。管理表单在 `AdminPreselection.vue` 中调用。 |
+| `src/api/preselection.ts` | 选课通知、学期目录、个人预选和本人选课记录的在线读取与保存。管理表单在 `AdminPreselection.vue` 中调用。 |
 | `src/api/curriculum.ts` | 培养计划 PDF 解析预览 |
 | `src/api/site.ts` | 站点/公告 API（11 个接口） |
 | `src/api/events.ts` | 活动 API（10 个接口） |
@@ -914,6 +1011,11 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `loadGradeSnapshot()` / `saveGradeSnapshot(owner_id, base_revision, school_binding, grades)` | 调用本人快照的 GET / PUT |
 | `listSelectionNotices()` / `getCourseCatalog(term)` | 在线读取选课通知及某学期目录。预选和管理请求均设置 `networkOnly: true`，不读写离线缓存 |
 | `getStudyPlan(term)` / `saveStudyPlan({term, owner_id, base_revision, catalog_revision, course_ids})` | 读取或替换本学期预选，返回 `StudyPlan`。`term` 只用于路径，PUT 正文仅发送其余四个字段 |
+| `readSelection(term, signal, after?)` | GET 本人选课记录，返回 `PrivateSelection`。支持 `AbortSignal`，超时 25 秒。首次省略 `after`，后续传最近读到的 `revision` |
+| `writeSelection(term, owner_id, base_revision, selection)` | 传快照时 PUT 并附 `confirmed: true`，传 `null` 时 DELETE 并保留 JSON 请求体。两者返回更新后的 `PrivateSelection` |
+| `usePrivateSelection(term, owner, live)` | 在可见的预选页等待版本变化，版本未变时隔 1 秒继续，读取失败后隔 15 秒重试。隐藏时取消等待，恢复时重读。切换账号或学期清空状态。`VITE_PLANNER_READ_ONLY=true` 或启用 `VITE_PLANNER_FIXTURE` 时禁用云端同步 |
+| `useLiveSelection(term, owner, link)` | 接收扩展和安卓的本机快照，校验会话，离开页面或切换账号、学期时停止 |
+| `parseLiveSelection(raw, term)` / `compareLiveSelection(snapshot, planned)` | 校验本机快照和云端返回值，匹配教学班。未匹配的预选课程标为待核对，不推断落选或退选 |
 | `AdminPreselection.vue` 的 `post(action, data)` | 管理员同步用 JSON，预览和发布用 multipart。对应 `sync`、`preview`、`publish`，超时 90 秒 |
 | `courseQuery(course, term, catalog)` | 校验目录中是否仍有该班。返回单门查询词和预选参考，失效或查询词无效时返回 `null` |
 | `reviewCodes(courses)` / `compareSection(course, rows?)` | 生成整表核对的去重课号，按班比对学校结果，返回 `{state, details}`。未知结果保留待核对 |
@@ -932,11 +1034,12 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 
 Android 9 及以上通过 `frontend/src/utils/schoolSchedule.ts` 调用 Capacitor 插件 `ScheduleImport`。当 `schoolImportAvailable` 为真时，前端路由 `/schedule?import=school` 打开导入选项。该查询参数只控制弹窗，仍需本人选择入口并登录。
 
-**调用** `schoolImport.open({ id, route, allowPdf }): Promise<SchoolResult>`
+**调用** `schoolImport.open({ id, owner, route, allowPdf }): Promise<SchoolResult>`
 
 | 参数 | 类型 | 约束 |
 |---|---|---|
 | `id` | `string` | 每次打开生成 32 位小写十六进制随机串。仅用于校验本次回调和交接 PDF，保存时另生成草稿标识 |
+| `owner` | `string` | 当前小站账号 ID，供本机教务登录隔离 |
 | `route` | `'webvpn' \| 'campus'` | 分别选择校外 WebVPN 和校内直连，校方入口由插件固定 |
 | `allowPdf` | `boolean` | 客户端在文件导入开启且课表架加载结束时传 `true`。原生层缺省为 `false`。此参数仅控制是否提供 PDF 选项，本人还需点击“发送并预览” |
 
@@ -1239,6 +1342,8 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `services/rate_limit.py` | Redis 滑动/固定窗口应用层限流辅助 |
 | `services/schedule_config.py` | 课表运营功能开关读写与默认值 |
 | `services/preselection.py`、`preselection_source.py`、`preselection_sheet.py` | 学期目录发布、加密预选、校方公开通知与工作簿解析 |
+| `services/course_center.py` | 从通知中识别明确的轮次和开放时段，仅用于提示与默认学期 |
+| `services/selection.py` | 按小站账号和学期加密保存本人选课记录，串行核对版本、删除快照并通知其他设备 |
 | `services/preselection_portal.py`、`preselection_portal_html.py`、`preselection_archive.py` | 专用浏览器的通知筛选、校内同源附件下载、压缩包主表选择。内部无参异步函数 `collect()` 返回与公开来源相同的 `Draft`，不通过 HTTP 传入。 |
 | `services/preselection.py` 的 `sync(db, *, scheduled, url="", collect=None)` | 完成检查后返回 `{notice, note}`，未取得有效通知时 `notice` 为 `None`。定时检查未到间隔或已有进行中的任务时返回 `None`，手动请求遇到进行中的任务时抛出 `Conflict` |
 | `services/schedule_timing.py` | 1–24 节作息校验、时段边界规范化与教学周日历换算 |

@@ -105,8 +105,8 @@
 | `/about` | `About.vue` | 公开 | 社团故事（`/club/intro`）、社团统计（`/club/stats`）、“可爱的大家”随机成员网格（点击自己直接进 `/profile`）与加入指引 |
 | `/gallery` | `Gallery.vue` | 公开浏览；上传需摄影师+ | 标签筛选胶囊、搜索、图片墙、灯箱详情与下载；摄影师/管理员显示上传弹窗入口 |
 | `/events` | `Events.vue` | 公开 | 活动卡片（报名/候补/取消/签到，含幂等键）与置顶/历史公告列表 |
-| `/schedule` | `Schedule.vue` | 成员 | Android 教务导入、ICS/TXT/PDF/HTML/CSV 和电脑扩展导入、私有课表架（命名/存档/拖拽排序）、周网格拖拽编辑、作息设置、群组逐人对比与固定时间邀约 |
-| `/educlient` | `EduClient.vue` | 成员 | Android 支持时从 `/schedule?import=school` 进入教务导入。电脑扩展提供成绩快照、培养计划 PDF 预览、选课工具。`?system=zstu&plan=1` 直达选课通知与预排，无需校方登录即可查看和保存预选。 |
+| `/schedule` | `Schedule.vue` | 成员 | 网站与 App 的「课表」入口。共享 `AcademicNav` 切换我的课表、选课和学业。保留 Android 教务导入 `?import=school`、ICS/TXT/PDF/HTML/CSV 和电脑扩展导入、私有课表架（命名/存档/拖拽排序）、周网格拖拽编辑、作息设置、群组逐人对比与固定时间邀约 |
+| `/educlient` | `EduClient.vue` | 成员 | `?system=zstu` 进入学业（成绩快照、培养计划核查）。`?system=zstu&plan=1` 直达选课中心、选课通知、预排与待选清单。预选无需校方登录。连接学校核对与逐班申请使用电脑扩展或 Android 独立教务窗口。 |
 | `/login` `/register` `/register/pending` `/forgot-password` | 认证页组 | 公开（已登录访问登录/注册自动跳 `/profile`） | 居中紧凑悬浮贴纸卡片；滑块拼图验证；登录支持密码 / Passkey 一键免密 / QQ / VDS 及可选管理员 MFA；注册为 4 步向导（用户名查重+协议 → 邮箱/手机 OTP → 密码 → 身份/作品集）；OAuth 入口仅在登录页与个人空间展示 |
 | `/profile` `/profile/:username` `/profile/me/edit` `/account/settings` | 个人空间与账号设置组 | 成员 / 公开主页 | 本人资料编辑与 128×128 头像裁剪、私有相册、12 栅格个人主页编辑器；未公开他人主页仍展示头像与昵称并带返回按钮；独立账号设置页（`/account/settings`）集中管理 QQ/VDS 绑定与 Passkeys 通行密钥/恢复码 |
 | `/admin/*` | `AdminLayout.vue` + 子页 | 管理员 | 桌面侧栏 + 移动自适应导航：仪表盘、用户审批/详情、图片与举报/任务重试、活动、动态页面、公告、6 Tab 网站设置、课表运营、审计日志 |
@@ -123,11 +123,18 @@
 
 ### 课表导入专项检查
 
+- 修改教务登录先核对 [本机协议](docs/API.md#本机教务登录教务助手-090-和-android-9-起)。Android 9 起只在 `:school` 进程复用同账号同线路的登录，默认临时。教务助手 0.9.0 起依赖本浏览器的学校登录，0.10.0 起支持只读检查四个入口。菜单解析以 `browser-extension/school-menu.js` 为唯一来源，Android 构建时随包复制。修改后核对 APK 中的脚本 并运行 `browser-extension/tests/local-session.e2e.cjs`。禁止导出校方登录凭据、延长学校有效期或隐式开启成绩同步。按 [调试手册](PAYLOAD.md#教务导入回归) 分开验证登录、功能可达性和授权读取。
 - 修改[选课预排](docs/API.md#选课通知与预排)时同步检查 `/admin/schedule` 补录、校方来源限制、跨账号与跨学期隔离、版本冲突、课程撤下和手动目录保留。API 只接受公开原文地址。校内通知由[独立采集进程](README.md#通过学校-webvpn-定时同步)在服务器专用浏览器中获取。禁止转移成员登录会话，禁止在日志、仓库、API 中存放校内临时链接或真实附件。
-- “带入选课查询”只预填。仅本人点击“核对教务”可触发整表只读查询，固定本次有效课号，去重串行，禁止定时轮询和自动提交。核对学期、账号、分类与页面身份，结果需新鲜且课号和班号唯一匹配。未查明保留待核对。正式选课仍须逐班本人确认。修改后重建扩展下载包并用 `browser-extension/tests/local-review.e2e.cjs` 与 `local-enrollment.e2e.cjs` 隔离回归，禁止在真实选课页做提交测试。
-- 培养计划推荐只在当前浏览器核对同一账号的核查结果、预选草稿和目录，不向预选接口发送成绩或计划。修改时检查跨学期、校区、多班冲突、选修缺口、未同步及清除计划场景。用 `frontend/tests/courseSuggestions.test.mjs`、`frontend/tests/preselection.browser.mjs` 和 `browser-extension/tests/local-curriculum.e2e.cjs` 的合成数据回归。
+- 验证「我的课表 / 选课 / 学业」切换与旧深链接、窄屏底栏、草稿和跨设备重新读取。叠加仅限本人确认同学期、教学周起点和作息的未存档私有课表。用 `frontend/tests/planOverlay.test.mjs` 检查星期、节次和周次交集，排除个人日程及不完整时段。换班、移除和保存预选不得改动原课表或触发学校操作。
+- 「带入选课查询」只预填。整表核对须由本人点击电脑端「核对教务」或 Android 教务窗口的「核对清单」。固定本次有效课号，按当前分类去重串行只读查询，支持停止，未查明保留待核对。禁止定时轮询和批量申请。
+- 「核验并同步」按本人点击监听学校「选课信息」的页面变更，不定时访问校方。安卓只从本机观察器读取变化。交互式选课连续空闲 12 分钟后关闭，后台刷新、观察器和恢复前台不得为窗口续时。独立 `syncOnly` 仍为固定时限。已选区与可选目录、待选清单、正式课表互相独立。本人确认后只上传完整记录，不上传学号、登录凭据或原始页面。同一小站账号按学期接收版本更新，Redis 只通知版本。冲突或疑似空表须保留旧记录，身份失效停用。只读演练禁止云端写入和真实选退课。
+- 从已保存清单逐班申请需教务助手 0.7.0 起的能力或 Android 独立教务窗口。正方分组页面使用 0.8.0 或更新版本，折叠课程标题不能当作班次，隐藏列变化不能证明查询完成。「核对并申请」重新查询，核对页面身份、学校账号、明确学期、分类和唯一课号班号。不得复用整表查询结果发起申请。只在本人逐班确认后操作一次，校方验证留在学校窗口。仅当校方明确处于第一轮且允许申请时，满额或超容量仍可申请。区分待筛选、已选和结果待核对，回执不明时先查学校记录，禁止自动重试。
+- 选课中心用 `GET /educlient/preselection/notices` 的明确时间段提示轮次。个人可选范围、人数与回执来自本人当前的教务连接。不得按公告推断个人资格、自动翻页、自动选退或传递学校凭据。退选只允许从完整且身份核实的本人清单逐班确认。课号、完整班号、学期、轮次、学校控件或账号变化时，旧操作失效。
+- 网页与 Android 共用 `browser-extension/enrollment-core.js`。Android 校方脚本运行环境实测 `Array.prototype.filter/some` 行为异常。用模块内遍历，不修改校方原型。复验 `enrollment-live.browser.cjs` 和 `centerSearchApplyAndWithdrawInApp`。只读中心可由本人发起查询、展开与加载更多，禁止写入。
+- 改动选课后重建扩展下载包，运行 `browser-extension/tests/enrollment-core.test.cjs`、`local-review.e2e.cjs`、`local-apply.e2e.cjs` 和 `local-enrollment.e2e.cjs`。Android 另测独立窗口、切换身份、取消、过期与异常回执。只在隔离合成页面测试提交，禁止在真实学校页面测试选课或退选提交。
+- 培养计划推荐只在当前浏览器核对同一账号的核查结果、预选草稿和目录，不向预选接口发送成绩或计划。只有计划时仅列开课，不推断已修情况。修改时检查跨学期、校区、多班与叠加课表冲突、选修缺口、未同步及清除计划场景。用 `frontend/tests/courseSuggestions.test.mjs`、`frontend/tests/preselection.browser.mjs` 和 `browser-extension/tests/local-curriculum.e2e.cjs` 的合成数据回归。
 - 执行计划同步只处理本人从小站启动的教务标签页。按年级、专业和记录编号核对同源预览，不拼接校方临时链接。保留有框 PDF、直接附件和学业明细回退。改动后运行 `backend/tests/test_curriculum_pdf.py` 与隔离 Edge 扩展测试，使用 `python browser-extension/package.py` 重建下载包。不得提交个人 PDF 或会话数据。
-- 预选回归使用合成附件。后端安装 `.[webvpn]` 并设置 `ZL_TEST_CHROMIUM` 为测试用 Chromium 可执行文件路径，可覆盖独立浏览器和本地模拟响应。前端在 `frontend` 目录执行 `node --test tests/preselection.browser.mjs`（需要 Chrome 和可解析的 Playwright，或指定 `PLAYWRIGHT_PATH`）。
+- 预选回归使用合成附件。后端安装 `.[webvpn]` 并设置 `ZL_TEST_CHROMIUM` 为测试用 Chromium 可执行文件路径，可覆盖独立浏览器和本地模拟响应。前端在 `frontend` 目录执行 `node --test tests/preselection.browser.mjs`（默认 Chrome，设置 `BROWSER_CHANNEL=msedge` 可用 Edge，需可解析的 Playwright 或指定 `PLAYWRIGHT_PATH`）。模拟 Capacitor 回执的浏览器测试不能代替 Android 原生回归。
 
 - 按 [安全说明](docs/SECURITY.md#浙江理工大学课表导入) 保持教务登录窗口独立。仅在本人选择“发送并预览”后获取并提交校方 PDF。“只读页面”在本机提取课程，关闭 `file_import_enabled` 后仍可使用。测试夹具只用合成数据。
 - PDF、HTML、CSV、教务页和扩展先预览，确认后用 `POST /schedule/manual` 新建私有课表。ICS/TXT 走私有上传。模拟回执丢失时要在线核对课表架，重试复用同一 `Idempotency-Key` 或原上传对象，切换账号后停止重试。

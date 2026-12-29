@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';form-action 'none';base-uri 'none'">
+<title>离线选课演练</title>
+<style>
+body{font:15px/1.6 sans-serif;color:#153a52;margin:16px}
+table{font-size:12px;min-width:100%;text-align:left;margin-top:14px}
+td,th{background:#eff6fa;padding:4px}
+input,button{padding:10px;border-radius:8px;border:1px solid #b7cad4;max-width:70%}
+button{background:#196097;color:white}
+dialog{border:1px solid #b7cad4;border-radius:14px}
+</style></head>
+<body>
+<h3>2026-2027 学年第2学期</h3><strong>第一轮选课</strong>
+<p>离线演练 · 本页不连接学校</p>
+<input type="hidden" name="xh" value="TEST0123">
+<button onclick="queryCourse(this,1)" class="active">主修课程</button>
+<span id="count">模拟申请 0 次</span>
+<p><input placeholder="课程号、教学班、教师" id="field"> <button onclick="search()">查询</button></p>
+<div style="overflow:auto" id="rows"></div>
+<aside>
+  <p>选课信息 已选 <span id="selected-total">10</span></p>
+  <section>
+    <h4>(A900)模拟拓展课 - 1.0 学分</h4>
+    <table>
+      <tr><th>志愿</th><th>排序</th><th>选上否</th><th>教学班</th><th>教师/职称</th><th>上课时间</th><th>教学地点</th><th>自选否</th><th>操作</th></tr>
+    </table>
+    <ul><li><div><table>
+      <tr><td>1</td><td>调整</td><td id="live-state">待筛选</td><td id="live-group" title="(2026-2027-2)-A900-07">(20…</td>
+        <td>模拟教师</td><td>周二1-2节</td><td id="live-room">模拟教室一</td><td>是</td><td>无</td></tr>
+    </table></div></li></ul>
+  </section>
+</aside>
+<dialog><p>学校二次确认 · 离线演练</p><button onclick="cancel()">暂不申请</button> <button onclick="accept()">确认申请</button></dialog>
+<script>
+// 十个可见班号缩写相同，明细分属不同表格，只有本格内的完整号能与课程匹配。
+const sample = document.querySelector('aside section')
+for (let i=1;i<=9;i++) {
+ const copy=sample.cloneNode(true)
+ copy.querySelector('h4').textContent='('+(85000+i)+')模拟拓展课 - 1.0 学分'
+ copy.querySelector('#live-group').title='(2026-2027-2)-'+(85000+i)+'-02'
+ copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'))
+ sample.parentElement.appendChild(copy)
+}
+// 合成学校页面自行换班并公布筛选结果。不会触发查询、选课或退选。
+if (document.body.hasAttribute('data-center')) {
+ const extra = document.createElement('button')
+ extra.textContent = '通识选修课'
+ extra.setAttribute('onclick','queryCourse(this,2)')
+ document.querySelector('[onclick^="queryCourse"]').after(extra)
+ const drop = document.createElement('button')
+ drop.textContent = '退选'
+ drop.onclick = () => {
+   sample.remove()
+   document.querySelector('#selected-total').textContent = '9'
+   document.body.insertAdjacentHTML('beforeend','<div role="alert">退选成功</div>')
+ }
+ sample.querySelector('li td:last-child').replaceChildren(drop)
+ document.querySelector('#field').value = 'A103'
+} else setTimeout(() => {
+ document.querySelectorAll('aside section:not(:first-of-type)').forEach(el=>el.remove())
+ document.querySelector('#selected-total').textContent='1'
+ document.querySelector('#live-group').title='(2026-2027-2)-A900-08'
+ document.querySelector('#live-state').textContent='未选上'
+ document.querySelector('#live-room').textContent='模拟教室二'
+},6000)
+const classes = {
+ A101:['材料化学','02','林老师','周四1-2节','4-207',62,'可选'],
+ A102:['化工原理','01','叶老师','周三3-4节','6-110',46,'待筛选'],
+ A103:['环境化学','01','沈老师','周五3-4节','3-201',30,'可选'],
+}
+let selected = '', clicks = 0
+const box = document.querySelector('dialog')
+function queryCourse(tab,category){
+ document.querySelectorAll('[onclick^="queryCourse"]').forEach(el=>el.classList.toggle('active',el===tab))
+ if(category!==2){search();return}
+ function show(n){
+   const rows = Array.from({length:n},(_,i)=>'<tr><td>B'+(100+i)+'</td><td>演示课程'+(i+1)+'</td><td>01</td><td>模拟教师</td></tr>')
+   document.querySelector('#rows').innerHTML='<table><tr><th>课号</th><th>课程名称</th><th>教学班</th><th>教师</th></tr>'+rows.join('')+'</table>'+
+     (n===21?'<div id="innerContainer"><div id="more"><a href="#">点此查看更多</a></div></div>':'')
+   if(n===21)document.querySelector('#more a').onclick=event=>{event.preventDefault();show(22)}
+ }
+ show(21)
+}
+function search(){
+ const code=document.querySelector('#field').value
+ const row=classes[code]
+ document.querySelector('#rows').innerHTML=row ?
+   '<table><tr>'+['课号','课程名称','教学班','教师','上课时间','上课地点','已选人数','状态','容量','校区','操作'].map(h=>'<th>'+h+'</th>').join('')+
+   '</tr><tr>'+[code,...row,50,'下沙'].map(s=>'<td>'+s+'</td>').join('')+
+   '<td>'+(row[6]==='可选'?'<button onclick="applyClass()">选课</button>':'已申请')+'</td></tr></table>' : '暂无可选课程'
+}
+function applyClass(){
+ selected=document.querySelector('#field').value
+ document.querySelector('#count').innerText='模拟申请 '+(++clicks)+' 次'
+ if(selected==='A101')box.showModal()
+ else accept()
+}
+function accept(){if(box.open)box.close();classes[selected][6]='待筛选';search()}
+function cancel(){box.close();search()}
+</script>
+</body></html>

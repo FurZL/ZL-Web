@@ -6,7 +6,7 @@ type SchoolResult = { cancelled: true } | { id: string; term: string; slots: unk
 
 export const schoolImportAvailable = Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('ScheduleImport')
 export const schoolImport = registerPlugin<{
-  open(request: { id: string; route: SchoolRoute; allowPdf: boolean }): Promise<SchoolResult>
+  open(request: { id: string; owner: string; route: SchoolRoute; allowPdf: boolean }): Promise<SchoolResult>
 }>('ScheduleImport')
 
 // 仅从主窗口的一次性内存响应取文件。网址、文件名和内容类型不由校方页面指定。

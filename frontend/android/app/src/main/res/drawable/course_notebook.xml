@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="52dp" android:height="46dp" android:viewportWidth="92" android:viewportHeight="82">
+    <group android:rotation="-9" android:pivotX="42" android:pivotY="40">
+        <path android:fillColor="@color/course_shadow" android:pathData="M18,16h42q8,0 8,8v42q0,8 -8,8H18q-8,0 -8,-8V24q0,-8 8,-8Z"/>
+        <path android:fillColor="@android:color/white" android:strokeColor="@color/course_ink" android:strokeWidth="2.6"
+            android:pathData="M16,12h42q8,0 8,8v42q0,8 -8,8H16q-8,0 -8,-8V20q0,-8 8,-8Z"/>
+        <path android:fillColor="@color/course_mint" android:strokeColor="@color/course_ink" android:strokeWidth="2.6"
+            android:pathData="M8,28V20q0,-8 8,-8h42q8,0 8,8v8Z"/>
+        <path android:strokeColor="@color/course_ink" android:strokeLineCap="round" android:strokeWidth="4" android:pathData="M21,7v11M37,7v11M53,7v11"/>
+        <path android:strokeColor="@color/colorPrimary" android:strokeLineCap="round" android:strokeWidth="3" android:pathData="M18,38h7m8,0h7M18,47h7m8,0h7M18,56h7"/>
+    </group>
+    <path android:fillColor="@color/course_honey" android:strokeColor="@color/course_ink" android:strokeWidth="2.6" android:pathData="M50,56a17,17 0,1 1,34 0a17,17 0,1 1,-34 0"/>
+    <path android:strokeColor="@color/course_ink" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="3.8" android:pathData="M60,55l5,6 11,-9"/>
+    <path android:fillColor="@color/course_honey" android:strokeColor="@color/course_ink" android:strokeWidth="1.8" android:pathData="M78,7q0,9 8,9 -8,0 -8,9 0,-9 -8,-9 8,0 8,-9Z"/>
+</vector>

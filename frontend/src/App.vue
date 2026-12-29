@@ -12,13 +12,17 @@ import { bootstrapAuth, resumeOnlineSession } from '@/api/bootstrap'
 import { attachContentBounce } from '@/composables/useContentBounce'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import { useGradeSync } from '@/stores/gradeSync'
+import { useAuthStore } from '@/stores/auth'
+import { attachSchoolSession } from '@/utils/schoolSession'
 import { ROOT_TAB_PATHS, initIosZoomGuards, initNativeShell, isAppMode, isNativeApp } from '@/utils/native'
 import { setBrowserOnlineFlag, useOfflineState } from '@/utils/offlineCache'
 
 const route = useRoute()
 const router = useRouter()
 const gradeSync = useGradeSync()
-const detachGrades = gradeSync.attach()
+const auth = useAuthStore()
+const detachSession = attachSchoolSession(() => auth.user?.id)
+const detachGrades = import.meta.env.VITE_PLANNER_READ_ONLY === 'true' ? () => {} : gradeSync.attach()
 const nativeApp = isNativeApp()
 const appMode = isAppMode()
 const { snowConfig } = useSiteConfig()
@@ -139,6 +143,7 @@ const removeAfterEach = router.afterEach(() => {
 
 onBeforeUnmount(() => {
   detachGrades()
+  detachSession()
   removeBeforeEach()
   removeAfterEach()
   window.removeEventListener('scroll', updateToTopVisibility)

@@ -3,4 +3,14 @@
     <color name="colorPrimary">#2F7D63</color>
     <color name="colorPrimaryDark">#FAFBFA</color>
     <color name="colorAccent">#E5A45C</color>
+    <!-- Keep the native course picker in sync with frontend/src/assets/main.css. -->
+    <color name="course_ink">#263531</color>
+    <color name="course_sub">#4E625C</color>
+    <color name="course_mint">#6FC7B1</color>
+    <color name="course_mint_soft">#E2F3EE</color>
+    <color name="course_honey">#F2C983</color>
+    <color name="course_honey_soft">#FBF0DD</color>
+    <color name="course_line">#C4D6D0</color>
+    <color name="course_shadow">#D6E1DD</color>
+    <color name="course_danger">#9F302B</color>
 </resources>

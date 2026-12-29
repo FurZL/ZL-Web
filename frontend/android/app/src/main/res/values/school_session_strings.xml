@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="school_session_title">浙江理工大学 · 教务登录</string>
+    <string name="school_probe_title">教务入口 · 只读核对</string>
+    <string name="school_session_auth">请在校方页面本人登录。核对到教务首页后将自动返回小站。</string>
+    <string name="school_session_check">正在确认教务入口，不会查询成绩、导入文件或提交选退课。</string>
+    <string name="school_session_unknown">暂未确认教务入口。若已完成校方验证，请点右上角「教务首页」。</string>
+    <string name="school_session_retry">重新核验当前页面</string>
+    <string name="school_menu_select">暂时无法确认唯一入口，请在教务首页的「功能菜单」中打开对应页面。</string>
+    <string name="school_session_unrecognized">尚未识别到登录后的菜单。如有校方通知，请先阅读。菜单出现后可点「重新核验当前页面」。</string>
+    <string name="school_session_blocked">已拦截不支持的跳转。若已完成验证，请点右上角「教务首页」。</string>
+    <string name="school_session_network">暂时连不上学校，请检查网络。网络恢复后可点「教务首页」继续。</string>
+    <string name="school_session_http">校方页面暂时无法访问。可稍后点「教务首页」核对，请勿重复输入密码。</string>
+    <string name="school_session_certificate">学校页面证书验证失败，已停止加载。请勿输入账号或密码。</string>
+</resources>

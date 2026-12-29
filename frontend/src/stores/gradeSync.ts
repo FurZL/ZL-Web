@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
+import { schoolSession } from '@/utils/schoolSession'
 import { loadGradeSnapshot, saveGradeSnapshot, type GradeSnapshot } from '@/api/educlient'
 import { ApiDetailError } from '@/api/client'
 
@@ -90,6 +91,7 @@ export const useGradeSync = defineStore('gradeSync', () => {
     if (m.event === 'state' && m.owner === owner.value) {
       extension.value = true
       enabled.value = m.enabled === true
+      if (m.reason === 'school-session') error.value = '请先在教务账号管理确认学校账号并重新连接。'
       if (enabled.value && m.route) route.value = m.route
       if (enabled.value && !snapshot.value) void refresh()
       else autoSync()
@@ -124,6 +126,7 @@ export const useGradeSync = defineStore('gradeSync', () => {
     }
     if (m.event === 'closed') error.value = '学校窗口已关闭，已保留上次成绩。'
     else if (m.reason === 'identity') error.value = '无法确认当前教务学号与绑定学号一致，已保留上次成绩。请核对学校账号或重新设置本机同步。'
+    else if (m.reason === 'school-session') error.value = '请先在教务账号管理确认学校账号并重新连接。'
     else if (m.reason === 'session') error.value = '学校登录已失效，请重新同步。'
     else if (m.reason === 'busy') progress.value = ''
     else error.value = '同步未完成，已保留上次成绩。'
@@ -150,6 +153,11 @@ export const useGradeSync = defineStore('gradeSync', () => {
       channel = new BroadcastChannel('furzl-grades-updated')
       channel.onmessage = e => { if (e.data?.owner === owner.value && (enabled.value || onGradePage())) void refresh() }
     }
+    const stopRoute = watch(() => schoolSession.route, routeChoice => {
+      if (routeChoice && owner.value === schoolSession.owner && !enabled.value) {
+        route.value = routeChoice === 'campus' ? 'direct' : 'webvpn'
+      }
+    })
     const stop = watch(owner, id => {
       cancel()
       generation++
@@ -167,6 +175,7 @@ export const useGradeSync = defineStore('gradeSync', () => {
     }, { immediate: true, flush: 'sync' })
     return () => {
       stop()
+      stopRoute()
       cancel()
       window.removeEventListener('message', receive)
       window.removeEventListener('pagehide', cancel)

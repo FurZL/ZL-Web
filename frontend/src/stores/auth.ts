@@ -12,6 +12,7 @@ import {
 } from '@/utils/offlineCache'
 import { clearOfflineCalendarQueue } from '@/utils/offlineQueue'
 import { scheduleOfflineWarmup } from '@/utils/offlineWarmup'
+import { clearUnclaimedSchoolSession } from '@/utils/schoolSession'
 
 interface LoginResult {
   mfa_required?: boolean
@@ -55,6 +56,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   // 注册 401 处理器：令牌真正失效时登出并清理用户离线缓存
   setUnauthorizedHandler(() => {
+    if (!user.value) clearUnclaimedSchoolSession()
     user.value = null
     setOfflineCacheUserId(null)
     setOfflineSession(false)
@@ -135,6 +137,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function clearSession() {
+    if (!user.value) clearUnclaimedSchoolSession()
     const prevUserId = user.value?.id ?? null
     clearTokens()
     user.value = null

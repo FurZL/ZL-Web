@@ -9,6 +9,7 @@ const config: CapacitorConfig = {
     hostname: 'app.furzl.cn',
   },
   android: {
+    loggingBehavior: 'none',
     backgroundColor: '#FAFBFA',
     allowMixedContent: false,
   },

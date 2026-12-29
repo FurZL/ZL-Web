@@ -1,8 +1,8 @@
-"""选课预排接口。正式选课始终由学生本人在校方系统确认。"""
+"""选课中心公开目录与本人私密记录。选退课由用户设备连接学校。"""
 
 import asyncio
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -13,11 +13,13 @@ from fastapi import (
     Form,
     HTTPException,
     Path,
+    Query,
     Request,
     Response,
     UploadFile,
 )
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -25,11 +27,15 @@ from sqlalchemy.orm import defer
 from app.api.deps import get_current_user, require_permission_dep
 from app.api.response import ok
 from app.core.database import get_db
+from app.core.redis import get_redis
 from app.models.audit import AuditLog
 from app.models.preselection import CourseCatalog, CoursePlan, CourseSync
 from app.models.user import User
+from app.schemas.selection import TERM, SelectionRevision, SelectionWrite
 from app.services import preselection as service
+from app.services import selection
 from app.services.audit_chain import clear_audit_chain_tip, seal_audit_log_async
+from app.services.course_center import round_window
 from app.services.preselection_archive import MAX_ARCHIVE_BYTES
 from app.services.preselection_sheet import MAX_SHEET_BYTES, SheetError
 from app.services.preselection_source import SourceError, notice_term, validate_notice_url
@@ -49,6 +55,8 @@ Db = Annotated[AsyncSession, Depends(get_db)]
 _TERM = r"^20[0-9]{2}-[12]$"
 _HEX = r"^[0-9a-f]{64}$"
 Term = Annotated[str, Path(pattern=_TERM)]
+SelectionTerm = Annotated[str, Path(pattern=TERM)]
+Notifications = Annotated[Redis, Depends(get_redis)]
 
 
 def _error(message: str, status: int = 422) -> HTTPException:
@@ -84,9 +92,18 @@ async def notices(user: Member, db: Db):
         .options(defer(CourseCatalog.courses))
         .order_by(CourseCatalog.term.desc())
     )
+    now = datetime.now(UTC)
+    items = [
+        {**service.summary(row), **round_window(row.notice.get("rounds", []), now)}
+        for row in rows
+    ]
+    active = [item["term"] for item in items if item["phase"] == "open"]
+    preferred = active[0] if len(active) == 1 else None
     return ok(
         {
-            "items": [service.summary(row) for row in rows],
+            "items": items,
+            "active_term": preferred,
+            "as_of": now.isoformat(),
             "sync_note": state.note,
             "checked_at": state.checked_at,
         }
@@ -123,6 +140,58 @@ async def write_plan(term: Term, body: PlanWrite, user: Member, db: Db):
         )
     except service.Conflict as exc:
         raise _error(str(exc), 409) from exc
+
+
+@members.get("/selection/{term}")
+async def read_selection(
+    term: SelectionTerm,
+    user: Member,
+    db: Db,
+    redis: Notifications,
+    after: Annotated[int | None, Query(ge=0)] = None,
+):
+    try:
+        return ok(await selection.read(db, redis, user.id, term, after))
+    except PermissionError as exc:
+        raise HTTPException(
+            401, detail={"code": "INVALID_TOKEN", "message": "账号不可用"}
+        ) from exc
+
+
+async def _replace_selection(
+    term: str, body: SelectionRevision, user: User, db: AsyncSession, redis: Redis
+):
+    if user.id != body.owner_id:
+        raise HTTPException(
+            403, detail={"code": "SELECTION_OWNER_CHANGED", "message": "小站账号已切换，请重新核验"}
+        )
+    value = body.selection if isinstance(body, SelectionWrite) else None
+    if value is not None and value.term != term:
+        raise _error("选课记录与当前学期不一致。")
+    try:
+        return ok(await selection.replace(db, redis, user.id, term, body.base_revision, value))
+    except selection.RevisionConflict as exc:
+        raise HTTPException(
+            409,
+            detail={
+                "code": "SELECTION_REVISION_CHANGED",
+                "message": "其他设备已更新选课记录，请重新核验",
+            },
+        ) from exc
+
+
+@members.put("/selection/{term}")
+async def write_selection(
+    term: SelectionTerm, body: SelectionWrite, user: Member, db: Db, redis: Notifications
+):
+    return await _replace_selection(term, body, user, db, redis)
+
+
+@members.delete("/selection/{term}")
+async def delete_selection(
+    term: SelectionTerm, body: SelectionRevision, user: Member, db: Db, redis: Notifications
+):
+    return await _replace_selection(term, body, user, db, redis)
 
 
 async def _commit(db: Db, request: Request, user: User, action: str, notice: dict | None):

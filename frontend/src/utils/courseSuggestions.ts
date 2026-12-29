@@ -1,4 +1,5 @@
 import type { CourseOption } from '@/api/preselection'
+import type { ScheduleSlot } from '@/types'
 import { recommendCourses, type CourseCheck, type Scope, type summarizeCurriculum } from '../lib/curriculum.ts'
 import { courseConflicts, requiresReview } from './preselection.ts'
 
@@ -37,12 +38,11 @@ export interface CourseSuggestion {
 
 export function suggestClasses(
   advice: CurriculumAdvice, semester: number | null, catalog: CourseOption[],
-  selected: CourseOption[], campus: string,
+  selected: CourseOption[], campus: string, reference: ScheduleSlot[] = [],
 ) {
   const picks: CourseSuggestion[] = []
   const result = { picks, conflicts: 0, pending: 0 }
-  if (!advice.ready || (!semester && advice.rows.some(r => r.term !== null))) return result
-  const options = recommendCourses(advice.rows, advice.groups, semester)
+  if (!semester && advice.rows.some(r => r.term !== null)) return result
   const chosen = new Set(selected.map(c => normalize(c.code)))
   const byCode = new Map<string, CourseOption[]>()
   for (const course of catalog) {
@@ -72,7 +72,7 @@ export function suggestClasses(
     if (!available?.length) return
     const scheduled = available.filter(c => !requiresReview(c))
     if (!scheduled.length) { result.pending++; return }
-    const free = scheduled.filter(c => !courseConflicts(c, selected).length)
+    const free = scheduled.filter(c => !courseConflicts(c, selected, reference).length)
     if (!free.length) { result.conflicts++; return }
     const course = free.find(c => !courseConflicts(c, picks.map(p => p.course)).length)
     if (!course) return
@@ -80,6 +80,15 @@ export function suggestClasses(
       Number((gap - (credits.get(row.scope) ?? 0)).toFixed(2)), alternatives: available.length - 1 })
     if (gap !== undefined) reserved.set(row.scope, (reserved.get(row.scope) ?? 0) + row.credits)
   }
+  // 有计划但没有成绩时，仅列出同学期、尚未核查的开课，不判定未修或学分缺口。
+  if (!advice.ready) {
+    const rows = advice.rows.filter(row => row.term === semester && row.nature !== 'unknown' &&
+      row.status === 'review' && !row.official_status)
+    rows.sort((a, b) => Number(b.nature === 'required') - Number(a.nature === 'required'))
+    for (const row of rows) consider(row)
+    return result
+  }
+  const options = recommendCourses(advice.rows, advice.groups, semester)
   for (const row of options.required) consider(row)
   for (const { row, gap } of options.electives) consider(row, gap)
   return result

@@ -37,9 +37,10 @@ public class ScheduleImportPlugin extends Plugin {
             activeId = id;
             Intent intent = new Intent(getActivity(), ScheduleImportActivity.class);
             intent.putExtra("route", route);
+            intent.putExtra("owner", call.getString("owner"));
             SchedulePdfTransfer pdf = ((MainActivity) getActivity()).schedulePdf;
             pdf.clear();
-            if (Boolean.TRUE.equals(call.getBoolean("allowPdf", false))) {
+            if (!BuildConfig.ENROLLMENT_READ_ONLY && Boolean.TRUE.equals(call.getBoolean("allowPdf", false))) {
                 intent.putExtra(SchedulePdfTransfer.RECEIVER, pdf.begin(id));
             }
             try {

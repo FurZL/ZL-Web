@@ -1,4 +1,5 @@
 import type { ScheduleSlot } from '@/types'
+import type { LiveSelectionSnapshot } from '@/utils/liveSelection'
 import { request } from './client'
 
 export interface CourseOption {
@@ -47,8 +48,37 @@ export interface StudyPlan {
 const base = '/educlient/preselection'
 const live = { networkOnly: true }
 
+export type CenterNotice = SelectionNotice & {
+  phase?: 'open' | 'upcoming' | 'unknown'
+  round?: number | null
+  starts_at?: string | null
+  ends_at?: string | null
+}
+
+export interface PrivateSelection {
+  owner_id: string
+  term: string
+  revision: number
+  synced_at: string | null
+  selection: LiveSelectionSnapshot | null
+}
+const selectionUrl = (term: string) => base + '/selection/' + encodeURIComponent(term)
+
+export function readSelection(term: string, signal: AbortSignal, after?: number) {
+  return request<PrivateSelection>({ method: 'GET', url: selectionUrl(term), signal,
+    params: after === undefined ? undefined : { after }, timeout: 25_000 }, live)
+}
+
+export function writeSelection(term: string, owner_id: string, base_revision: number, selection: LiveSelectionSnapshot | null) {
+  const data = { owner_id, base_revision }
+  return request<PrivateSelection>({
+    method: selection ? 'PUT' : 'DELETE', url: selectionUrl(term),
+    data: selection ? { ...data, selection, confirmed: true } : data,
+  }, live)
+}
+
 export function listSelectionNotices() {
-  return request<{ items: SelectionNotice[]; sync_note: string; checked_at: string | null }>(
+  return request<{ items: CenterNotice[]; active_term?: string | null; as_of?: string; sync_note: string; checked_at: string | null }>(
     { method: 'GET', url: base + '/notices' }, live,
   )
 }

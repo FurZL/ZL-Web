@@ -248,6 +248,7 @@ export async function request<T>(
     return body.data as T
   } catch (e) {
     if (e instanceof AxiosError) {
+      if (axios.isCancel(e)) throw e
       const duplicateUpload = e.response?.status === 409 &&
         (e.response.data?.error?.code ?? e.response.data?.detail?.code) === 'DUPLICATE_UPLOAD'
       if (options.verifyCommit && (!e.response || e.response.status >= 500 || e.response.status === 408 || duplicateUpload)) {

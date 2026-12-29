@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="false"
@@ -35,13 +36,43 @@
 
         </activity>
 
+        <!-- Android 9 起才能将教务 WebView 与主站隔离。旧系统同时禁用入口和插件注册。 -->
         <activity
             android:name=".ScheduleImportActivity"
+            android:enabled="@bool/school_webview_supported"
+            tools:targetApi="28"
             android:exported="false"
-            android:process=":timetable"
+            android:process=":school"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/AppTheme.NoActionBar" />
+
+        <activity
+            android:name=".SchoolEnrollmentActivity"
+            android:enabled="@bool/school_webview_supported"
+            tools:targetApi="28"
+            android:exported="false"
+            android:process=":school"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/AppTheme.NoActionBar" />
+
+        <activity
+            android:name=".SchoolSessionActivity"
+            android:enabled="@bool/school_webview_supported"
+            tools:targetApi="28"
+            android:exported="false"
+            android:process=":school"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/AppTheme.NoActionBar" />
+
+        <service
+            android:name=".SchoolSessionService"
+            android:enabled="@bool/school_webview_supported"
+            tools:targetApi="28"
+            android:exported="false"
+            android:process=":school" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

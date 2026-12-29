@@ -6,6 +6,10 @@ def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+def enrollmentFixture = providers.gradleProperty('schoolEnrollmentFixture').getOrElse('false') == 'true'
+def schoolReadOnly = providers.gradleProperty('schoolEnrollmentReadOnly').getOrElse('false') == 'true'
+if (enrollmentFixture && schoolReadOnly) throw new GradleException('Choose either the offline fixture or the read-only school check')
+def plannerAssets = layout.buildDirectory.dir(schoolReadOnly ? 'plannerReadOnly' : 'plannerFixture')
 
 def integrityPubProps = new Properties()
 def integrityPubFile = rootProject.file('integrity-public.properties')
@@ -23,16 +27,25 @@ if (hasReleaseKeystore) {
 // 复用课表扩展的纯解析器。校方窗口只执行随 APK 构建的固定脚本。
 abstract class CopyScheduleParser extends DefaultTask {
     @InputFile abstract RegularFileProperty getParser()
+    @InputFile abstract RegularFileProperty getEnrollmentCore()
+    @InputFile abstract RegularFileProperty getSchoolMenu()
+    @InputFile abstract RegularFileProperty getCurriculumPdf()
     @OutputDirectory abstract DirectoryProperty getOutputDir()
 
     @TaskAction void copyParser() {
         outputDir.file('portal-parser.js').get().asFile.bytes = parser.get().asFile.bytes
+        outputDir.file('enrollment-core.js').get().asFile.bytes = enrollmentCore.get().asFile.bytes
+        outputDir.file('school-menu.js').get().asFile.bytes = schoolMenu.get().asFile.bytes
+        outputDir.file('curriculum-pdf.js').get().asFile.bytes = curriculumPdf.get().asFile.bytes
     }
 }
 
 androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     def generate = tasks.register("copyScheduleParser${variant.name.capitalize()}", CopyScheduleParser) {
         parser.set(rootProject.file('../../browser-extension/portal-parser.js'))
+        enrollmentCore.set(rootProject.file('../../browser-extension/enrollment-core.js'))
+        schoolMenu.set(rootProject.file('../../browser-extension/school-menu.js'))
+        curriculumPdf.set(rootProject.file('../../browser-extension/curriculum-pdf.js'))
     }
     variant.sources.assets.addGeneratedSourceDirectory(generate, { it.outputDir })
 }
@@ -51,6 +64,8 @@ android {
         versionCode 3
         versionName "1.0.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField 'boolean', 'ENROLLMENT_FIXTURE', 'false'
+        buildConfigField 'boolean', 'ENROLLMENT_READ_ONLY', 'false'
 
         buildConfigField "String", "EXPECTED_CERT_SHA256", "\"${integrityPubProps.getProperty('certSha256', '')}\""
         buildConfigField "String", "EXPECTED_CERT_SHA512", "\"${integrityPubProps.getProperty('certSha512', '')}\""
@@ -79,7 +94,25 @@ android {
         }
     }
 
+    // 仅独立调试包包含合成校方页面，正式变体始终不含该资源。
+    if (enrollmentFixture) {
+        sourceSets.debug.assets.srcDir 'src/enrollmentFixture/assets'
+        sourceSets.debug.res.srcDir 'src/enrollmentFixture/res'
+    }
+    if (schoolReadOnly || enrollmentFixture) {
+        sourceSets.debug.assets.srcDir plannerAssets.get().asFile
+    }
+    if (schoolReadOnly) sourceSets.debug.res.srcDir 'src/enrollmentReadOnly/res'
     buildTypes {
+        debug {
+            if (enrollmentFixture) {
+                applicationIdSuffix '.enrollmenttest'
+                buildConfigField 'boolean', 'ENROLLMENT_FIXTURE', 'true'
+            } else if (schoolReadOnly) {
+                applicationIdSuffix '.schoolread'
+                buildConfigField 'boolean', 'ENROLLMENT_READ_ONLY', 'true'
+            }
+        }
         release {
             minifyEnabled true
             shrinkResources true
@@ -100,6 +133,23 @@ android {
             ]
         }
     }
+}
+
+// 不能在演练资源缺失时回落到主应用入口。clean 后必须重新生成对应模式的资源。
+if (schoolReadOnly || enrollmentFixture) {
+    def marker = schoolReadOnly ? 'planner-readonly.marker' : 'planner-fixture.marker'
+    def verifyPlanner = tasks.register('verifyPlannerAssets') {
+        inputs.files(plannerAssets)
+        doLast {
+            def root = plannerAssets.get().dir('public').asFile
+            if (!new File(root, marker).isFile() || !new File(root, 'index.html').isFile() ||
+                !new File(root, 'planner-fixture').isDirectory()) {
+                throw new GradleException('Missing enrollment test bundle. Run node tests/build-enrollment-fixture.mjs' +
+                    (schoolReadOnly ? ' --read-only' : '') + ' in frontend first.')
+            }
+        }
+    }
+    tasks.matching { it.name == 'mergeDebugAssets' }.configureEach { dependsOn verifyPlanner }
 }
 
 dependencies {

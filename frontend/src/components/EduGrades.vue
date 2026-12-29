@@ -2,9 +2,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { useGradeSync } from '@/stores/gradeSync'
 import { useAuthStore } from '@/stores/auth'
+import { academicAvailable, openAcademic } from '@/utils/schoolAcademic'
+import { useSchoolRoute } from '@/utils/schoolSession'
 
 const sync = useGradeSync()
 const auth = useAuthStore()
+const schoolRoute = useSchoolRoute(() => auth.user?.id ?? '')
+const opening = ref(false)
+const schoolError = ref('')
 const student = ref('')
 const year = ref('')
 const semester = ref('')
@@ -17,6 +22,19 @@ const officialGrades = computed(() => (sync.route === 'direct' ? 'https://jwglxt
   '/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default')
 
 onMounted(() => { void sync.refresh() })
+async function openGrades(event: MouseEvent) {
+  const owner = auth.user?.id
+  if (!event.isTrusted || !owner || opening.value) return
+  opening.value = true
+  schoolError.value = ''
+  try {
+    await openAcademic({ owner, route: schoolRoute.value, type: 'grades' })
+  } catch (reason) {
+    if (auth.user?.id === owner) schoolError.value = reason instanceof Error ? reason.message : '无法打开学校成绩查询。'
+  } finally {
+    opening.value = false
+  }
+}
 function enable() {
   sync.permission(true, student.value)
   student.value = ''
@@ -70,8 +88,16 @@ function exportCsv() {
   <section class="glass-card mb-5 p-5 sm:p-6" aria-labelledby="local-grades-heading">
     <h2 id="local-grades-heading" class="scroll-mt-24 text-lg font-bold text-ink">我的成绩</h2>
     <p v-if="sync.snapshot?.synced_at" class="mt-2 text-sm text-sub">上次同步：<time :datetime="sync.snapshot.synced_at">{{ new Date(sync.snapshot.synced_at).toLocaleString('zh-CN') }}</time></p>
-    <p v-else-if="sync.snapshot" class="mt-2 text-sm text-sub">账号里还没有成绩。首次在电脑上开启同步后，手机登录同一小站账号即可查看。</p>
-    <form v-if="sync.extension && !sync.enabled" class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="enable">
+    <p v-else-if="sync.snapshot" class="mt-2 text-sm text-sub">暂无成绩。在电脑开启同步后，手机也可查看。</p>
+    <div v-if="academicAvailable" class="mt-4 flex flex-wrap items-center gap-3">
+      <select v-model="schoolRoute" class="input w-auto py-1.5 text-sm" aria-label="成绩查询线路" :disabled="opening">
+        <option value="webvpn">学校 WebVPN</option><option value="campus">校内直连</option>
+      </select>
+      <button type="button" class="btn-primary" :disabled="opening || !auth.user?.id" @click="openGrades">在学校查成绩</button>
+      <p class="w-full text-sm text-sub">在校方页面查看，不上传成绩。同步需在电脑端另行授权。</p>
+      <p v-if="schoolError" class="w-full text-sm text-red-700" role="alert">{{ schoolError }}</p>
+    </div>
+    <form v-else-if="sync.extension && !sync.enabled" class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="enable">
       <label class="label">本人学号<input v-model.trim="student" class="input mt-1" required pattern="[A-Za-z0-9\-]{4,32}" maxlength="32" autocomplete="off" /></label>
       <label class="label">登录线路
         <select v-model="sync.route" class="input mt-1" aria-label="登录线路"><option value="webvpn">学校 WebVPN（校外推荐）</option><option value="direct">教务系统直连（仅校内网络）</option></select>

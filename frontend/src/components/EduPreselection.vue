@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import {
   getCourseCatalog, getStudyPlan, listSelectionNotices, saveStudyPlan,
@@ -7,22 +7,30 @@ import {
 } from '@/api/preselection'
 import { useAuthStore } from '@/stores/auth'
 import { useDialog } from '@/composables/useDialog'
+import { isAppMode } from '@/utils/native'
 import {
   checkPlan, courseConflicts, courseQuery, filterCourses, MAX_PLAN_COURSES, requiresReview,
-  reviewPlan, schoolSource, selectionTermLabel, type PlannedQuery,
+  matchesGap, overlappingWeeks, referenceConflicts, referenceSlots, reviewPlan, scheduledSlots, schoolSource, selectionTermLabel, type PlannedQuery,
 } from '@/utils/preselection'
 import { DAYS, describeWeeks, scheduleWeeks } from './schedule/calendar'
 import ScheduleWeekPicker from './schedule/ScheduleWeekPicker.vue'
 import ScheduleWeekGrid from './schedule/ScheduleWeekGrid.vue'
+import ReferenceSchedule from './preselection/ReferenceSchedule.vue'
+import type { ScheduleRecord } from '@/types'
 import ListedCapacity from './preselection/ListedCapacity.vue'
 import CourseSuggestions from './preselection/CourseSuggestions.vue'
 import EnrollmentReview from './preselection/EnrollmentReview.vue'
-import type { EnrollmentLink } from '@/utils/enrollmentReview'
+import LiveSelection from './preselection/LiveSelection.vue'
+import { useLiveSelection } from '@/composables/useLiveSelection'
+import { usePrivateSelection } from '@/composables/usePrivateSelection'
+import { nativeEnrollmentAvailable } from '@/utils/schoolEnrollment'
+import type { EnrollmentLink, ReviewResult } from '@/utils/enrollmentReview'
 import { curriculumTerm, type CurriculumAdvice } from '@/utils/courseSuggestions'
 
-const props = defineProps<{ advice?: CurriculumAdvice | null; suggestionRequest: number; link?: EnrollmentLink }>()
-const emit = defineEmits<{ search: [query: PlannedQuery]; close: []; resetQuery: [] }>()
+const props = defineProps<{ visible?: boolean; advice?: CurriculumAdvice | null; suggestionRequest: number; link?: EnrollmentLink }>()
+const emit = defineEmits<{ search: [query: PlannedQuery]; close: []; resetQuery: []; study: [target: string] }>()
 const auth = useAuthStore()
+const appMode = isAppMode()
 const { showConfirm, showToast } = useDialog()
 const owner = auth.user?.id
 let disposed = false
@@ -31,17 +39,32 @@ const loading = ref(false)
 const saving = ref(false)
 const checks = ref<InstanceType<typeof EnrollmentReview>>()
 const reviewing = computed(() => !!checks.value?.running)
-const busy = computed(() => loading.value || saving.value || reviewing.value)
+const busy = computed(() => loading.value || saving.value || reviewing.value || !!props.link?.busy)
 const loadError = ref('')
 const saveError = ref('')
 const listing = shallowRef<Awaited<ReturnType<typeof listSelectionNotices>>>()
 const notice = shallowRef<SelectionNotice>()
+const { live, start: startLive, stop: stopLive } = useLiveSelection(
+  () => notice.value?.term, () => auth.user?.id, () => props.link,
+)
+const cloudEnabled = import.meta.env.VITE_PLANNER_READ_ONLY !== 'true' && !import.meta.env.VITE_PLANNER_FIXTURE
+const { cloud, publish, pause, erase } = usePrivateSelection(
+  () => cloudEnabled && props.visible !== false ? notice.value?.term : undefined,
+  () => auth.user?.id, live,
+)
+async function eraseSelection() {
+  const previous = cloud.data
+  if (!previous || !await showConfirm('从小站账号删除本学期的选课记录？各设备的账号记录将清除，已打开的教务窗口仍可显示本机结果。学校选课和本地预选不受影响。')) return
+  if (current() && previous === cloud.data) await erase()
+}
 const saved = shallowRef<StudyPlan>()
 const catalog = shallowRef<CourseOption[]>([])
 const selected = shallowRef<CourseOption[]>([])
 const selectedIds = computed(() => new Set(selected.value.map(c => c.id)))
 const byId = computed(() => new Map(catalog.value.map(c => [c.id, c])))
-const review = computed(() => reviewPlan(selected.value, byId.value))
+const reference = shallowRef<ScheduleRecord | null>(null)
+const referenceTimes = computed(() => reference.value ? referenceSlots(reference.value) : [])
+const review = computed(() => reviewPlan(selected.value, byId.value, referenceTimes.value))
 const dirty = computed(() => {
   const ids = saved.value?.course_ids ?? []
   return ids.length !== selected.value.length || ids.some((id, i) => id !== selected.value[i].id)
@@ -57,8 +80,76 @@ watch([() => notice.value?.term, () => advice.value?.owner, () => advice.value?.
 const currentCourses = computed(() => selected.value.filter(c => byId.value.has(c.id)))
 const week = ref<number | null>(null)
 const grid = ref<HTMLElement>()
+const checklist = ref<HTMLElement>()
+const filters = ref<HTMLElement>()
+const controls = ref<HTMLElement>()
+const gap = ref<{ day: number; lesson: number; week: number | null }>()
+const replacement = shallowRef<CourseOption>()
+const gridSlots = computed(() => review.value.slots.concat(referenceTimes.value))
+
+function resultFor(course: CourseOption): ReviewResult | undefined {
+  const snapshot = live.value.selection
+  const row = snapshot?.identity === 'verified' &&
+    snapshot.rows.find(r => r.code === course.code.trim() && r.group === course.group.trim())
+  if (row) return {
+    state: row.state === '未选上' ? '已拒绝' : row.state, canApply: false,
+    details: ['本次教务核验', row.teacher, row.time, row.location].filter(Boolean),
+  }
+  const feedback = notice.value && props.link?.feedback?.(course, notice.value.term)
+  return feedback ?? checks.value?.results.get(course.id)
+}
+function canCheckClass(course: CourseOption, result?: ReviewResult) {
+  if (import.meta.env.VITE_PLANNER_READ_ONLY === 'true') return false
+  const link = props.link
+  const term = notice.value?.term
+  if (!term || !link || !course.code.trim() || !course.group.trim() || !selectedIds.value.has(course.id) ||
+    !byId.value.has(course.id) || link.feedback?.(course, term)) return false
+  if (result && !result.canApply) return false
+  if (currentCourses.value.some(c => c.id !== course.id && c.code.trim() === course.code.trim() &&
+    c.group.trim() === course.group.trim())) return false
+  return !!link.native || !!(link.linked && link.supportsApply && link.run && link.prepare &&
+    link.term === term && link.search && ['open', 'empty', 'category'].includes(link.state || ''))
+}
+const blocked = computed(() => busy.value || dirty.value || !!loadError.value || !!saveError.value)
+const plannedSlots = computed(() => review.value.rows.flatMap(({ course, stale, conflicts }) => {
+  if (stale) return []
+  const others = conflicts.length ? currentCourses.value.filter(c => c.id !== course.id)
+    .flatMap(scheduledSlots).concat(referenceTimes.value) : []
+  return scheduledSlots(course).map(slot => ({ course, conflicts: overlappingWeeks({ slots: [slot] }, others) }))
+}))
+const planStyles = computed(() => {
+  const styles: Array<'planned' | 'pending' | 'conflict' | 'reference'> = []
+  for (const { course, conflicts } of plannedSlots.value) {
+    const overlap = week.value === null ? conflicts.length : conflicts.includes(week.value)
+    styles.push(overlap ? 'conflict' : resultFor(course)?.state === '待筛选' ? 'pending' : 'planned')
+  }
+  styles.push(...referenceTimes.value.map(() => 'reference' as const))
+  return styles
+})
+
+function jump(element?: HTMLElement | null) {
+  element?.focus({ preventScroll: true })
+  element?.scrollIntoView({ block: 'start' })
+}
+function focusCourse(index: number) {
+  const item = plannedSlots.value[index]
+  if (!item) {
+    const slot = gridSlots.value[index]
+    if (slot) showToast(['原课表', slot.name, slot.location, describeWeeks(slot.weeks)].filter(Boolean).join(' · '))
+    return
+  }
+  jump(checklist.value?.children[selected.value.findIndex(c => c.id === item.course.id)] as HTMLElement)
+}
+async function findGap(day: number, lesson: number) {
+  if (busy.value) return
+  clearFilters()
+  gap.value = { day, lesson, week: week.value }
+  mode.value = 'catalog'
+  await nextTick()
+  jump(filters.value)
+}
 const classDays = computed(() => {
-  const days = review.value.slots
+  const days = gridSlots.value
     .filter(slot => week.value === null || slot.weeks.includes(week.value))
     .map(slot => slot.weekday)
   return [...new Set(days)].sort((a, b) => a - b)
@@ -69,7 +160,7 @@ function showDay(index: number) {
   if (scroll && headers?.[index]) scroll.scrollLeft = headers[index].offsetLeft - headers[0].offsetLeft
 }
 watch([grid, classDays], () => showDay(classDays.value[0] ?? 0), { flush: 'post' })
-const weeks = computed(() => scheduleWeeks(review.value.slots))
+const weeks = computed(() => scheduleWeeks(gridSlots.value))
 watch(weeks, values => { if (week.value !== null && !values.includes(week.value)) week.value = null })
 
 const keyword = ref('')
@@ -80,21 +171,34 @@ const page = ref(1)
 const PAGE_SIZE = 8
 const campuses = computed(() => [...new Set(catalog.value.map(c => c.campus).filter(Boolean))])
 const categories = computed(() => [...new Set(catalog.value.map(c => c.category).filter(Boolean))])
-const filtered = computed(() => filterCourses(catalog.value, keyword.value, campus.value, category.value, weekday.value))
+const filtered = computed(() => {
+  const found = filterCourses(catalog.value, keyword.value, campus.value, category.value, weekday.value)
+  const slot = gap.value
+  const previous = replacement.value
+  if (slot) return found.filter(c => !selectedIds.value.has(c.id) && matchesGap(c, slot.day, slot.lesson, slot.week))
+  if (previous) return found.filter(c => !selectedIds.value.has(c.id) && c.code.trim() === previous.code.trim())
+  return found
+})
 const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / PAGE_SIZE)))
+watch(pageCount, count => { page.value = Math.min(page.value, count) })
+watch(selectedIds, ids => { if (replacement.value && !ids.has(replacement.value.id)) clearFilters() })
+watch(mode, next => { if (next !== 'catalog' && (gap.value || replacement.value)) clearFilters() })
 const visibleRows = computed(() => {
   if (mode.value === 'suggestions') return []
   if (mode.value !== 'catalog') return review.value.rows.map(row => ({
-    ...row, result: checks.value?.results.get(row.course.id),
+    ...row, result: row.stale ? undefined : resultFor(row.course),
   }))
   const start = (page.value - 1) * PAGE_SIZE
   return filtered.value.slice(start, start + PAGE_SIZE).map(course => ({
-    course, result: undefined, stale: false, needsReview: requiresReview(course), conflicts: courseConflicts(course, currentCourses.value),
+    course, result: undefined, stale: false, needsReview: requiresReview(course),
+    conflicts: courseConflicts(course, currentCourses.value.filter(c => c.id !== replacement.value?.id), referenceTimes.value),
+    references: referenceConflicts(course, referenceTimes.value),
   }))
 })
 watch([keyword, campus, category, weekday], () => { page.value = 1 })
 
 function clearFilters() {
+  gap.value = replacement.value = undefined
   keyword.value = campus.value = category.value = ''
   weekday.value = null
   page.value = 1
@@ -118,7 +222,7 @@ async function refresh(term?: string) {
   try {
     const next = await listSelectionNotices()
     if (!current()) return
-    const target = term || notice.value?.term || next.items[0]?.term
+    const target = term || notice.value?.term || next.items.find(item => item.term === next.active_term)?.term || next.items[0]?.term
     if (!target) {
       listing.value = next
       return
@@ -136,9 +240,10 @@ async function refresh(term?: string) {
     if (data.notice.term !== target) throw new Error('读取的课程目录与所选学期不一致，请刷新。')
     const courses = checkPlan(plan, owner, target)
     if (saved.value?.term !== target) {
+      reference.value = null
       week.value = null
       clearFilters()
-      if (mode.value !== 'suggestions') mode.value = courses.length ? 'review' : 'catalog'
+      if (mode.value !== 'suggestions') mode.value = courses.length ? 'grid' : 'catalog'
     }
     listing.value = next
     notice.value = data.notice
@@ -177,10 +282,27 @@ function toggle(course: CourseOption) {
   }
 }
 
-function findAlternative(course: CourseOption) {
+async function findAlternative(course: CourseOption, swap = false) {
   clearFilters()
-  keyword.value = course.code || course.name
+  if (swap && course.code.trim()) replacement.value = course
+  else keyword.value = course.code || course.name
   mode.value = 'catalog'
+  await nextTick()
+  jump(filters.value)
+}
+
+async function swapClass(course: CourseOption) {
+  const previous = replacement.value
+  if (!previous || busy.value || !previous.code.trim() || previous.code.trim() !== course.code.trim()) return
+  if (!await showConfirm(`将「${previous.name}」${previous.group} 换成 ${course.group}（${course.teacher}）？仅调整小站预选，不会在学校退选或申请。`)) return
+  if (!current() || busy.value || previous !== replacement.value || !selectedIds.value.has(previous.id) ||
+      selectedIds.value.has(course.id) || byId.value.get(course.id) !== course) return
+  selected.value = selected.value.map(c => c.id === previous.id ? course : c)
+  emit('resetQuery')
+  clearFilters()
+  mode.value = 'grid'
+  await nextTick()
+  jump(controls.value)
 }
 
 async function save() {
@@ -209,9 +331,14 @@ async function save() {
 async function openReview() {
   // 从另一台设备回来核对时读取最新清单，未保存的本地修改仍优先保留。
   if (!dirty.value && !busy.value) await refresh()
-  if (current()) mode.value = 'review'
+  if (current()) {
+    mode.value = 'review'
+    await nextTick()
+    jump(controls.value)
+  }
 }
-defineExpose({ openReview, reviewing, stopReview: () => checks.value?.stop() })
+const bulletin = computed(() => listing.value?.items.find(item => item.term === notice.value?.term))
+defineExpose({ bulletin, openReview, reviewing, stopReview: () => checks.value?.stop() })
 
 function handoff(course: CourseOption) {
   if (!current() || busy.value || !notice.value || !selectedIds.value.has(course.id) || loadError.value || saveError.value) return
@@ -242,15 +369,15 @@ onBeforeRouteLeave(() => {
         <button type="button" class="btn-sm" @click="emit('close')">收起</button>
       </div>
     </div>
-    <p class="mt-2 text-sub">先用教务处公布的课程试排。预选仅保存到本人账号，正式选课时由你逐门决定。</p>
-    <p v-if="loading" role="status" class="mt-3 text-sub">正在读取教务通知和你的预选…</p>
+    <p class="mt-2 text-sub">预选不占名额。第一轮满额仍可按校方规则申请，超额可能随机筛选。</p>
+    <p v-if="loading" role="status" class="mt-3 text-sub">正在加载预选…</p>
     <div v-if="loadError" role="alert" class="mt-3 rounded-xl bg-honey-soft p-3">
       {{ loadError }} <span v-if="saved">下方保留的是上一次加载的内容。</span>
       <button class="btn-sm ml-2" type="button" :disabled="busy" @click="refresh()">重新加载</button>
     </div>
     <p v-if="listing?.sync_note && !notice?.manual" class="mt-3 text-sub" role="status">{{ listing.sync_note }}</p>
     <p v-if="!loading && !loadError && !notice" class="mt-4 rounded-2xl bg-cream p-5">
-      暂无选课通知。同步后可在这里查看选课轮次和课程目录。
+      暂无选课通知。
     </p>
     <template v-if="notice">
       <div class="mt-4 rounded-2xl bg-cream p-4 leading-6">
@@ -269,7 +396,7 @@ onBeforeRouteLeave(() => {
         <ol v-if="notice.rounds.length" class="mt-2 space-y-1 list-disc pl-5">
           <li v-for="(round, i) in notice.rounds" :key="i" class="whitespace-pre-line">{{ round }}</li>
         </ol>
-        <p v-else-if="schoolSource(notice.url)" class="mt-1 text-sub">具体轮次和起止时间请查看通知原文。</p>
+        <p v-else-if="schoolSource(notice.url)" class="mt-1 text-sub">轮次和时间见通知原文。</p>
         <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
           <a v-if="schoolSource(notice.url)" class="source" :href="schoolSource(notice.url)" target="_blank" rel="noopener noreferrer">查看通知原文 ↗</a>
           <a v-if="schoolSource(notice.attachment_url)" class="source" :href="schoolSource(notice.attachment_url)" target="_blank" rel="noopener noreferrer">
@@ -279,22 +406,29 @@ onBeforeRouteLeave(() => {
           <span v-if="notice.sheet_name && notice.sheet_name !== notice.attachment" class="text-sub">课程表 · {{ notice.sheet_name }}</span>
         </div>
         <p v-if="!schoolSource(notice.url) || !schoolSource(notice.attachment_url)" class="mt-1 text-sub">
-          请登录教务平台，按通知标题核对原文、选课时间和附件。
+          登录教务平台查看原文和附件。
         </p>
         <p v-if="notice.retained_from" class="mt-2 rounded-lg bg-honey-soft px-3 py-1.5">
-          选课通知有更新，课程仍沿用此前的目录。请以教务系统为准。
+          通知已更新，课程暂用旧目录。
           <a v-if="schoolSource(notice.retained_from) && notice.retained_from !== notice.url" class="source" :href="schoolSource(notice.retained_from)" target="_blank" rel="noopener noreferrer">查看目录来源 ↗</a>
         </p>
         <p v-for="(warning, i) in notice.warnings" :key="i" class="mt-2 rounded-lg bg-honey-soft px-3 py-1.5">{{ warning }}</p>
       </div>
       <template v-if="saved">
-        <div class="mt-5 flex items-center justify-between gap-3 flex-wrap">
-          <div aria-live="polite">
+        <div class="plan-actions mt-4 flex items-center justify-between gap-2" :class="{ 'plan-app': appMode }">
+          <div class="min-w-0" aria-live="polite">
             <strong>已预选 {{ selected.length }} 个教学班</strong>
-            <span class="ml-2 text-xs text-sub">{{ dirty ? '修改未保存' : saved.updated_at ? '已保存 · ' + stamp(saved.updated_at) : '最多 ' + MAX_PLAN_COURSES + ' 个' }}</span>
+            <span class="block text-xs text-sub sm:ml-2 sm:inline">{{ dirty ? '修改未保存' : saved.updated_at ? '已保存 · ' + stamp(saved.updated_at) : '最多 ' + MAX_PLAN_COURSES + ' 个' }}</span>
           </div>
-          <button type="button" class="btn-primary" :disabled="busy || !dirty" @click="save">
+          <button v-if="dirty || saving" type="button" class="btn-primary shrink-0" :disabled="busy || !dirty" @click="save">
             {{ saving ? '正在保存…' : '保存预选' }}
+          </button>
+          <button v-else-if="selected.length" type="button" class="btn-sm-primary shrink-0"
+            @click="mode = mode === 'review' ? 'grid' : 'review'; jump(controls)">
+            {{ mode === 'review' ? '返回周表' : '待选清单' }}
+          </button>
+          <button v-else-if="catalog.length" type="button" class="btn-sm-primary shrink-0" @click="mode = 'catalog'; jump(controls)">
+            找课
           </button>
         </div>
         <p v-if="saveError" class="mt-3 rounded-xl bg-honey-soft p-3" role="alert">{{ saveError }} 本页仍保留你的修改。</p>
@@ -303,23 +437,37 @@ onBeforeRouteLeave(() => {
           <span v-if="review.incomplete">{{ review.incomplete }} 个教学班待核对，未识别的时段不参与冲突检查。 </span>
           <span v-if="review.conflicts">{{ review.conflicts }} 个教学班有时间冲突，请核对具体周次。 </span>
         </p>
-        <div class="my-4 flex flex-wrap gap-2" role="group" aria-label="选课预排视图">
+        <div ref="controls" tabindex="-1" class="my-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="选课预排视图">
           <button type="button" class="btn-sm" :aria-pressed="mode === 'catalog'" @click="mode = 'catalog'">可选课程</button>
           <button type="button" class="btn-sm" :aria-pressed="mode === 'suggestions'" @click="mode = 'suggestions'">培养计划推荐</button>
           <button type="button" class="btn-sm" :aria-pressed="mode === 'grid'" @click="mode = 'grid'">预选课表</button>
           <button type="button" class="btn-sm" :disabled="busy" :aria-pressed="mode === 'review'" @click="openReview">正式选课核对</button>
         </div>
-        <EnrollmentReview v-if="selected.length" v-show="mode === 'review' || mode === 'grid' || reviewing"
+        <p v-if="dirty && selected.length" class="mb-2 text-sub">保存后可核对教务。</p>
+        <LiveSelection :live="live" :term="notice.term" :planned="selected" :native="nativeEnrollmentAvailable"
+          :cloud="cloud" :cloud-enabled="cloudEnabled" @publish="publish" @pause="pause" @erase="eraseSelection"
+          :busy="busy" :owner="owner || ''" :linked="!!link?.linked"
+          :enrollment-id="link?.supportsLive ? link.id : ''" @start="startLive" @stop="stopLive" />
+        <a v-if="!nativeEnrollmentAvailable && !link?.supportsLive && live.note" class="btn-sm" download
+          href="/downloads/furzl-school-helper.zip">下载教务助手 0.11.1</a>
+        <EnrollmentReview v-if="selected.length" v-show="(mode === 'review' || mode === 'grid' || reviewing) && !live.active"
+          :owner="owner || ''"
           ref="checks" :key="[notice.term, notice.revision, !!loadError, !!saveError].join('/')" :courses="currentCourses" :term="notice.term" :link="link"
-          :disabled="loading || saving || !!loadError || !!saveError" />
+          :disabled="loading || saving || !!loadError || !!saveError || dirty || !!link?.busy" />
+        <ReferenceSchedule v-model="reference" :term="notice.term" :disabled="busy" />
         <CourseSuggestions v-if="mode === 'suggestions'" v-model:campus="campus" v-model:semester="semester"
-          :advice="advice" :catalog="catalog"
+          :advice="advice" :catalog="catalog" :reference="referenceTimes"
           :campuses="campuses" :selected="currentCourses" :busy="busy || !!loadError"
-          :incomplete="!!(review.incomplete || review.stale)" @add="toggle" @browse="findAlternative" />
+          :incomplete="!!(review.incomplete || review.stale)" @add="toggle" @browse="findAlternative" @study="emit('study', $event)" />
         <template v-else-if="mode === 'catalog'">
-          <p v-if="!catalog.length" class="rounded-xl bg-cream p-4">课程目录待补充。可先查看通知和选课时间，稍后再刷新。</p>
+          <p v-if="!catalog.length" class="rounded-xl bg-cream p-4">课程目录待更新。</p>
           <template v-else>
-            <div class="filters">
+            <div ref="filters" tabindex="-1" class="filters">
+              <div v-if="gap || replacement" class="w-full rounded-xl bg-mint-soft p-3">
+                <p v-if="gap">空档找课 · {{ gap.week ? '第 ' + gap.week + ' 周' : '全学期' }} {{ DAYS[gap.day] }} 第 {{ gap.lesson }} 节</p>
+                <p v-if="replacement">为 {{ replacement.name }} · {{ replacement.group }} 班选替代班次，按替换后的课表检查冲突。</p>
+                <button type="button" class="mt-1 text-xs font-bold underline" @click="clearFilters(); mode = 'grid'">返回预选课表</button>
+              </div>
               <label class="label search">查找课程
                 <input v-model="keyword" class="input mt-1" type="search" placeholder="课程名、课程号、教学班或教师" maxlength="100">
               </label>
@@ -346,66 +494,83 @@ onBeforeRouteLeave(() => {
             </div>
           </template>
         </template>
-        <div v-else-if="!selected.length" class="flex flex-wrap items-center gap-3 rounded-xl bg-cream p-4">
+        <div v-else-if="mode === 'review' && !selected.length" class="flex flex-wrap items-center gap-3 rounded-xl bg-cream p-4">
           <span>你还没有预选教学班。</span>
           <button type="button" class="btn-sm-primary" @click="mode = 'catalog'">查看可选课程</button>
         </div>
-        <template v-else-if="mode === 'grid'">
-          <template v-if="review.slots.length">
+        <div :class="{ 'plan-split': mode === 'grid' }">
+          <div v-if="mode === 'grid'" class="min-w-0">
             <ScheduleWeekPicker v-model="week" :weeks="weeks" compact />
-            <p class="my-2 text-xs text-sub">下方按节次预览，仅检查预选课程之间的冲突。<span class="md:hidden">可左右滑动查看整周。</span></p>
-            <div v-if="classDays.length" ref="grid">
-              <div class="mb-2 flex flex-wrap gap-2 lg:hidden" role="group" aria-label="跳转到上课日">
+            <p class="my-2 text-xs leading-5 text-sub">点「＋」找课，点课程查看清单。冲突按整学期检查。</p>
+            <div ref="grid">
+              <div v-if="classDays.length" class="mb-2 flex flex-wrap gap-2 lg:hidden" role="group" aria-label="跳转到上课日">
                 <button v-for="day in classDays" :key="day" type="button" class="btn-sm" @click="showDay(day)">{{ DAYS[day] }}</button>
               </div>
-              <ScheduleWeekGrid :slots="review.slots" :week="week" compact />
+              <ScheduleWeekGrid :slots="gridSlots" :week="week" :plan-styles="planStyles"
+                @plan-search="findGap" @plan-focus="focusCourse" compact />
             </div>
-            <p v-else class="rounded-xl bg-cream p-4">这周没有已排定的预选课程。</p>
-          </template>
-          <p v-else class="text-sub">当前没有可排入网格的时段，请在清单中核对原文。</p>
-          <h3 class="mt-4 font-bold">全学期预选清单</h3>
-        </template>
+          </div>
+          <div class="min-w-0">
+            <template v-if="mode === 'grid' || mode === 'review'">
+              <h3 class="mt-2 font-display text-base font-bold">待选清单 · 全学期</h3>
+              <p v-if="selected.length" class="mt-1 text-xs leading-5 text-sub">移除或换班只改预选，不会在学校退选。</p>
 
-        <ul v-if="visibleRows.length" class="mt-3 divide-y divide-dashed divide-ink/20" aria-label="教学班列表">
-          <li v-for="{ course, stale, conflicts, needsReview, result } in visibleRows" :key="course.id" class="course-row">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <h4 class="font-bold">{{ course.name }}</h4>
-                <span v-if="course.credits" class="tag-badge">{{ course.credits }} 学分</span>
-                <span v-if="course.category" class="text-xs text-sub">{{ course.category }}</span>
-              </div>
-              <p class="mt-1">{{ [course.code, course.group, course.teacher].filter(Boolean).join(' · ') }}</p>
-              <p v-if="course.audience" class="text-xs text-sub">面向 {{ course.audience }}</p>
-              <ListedCapacity :capacity="course.capacity" />
-              <div v-if="result" class="mt-2 text-xs leading-5">
-                <strong class="inline-block rounded-md px-2 py-0.5"
-                  :class="['已选', '可选'].includes(result.state) ? 'bg-mint-soft' : 'bg-honey-soft'">
-                  教务 · {{ result.state }}
-                </strong>
-                <p v-for="line in result.details" :key="line" :class="line.includes('变更提示') ? 'warning' : 'mt-0.5'">{{ line }}</p>
-              </div>
-            </div>
-            <div class="min-w-0 text-sub">
-              <p v-if="course.time" class="whitespace-pre-line">{{ course.time }}</p>
-              <template v-else>
-                <p v-for="(slot, i) in course.slots" :key="i">{{ DAYS[slot.weekday] }} 第 {{ slot.lesson_start }}–{{ slot.lesson_end }} 节 · {{ describeWeeks(slot.weeks) }}</p>
-              </template>
-              <p v-if="course.location || course.campus" class="text-xs whitespace-pre-line">{{ [course.campus, course.location].filter(Boolean).join(' · ') }}</p>
-              <p v-if="stale" class="warning">目录已变更或失效，请重新挑选教学班。</p>
-              <p v-if="needsReview" class="warning">{{ course.warning || '上课时间待核对' }}</p>
-              <p v-if="conflicts.length" class="warning">时间冲突 · {{ describeWeeks(conflicts) }}</p>
-            </div>
-            <div class="actions flex flex-wrap items-center gap-2 sm:justify-end">
-              <button v-if="stale" type="button" class="btn-sm-primary" @click="findAlternative(course)">重新挑选</button>
-              <button v-else-if="mode === 'review' || (mode === 'grid' && checks?.results.size)" type="button" class="btn-sm-primary"
-                :disabled="busy || !!loadError || !!saveError" @click="handoff(course)">带入选课查询</button>
-              <button v-if="selectedIds.has(course.id)" type="button" class="btn-sm" :disabled="busy" @click="toggle(course)">
-                {{ mode === 'catalog' ? '已预选 · 移除' : '移除' }}
-              </button>
-              <button v-else type="button" class="btn-sm-primary" :disabled="busy" @click="toggle(course)">加入预选</button>
-            </div>
-          </li>
-        </ul>
+            </template>
+            <ul v-if="visibleRows.length" ref="checklist" class="mt-3 divide-y divide-dashed divide-ink/20" aria-label="教学班列表">
+              <li v-for="{ course, stale, conflicts, references, needsReview, result } in visibleRows" :key="course.id" tabindex="-1" class="course-row">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h4 class="font-bold">{{ course.name }}</h4>
+                    <span v-if="course.credits" class="tag-badge">{{ course.credits }} 学分</span>
+                    <span v-if="course.category" class="text-xs text-sub">{{ course.category }}</span>
+                  </div>
+                  <p class="selectable mt-1">{{ [course.code, course.group, course.teacher].filter(Boolean).join(' · ') }}</p>
+                  <p v-if="course.audience" class="text-xs text-sub">面向 {{ course.audience }}</p>
+                  <ListedCapacity :capacity="course.capacity" />
+                  <div v-if="result" class="mt-2 text-xs leading-5">
+                    <strong class="inline-block rounded-md px-2 py-0.5"
+                      :class="['已选', '可选'].includes(result.state) ? 'bg-mint-soft' : 'bg-honey-soft'">
+                      教务 · {{ result.state === '待筛选' ? '已申请 · 待筛选' : result.state }}
+                    </strong>
+                    <p v-for="line in result.details" :key="line" :class="line.includes('变更提示') ? 'warning' : 'mt-0.5'">{{ line }}</p>
+                  </div>
+                </div>
+                <div class="min-w-0 text-sub">
+                  <p v-if="course.time" class="whitespace-pre-line">{{ course.time }}</p>
+                  <template v-else>
+                    <p v-for="(slot, i) in course.slots" :key="i">{{ DAYS[slot.weekday] }} 第 {{ slot.lesson_start }}–{{ slot.lesson_end }} 节 · {{ describeWeeks(slot.weeks) }}</p>
+                  </template>
+                  <p v-if="course.location || course.campus" class="text-xs whitespace-pre-line">{{ [course.campus, course.location].filter(Boolean).join(' · ') }}</p>
+                  <p v-if="stale" class="warning">目录已变更或失效，请重新挑选教学班。</p>
+                  <p v-if="needsReview" class="warning">{{ course.warning || '上课时间待核对' }}</p>
+                  <p v-if="conflicts.length" class="warning">时间冲突 · {{ describeWeeks(conflicts) }}</p>
+                  <p v-if="references.length" class="mt-1 text-xs">涉及原课表 · {{ references.join('、') }}</p>
+                </div>
+                <div class="actions flex flex-wrap items-center gap-2 sm:justify-end">
+                  <button v-if="stale" type="button" class="btn-sm-primary" @click="findAlternative(course)">重新挑选</button>
+                  <template v-else-if="mode === 'review' || mode === 'grid'">
+                    <template v-if="link && canCheckClass(course, result)">
+                      <button v-if="link.native" type="button" class="btn-sm-primary" :disabled="blocked"
+                        @click="checks?.openNative(course, $event)">核对并申请</button>
+                      <button v-else type="button" class="btn-sm-primary" :disabled="blocked"
+                        :data-review-for="link.id" :data-review-run="link.run" :data-review-term="notice.term"
+                        :data-review-codes="JSON.stringify([course.code.trim()])" :data-prepare-group="course.group.trim()"
+                        @click="link.prepare?.(course, notice.term, $event)">核对并申请</button>
+                    </template>
+                    <button v-if="!link?.native" type="button" class="btn-sm"
+                      :disabled="busy || !!loadError || !!saveError" @click="handoff(course)">带入选课查询</button>
+                    <button v-if="course.code.trim()" type="button" class="btn-sm" :disabled="busy" @click="findAlternative(course, true)">换班</button>
+                  </template>
+                  <button v-if="selectedIds.has(course.id)" type="button" class="btn-sm" :disabled="busy" @click="toggle(course)">
+                    {{ mode === 'catalog' ? '已预选 · 移除' : '移除' }}
+                  </button>
+                  <button v-else-if="replacement && mode === 'catalog'" type="button" class="btn-sm-primary" :disabled="busy" @click="swapClass(course)">替换预选</button>
+                  <button v-else type="button" class="btn-sm-primary" :disabled="busy" @click="toggle(course)">加入预选</button>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
         <nav v-if="mode === 'catalog' && pageCount > 1" class="mt-3 flex flex-wrap items-center justify-center gap-3" aria-label="课程目录翻页">
           <button type="button" class="btn-sm" :disabled="page <= 1" @click="page--">上一页</button>
           <span class="text-sub" aria-live="polite">{{ page }} / {{ pageCount }}</span>
@@ -419,6 +584,27 @@ onBeforeRouteLeave(() => {
 
 <style scoped>
 .plan-panel { overflow-wrap: anywhere; }
+.plan-panel [tabindex="-1"] { scroll-margin: calc(var(--header-h) + 5.5rem) 0; }
+.plan-panel .course-row:focus { outline: 2px solid var(--sky); outline-offset: 3px; border-radius: .6rem; }
+.plan-actions { background: var(--card); padding: .5rem 0; }
+.plan-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.plan-split .course-row { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.plan-split .actions { max-width: none; justify-content: flex-start; }
+@media (min-width: 1024px) {
+  .plan-split { grid-template-columns: minmax(0, 1fr) minmax(19rem, 32%); gap: 1.5rem; }
+}
+.plan-split :deep(.schedule-course[data-plan-style]) { padding: .25rem; }
+.plan-split :deep(.schedule-course__name) { overflow-wrap: anywhere; }
+.plan-split :deep(.schedule-cell__add) { opacity: .7; color: var(--sky); }
+.plan-split :deep(.schedule-course[data-plan-style="reference"]) {
+  background: var(--paper-deep);
+  border-color: var(--sub);
+}
+.plan-split :deep(.schedule-course[data-plan-style="conflict"]) {
+  background: var(--honey-soft);
+  border-color: var(--orange-deep);
+}
+.plan-split :deep(.schedule-course[data-plan-style="pending"]) { border-style: dashed; border-color: var(--sky); }
 .plan-panel button:disabled { cursor: not-allowed; opacity: .55; }
 .plan-panel button[aria-pressed="true"] {
   background: var(--mint-soft);
@@ -471,6 +657,21 @@ onBeforeRouteLeave(() => {
 .plan-panel :deep(.schedule-course__location) { color: var(--sub); }
 @media (max-width: 720px) {
   .filters .search { flex-basis: 100%; }
+  .plan-panel button { min-height: 2.75rem; }
+  .plan-panel { display: flex; flex-direction: column; }
+  .plan-panel > * { min-width: 0; }
+  .plan-panel .plan-actions {
+    order: 1;
+    position: sticky;
+    bottom: env(safe-area-inset-bottom, 0px);
+    z-index: 10;
+    padding: .65rem 3rem .65rem .25rem;
+    box-shadow: 0 -1px 0 var(--line), 0 -.5rem 1rem var(--paper);
+  }
+  .plan-panel .plan-actions.plan-app { bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px)); }
+  .plan-panel .plan-actions button { padding: .45rem .6rem; font-size: .8rem; }
+  .plan-panel .plan-actions strong { font-size: .8rem; }
+  .plan-panel :deep(.schedule-board__scroll) { padding: .25rem; }
   .course-row { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .actions { max-width: none; }
 }

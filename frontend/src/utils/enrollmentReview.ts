@@ -5,6 +5,16 @@ export interface EnrollmentLink {
   ready: boolean
   linked: boolean
   supportsReview: boolean
+  supportsApply?: boolean
+  supportsLive?: boolean
+  startLive?: (route: 'webvpn' | 'campus', receive: (selection: unknown, note?: string) => void) => void
+  stopLive?: () => void
+  native?: boolean
+  busy?: boolean
+  run?: string
+  prepare?: (course: CourseOption, term: string, event: MouseEvent) => void
+  feedback?: (course: CourseOption, term: string) => ReviewResult | undefined
+  remember?: (course: CourseOption, term: string, result: ReviewResult) => void
   state?: 'closed' | 'open' | 'empty' | 'category' | 'unknown' | 'school'
   term: string
   category: string
@@ -14,13 +24,38 @@ export interface EnrollmentLink {
 export interface SchoolRow {
   id: string; code: string; course: string; group: string; teacher: string; time: string
   location?: string; campus?: string; combinedTime?: boolean
+  firstRound?: boolean; canApply?: boolean
   capacity: string; taken: string; places: string; state: string; action: '' | 'locate' | 'details' | 'enroll' | 'expand'
 }
 
+export const sectionStates = ['已选', '待筛选', '结果待核对', '已拒绝', '已满', '可选', '满额仍可申请', '超容量仍可申请', '不可选', '待核对'] as const
 export interface ReviewResult {
-  state: '已选' | '已满' | '可选' | '待核对'
+  state: (typeof sectionStates)[number]
   details: string[]
+  canApply?: boolean
 }
+
+export const keyForSection = (term: string, row: Pick<SchoolRow, 'code' | 'group'>) =>
+  JSON.stringify([term, row.code.trim(), row.group.trim()])
+
+export function applicationState(row: SchoolRow): ReviewResult['state'] {
+  if (row.state === '暂不可选') return '不可选'
+  if (row.state === '学校未受理') return '已拒绝'
+  return sectionStates.find(s => s === row.state) ?? '待核对'
+}
+
+export function eligible(row: SchoolRow) {
+  return row.canApply === true && (row.state === '可选' ||
+    (row.firstRound === true && ['满额仍可申请', '超容量仍可申请'].includes(row.state)))
+}
+
+export function headcount(row: SchoolRow) {
+  if (row.capacity && row.taken) return row.taken + (row.firstRound ? ' 人申请 / 容量 ' : ' / ') + row.capacity
+  if (row.firstRound && row.capacity) return '容量 ' + row.capacity
+  return row.places ? '剩余 ' + row.places : row.capacity ? '容量 ' + row.capacity : ''
+}
+
+export const roundWarning = '第一轮满额仍可申请。超出容量时学校可能随机筛选，申请后仍可能落选。'
 
 export function reviewCodes(courses: CourseOption[]) {
   const codes = new Set<string>()
@@ -46,10 +81,14 @@ export function compareSection(course: CourseOption, rows?: SchoolRow[]): Review
   if (!matches.length) return pending('当前分类未找到相同课号和班号，请在学校展开核对')
   if (matches.length !== 1) return pending('学校有多条同课号同班号记录')
   const [row] = matches
-  const state = row.state === '已选' || row.state === '已满' || row.state === '可选' ? row.state : '待核对'
+  const state = applicationState(row)
   const details: string[] = []
   if (state === '待核对') details.push(row.state || '学校未显示明确状态')
-  if (/^\d+$/.test(row.places)) details.push('剩余 ' + row.places)
+  const count = headcount(row)
+  if (count) details.push(count)
+  if (row.firstRound && eligible(row)) details.push(roundWarning)
+  if (state === '待筛选') details.push('学校已受理，筛选结果公布前不会写入正式课表')
+  if (state === '结果待核对') details.push('请先查看学校申请记录，不要重复申请')
   function check(field: string, before: string, after?: string) {
     if (before && after && comparable(before) !== comparable(after)) details.push(field + '变更提示 · 教务显示 ' + after)
   }
@@ -58,5 +97,5 @@ export function compareSection(course: CourseOption, rows?: SchoolRow[]): Review
   else check('时间', course.time, row.time)
   check('地点', course.location, row.location)
   check('校区', course.campus, row.campus)
-  return { state, details }
+  return { state, details, ...(typeof row.canApply === 'boolean' ? { canApply: eligible(row) } : {}) }
 }

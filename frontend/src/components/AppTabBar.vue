@@ -34,7 +34,7 @@ const tabs = computed<TabItem[]>(() => [
     key: 'schedule',
     label: '课表',
     to: '/schedule',
-    match: (p) => p.startsWith('/schedule'),
+    match: (p) => p.startsWith('/schedule') || p === '/educlient',
   },
   {
     key: 'events',

@@ -124,7 +124,7 @@ const navLinks = computed(() => [
   { to: '/about', label: '社团介绍' },
   { to: '/gallery', label: '图片展示' },
   { to: '/events', label: '活动' },
-  ...(auth.isLoggedIn ? [{ to: '/schedule', label: '课表' }, { to: '/educlient', label: '啫喱教务' }] : []),
+  ...(auth.isLoggedIn ? [{ to: '/schedule', label: '课表' }] : []),
 ])
 
 const mobileAccountLinks = computed(() => {
@@ -380,6 +380,7 @@ onBeforeUnmount(() => {
           v-for="link in navLinks"
           :key="link.to"
           :to="link.to"
+          :class="link.to === '/schedule' && route.path === '/educlient' ? '!bg-honey !text-ink border-2 border-ink shadow-[2px_2px_0_var(--shadow)] !py-1' : ''"
           class="shrink-0 px-3.5 py-1.5 text-[13.5px] font-semibold rounded-full text-sub hover:bg-honey-soft hover:text-ink hover:-rotate-1 transition"
           active-class="!bg-honey !text-ink border-2 border-ink shadow-[2px_2px_0_#D6E1DD] !py-1"
         >

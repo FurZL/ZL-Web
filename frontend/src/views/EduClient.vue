@@ -4,11 +4,15 @@ import { useRoute } from 'vue-router'
 import EduCurriculum from '@/components/EduCurriculum.vue'
 import EduEnrollment from '@/components/EduEnrollment.vue'
 import EduGrades from '@/components/EduGrades.vue'
+import SchoolSessionCard from '@/components/SchoolSessionCard.vue'
+import AcademicNav from '@/components/schedule/AcademicNav.vue'
+import { nativeEnrollmentAvailable } from '@/utils/schoolEnrollment'
 import CXScheduleImportManual from '@/components/schedule/CXScheduleImportManual.vue'
 import { isNativeApp } from '@/utils/native'
 import { schoolImportAvailable } from '@/utils/schoolSchedule'
 import { useAuthStore } from '@/stores/auth'
 import type { PlannedQuery } from '@/utils/preselection'
+import type { CenterNotice } from '@/api/preselection'
 import type { EnrollmentLink } from '@/utils/enrollmentReview'
 import type { CurriculumAdvice } from '@/utils/courseSuggestions'
 
@@ -22,11 +26,13 @@ const STORAGE_KEY = 'zl-educlient-category'
 
 const route = useRoute()
 const nativeApp = isNativeApp()
+const readOnly = import.meta.env.VITE_PLANNER_READ_ONLY === 'true'
+const showSession = readOnly || !import.meta.env.VITE_PLANNER_FIXTURE
 const auth = useAuthStore()
 const courseQuery = ref<PlannedQuery>()
 const planLoaded = ref(false)
 const planVisible = ref(false)
-const preselection = ref<{ openReview: () => Promise<void>; reviewing: boolean; stopReview: () => void }>()
+const preselection = ref<{ bulletin?: CenterNotice; openReview: () => Promise<void>; reviewing: boolean; stopReview: () => void }>()
 const enrollment = ref<{ link: EnrollmentLink }>()
 const curriculum = shallowRef<{ advice: CurriculumAdvice | null }>()
 const suggestionRequest = ref(0)
@@ -53,6 +59,7 @@ const thirdPartySystems: Array<{ id: ThirdPartySystem; name: string; desc: strin
 
 onMounted(() => {
   if (route.query.plan === '1') {
+    if (readOnly && !nativeEnrollmentAvailable) return
     void openPlan()
     return
   }
@@ -97,22 +104,32 @@ function openSuggestions() {
   void openPlan()
 }
 
-async function openPlan() {
+async function openPlan(checklist = false) {
   category.value = 'school'
   planLoaded.value = planVisible.value = true
+  if (readOnly) return
   await nextTick()
-  document.getElementById('preselection')?.focus({ preventScroll: true })
-  document.getElementById('preselection')?.scrollIntoView({ block: 'start' })
+  const target = document.getElementById(checklist ? 'preselection' : 'enrollment-heading')
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'start' })
 }
 function closePlan() {
+  if (!planVisible.value) return
   preselection.value?.stopReview()
   planVisible.value = false
-  document.getElementById('open-preselection')?.focus()
+  void nextTick(() => document.getElementById('open-preselection')?.focus())
+}
+async function openStudy(target: string) {
+  closePlan()
+  await nextTick()
+  const el = document.getElementById(target)
+  el?.focus({ preventScroll: true })
+  el?.scrollIntoView({ block: 'start' })
 }
 function openChecklist() {
   // 首次加载会按保存记录自动切换到核对。已有面板则主动对齐跨设备版本。
   void preselection.value?.openReview()
-  void openPlan()
+  void openPlan(true)
 }
 function clearPlannedQuery() {
   if (courseQuery.value?.planned) courseQuery.value = undefined
@@ -127,8 +144,10 @@ async function findCourse(query: string | PlannedQuery) {
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl px-4 py-10 sm:py-12">
-    <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <main class="mx-auto max-w-6xl px-4 py-5 sm:py-8">
+    <p v-if="readOnly" class="mb-3 rounded-xl bg-honey-soft p-3 font-bold">只读演示 · 预选为示例数据，请勿在学校页面选退课。</p>
+    <AcademicNav v-else :active="planVisible ? 'plan' : 'study'" @plan="openPlan" @study="category = 'school'; closePlan()" />
+    <header v-show="!planVisible && !readOnly" class="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <span class="sticker honey">
           <span class="dot"></span>
@@ -136,7 +155,7 @@ async function findCourse(query: string | PlannedQuery) {
         </span>
         <h1 class="mt-3 font-display text-2xl font-bold text-ink sm:text-4xl">啫喱教务助手</h1>
         <p class="mt-2 max-w-2xl text-sm leading-6 text-sub">
-          在校方教务中查看选课通知、预排课表、查成绩或核对培养计划。使用超星课表请切换到第三方教务。
+          使用超星课表时请选择「第三方教务」。
         </p>
       </div>
       <RouterLink
@@ -150,9 +169,10 @@ async function findCourse(query: string | PlannedQuery) {
         {{ category === 'third-party' ? '去课表页上传 .har' : '导入或查看我的课表' }}
       </RouterLink>
     </header>
+    <SchoolSessionCard v-if="showSession && auth.user && category === 'school'" :expanded="readOnly && nativeApp" />
 
     <!-- 教务类型与学校选择器 -->
-    <section class="glass-card mb-6 p-5 sm:p-6 space-y-5" aria-label="教务系统选择">
+    <section v-show="!planVisible && !readOnly" class="glass-card mb-6 p-5 sm:p-6 space-y-5" aria-label="教务系统选择">
       <div>
         <p class="text-xs font-bold uppercase tracking-[0.16em] text-faint mb-2.5">第一步 · 选择教务系统类型</p>
         <div class="inline-flex flex-wrap gap-2" role="tablist" aria-label="教务系统类型">
@@ -222,36 +242,33 @@ async function findCourse(query: string | PlannedQuery) {
 
     <!-- 校方自有教务：浙江理工大学 -->
     <template v-if="category === 'school' && selectedSchool === 'zstu'">
-      <div v-if="nativeApp" class="note-card pinned mb-5 px-4 py-3.5 text-sm">
-        <p class="font-display font-bold text-ink">App 端使用提示</p>
-        <p class="mt-1 text-xs leading-5 text-sub">
-          <template v-if="schoolImportAvailable">导入课表可在手机上登录教务系统，查询整学期后预览。</template>
-          成绩和培养计划可在手机上查看，首次同步与选课请用电脑端 Edge / Chrome 扩展。
-        </p>
-      </div>
-      <nav class="mb-6 flex flex-wrap gap-2" aria-label="教务功能">
+      <nav v-show="!planVisible && !readOnly" class="mb-6 flex flex-wrap gap-2" aria-label="教务功能">
         <button id="open-preselection" type="button" class="link-sticker !bg-honey-soft"
           :aria-expanded="planVisible" :aria-controls="planLoaded ? 'preselection' : undefined"
           @click="planVisible ? closePlan() : openPlan()">选课通知与预排</button>
         <a href="#local-grades-heading" class="link-sticker">我的成绩</a>
         <a href="#curriculum" class="link-sticker">培养计划核查</a>
-        <a href="#enrollment-heading" class="link-sticker">选课工具</a>
+        <a href="#enrollment-heading" class="link-sticker">选课中心</a>
       </nav>
     </template>
 
+    <EduEnrollment v-if="category === 'school' && selectedSchool === 'zstu'" ref="enrollment" class="mb-6"
+      :active="planVisible" :bulletin="preselection?.bulletin" :course-query="courseQuery" :reviewing="preselection?.reviewing"
+      @back-to-plan="openChecklist" @clear-plan="clearPlannedQuery" />
     <div v-if="planLoaded && auth.user" v-show="category === 'school' && planVisible" id="preselection" :key="auth.user.id"
       tabindex="-1" class="scroll-mt-24 mb-6">
       <Suspense>
-        <EduPreselection ref="preselection" :advice="curriculum?.advice" :suggestion-request="suggestionRequest" :link="enrollment?.link"
-          @search="findCourse" @close="closePlan" @reset-query="clearPlannedQuery" />
+        <EduPreselection ref="preselection" :visible="planVisible && category === 'school'" :advice="curriculum?.advice" :suggestion-request="suggestionRequest" :link="enrollment?.link"
+          @search="findCourse" @study="openStudy" @close="closePlan" @reset-query="clearPlannedQuery" />
         <template #fallback><p class="text-sm text-sub" role="status">正在加载选课预排…</p></template>
       </Suspense>
     </div>
 
     <template v-if="category === 'school' && selectedSchool === 'zstu'">
-      <EduGrades />
-      <EduCurriculum ref="curriculum" @search="findCourse" @recommend="openSuggestions" />
-      <EduEnrollment ref="enrollment" :course-query="courseQuery" :reviewing="preselection?.reviewing" @back-to-plan="openChecklist" @clear-plan="clearPlannedQuery" />
+      <div v-if="!readOnly" v-show="!planVisible">
+        <EduGrades />
+        <EduCurriculum ref="curriculum" @search="findCourse" @recommend="openSuggestions" />
+      </div>
     </template>
 
     <!-- 第三方教务：超星课表 -->

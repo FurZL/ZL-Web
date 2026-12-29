@@ -9,6 +9,7 @@ final class ScheduleOrigins {
     private static final String VPN = "jwglxt-443.webvpn.zstu.edu.cn";
     private static final String MENU = "/jwglxt/xtgl/index_initMenu.html";
     private static final String LOGIN = "/jwglxt/xtgl/login_slogin.html";
+    private static final String ENROLL = "/jwglxt/xsxk/zzxkyzb_cxZzxkYzbIndex.html";
 
     static String entry(String route) {
         if ("webvpn".equals(route)) return "https://" + VPN + MENU;
@@ -57,6 +58,26 @@ final class ScheduleOrigins {
 
     static boolean isAcademicLogin(String url) {
         return LOGIN.equals(academicPath(url));
+    }
+
+    static boolean isEnrollmentCaller(String url) {
+        if (!isApp(url)) return false;
+        String path = URI.create(url).getRawPath();
+        return "/educlient".equals(path) || "/schedule".equals(path);
+    }
+
+    static String enrollmentEntry(String route) {
+        String school = entry(route);
+        if (school == null) return null;
+        return "https://" + schoolHost(school) + ENROLL + "?gnmkdm=N253512&layout=default";
+    }
+
+    static boolean isSchoolMenu(String url) {
+        return MENU.equals(academicPath(url));
+    }
+
+    static boolean isEnrollmentPage(String url, String route) {
+        return ENROLL.equals(academicPath(url)) && schoolHost(url).equals(schoolHost(entry(route)));
     }
 
     static String singleSignOn(String url) {

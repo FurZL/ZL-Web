@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { CourseOption } from '@/api/preselection'
+import type { ScheduleSlot } from '@/types'
 import { scopes, termLabel, type CourseCheck } from '@/lib/curriculum'
 import { suggestClasses, type CurriculumAdvice } from '@/utils/courseSuggestions'
 import { DAYS, describeWeeks } from '../schedule/calendar'
@@ -10,45 +11,44 @@ const props = defineProps<{
   advice?: CurriculumAdvice | null
   catalog: CourseOption[]
   selected: CourseOption[]
+  reference: ScheduleSlot[]
   campuses: string[]
   busy: boolean
   incomplete: boolean
 }>()
-const emit = defineEmits<{ add: [course: CourseOption]; browse: [course: CourseOption] }>()
+const emit = defineEmits<{ add: [course: CourseOption]; browse: [course: CourseOption]; study: [target: string] }>()
 const campus = defineModel<string>('campus', { required: true })
 const semester = defineModel<number | null>('semester', { required: true })
 const hasTerms = computed(() => props.advice?.rows.some(row => row.term !== null))
-const suggestions = computed(() => props.advice?.ready && (!hasTerms.value || semester.value)
-  ? suggestClasses(props.advice, semester.value, props.catalog, props.selected, campus.value) : null)
+const suggestions = computed(() => {
+  if (!props.advice || (hasTerms.value && !semester.value)) return null
+  return suggestClasses(props.advice, semester.value, props.catalog, props.selected, campus.value, props.reference)
+})
 
 function reason(row: CourseCheck, gap?: number) {
+  if (!props.advice?.ready) return '计划内开课 · ' + (row.nature === 'required' ? '必修' : '选修')
   if (gap !== undefined) return scopes[row.scope] + '选修 · 计入当前预选后还差 ' + gap + ' 学分'
   if (row.status === 'failed') return '必修未通过 · 请核对重修资格'
   if (row.term && semester.value && row.term < semester.value) return '往期必修 · ' + row.evidence
   return (row.term ? '本学期必修' : '必修') + ' · ' + row.evidence
 }
 
-function jump(id: string) {
-  const el = document.getElementById(id)
-  el?.focus({ preventScroll: true })
-  el?.scrollIntoView({ block: 'start' })
-}
 </script>
 
 <template>
   <section class="rounded-2xl border bg-cream p-3 sm:p-4" aria-labelledby="course-suggestions-heading">
     <h3 id="course-suggestions-heading" class="font-display text-base font-bold">按培养计划推荐</h3>
     <div v-if="!advice" class="mt-2 flex flex-wrap items-center justify-between gap-3">
-      <p class="text-sub">在这台设备同步学校培养计划或导入 PDF，再从本学期开课的教学班中挑选。</p>
-      <button type="button" class="btn-sm-primary" @click="jump('curriculum-heading')">去同步培养计划</button>
+      <p class="text-sub">同步培养计划或导入 PDF，查看本学期推荐。</p>
+      <button type="button" class="btn-sm-primary" @click="emit('study', 'curriculum-heading')">去同步培养计划</button>
     </div>
-    <div v-else-if="!advice.ready" class="mt-2 flex flex-wrap items-center justify-between gap-3">
-      <p class="text-sub">已读取培养计划。同步本人成绩后，才能核对哪些课还没修完。</p>
-      <button type="button" class="btn-sm-primary" @click="jump('local-grades-heading')">去同步成绩</button>
-    </div>
-    <p v-else-if="!catalog.length" class="mt-2 text-sub">本学期还没有可用的课程目录。</p>
+    <p v-else-if="!catalog.length" class="mt-2 text-sub">暂无本学期课程目录。</p>
     <template v-else>
-      <p class="mt-1 text-xs leading-5 text-sub">优先补必修，再看选修学分缺口。每次推荐最多 3 门，避开预选中已知的冲突。先修要求和选课资格请在教务系统核对。</p>
+      <div v-if="!advice.ready" class="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sub">尚未同步成绩，请核对已修课程。</p>
+          <button type="button" class="btn-sm" @click="emit('study', 'local-grades-heading')">去同步成绩</button>
+      </div>
+      <p class="mt-1 text-xs leading-5 text-sub"><span v-if="advice.ready">优先推荐必修。</span>最多 3 门，已避开{{ reference.length ? '预选和原课表' : '预选' }}中的已知冲突。先修和资格以学校为准。</p>
       <div class="mt-3 flex flex-wrap items-end gap-3">
         <label v-if="hasTerms" class="label min-w-0 flex-1">对应的培养计划学期
           <select v-model="semester" class="input mt-1">
@@ -63,9 +63,9 @@ function jump(id: string) {
           </select>
         </label>
       </div>
-      <p v-if="!suggestions" class="mt-2 text-sub">计划未能自动对应本学期。请选择这次预选对应的学期，避免提前推荐后续课程。</p>
+      <p v-if="!suggestions" class="mt-2 text-sub">请选择对应的培养计划学期。</p>
       <template v-else>
-        <p v-if="!advice.school" class="mt-2 text-xs text-sub">已对照成绩快照。暂无成绩的课程可能正在修读，请先核对。</p>
+        <p v-if="advice.ready && !advice.school" class="mt-2 text-xs text-sub">暂无成绩的课程可能正在修读。</p>
         <p v-if="incomplete" class="mt-2 text-xs text-sub">预选里有时间不完整或已变更的班级，无法排除所有冲突。</p>
         <ul v-if="suggestions.picks.length" class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
           <li v-for="{ course, row, gap, alternatives } in suggestions.picks" :key="course.id"
@@ -84,9 +84,9 @@ function jump(id: string) {
             </div>
           </li>
         </ul>
-        <p v-else class="mt-3" role="status">没有找到适合直接加入的教学班。可切换校区、核查培养计划或浏览可选课程。</p>
+        <p v-else class="mt-3" role="status">暂无合适班次，可切换校区或查看课程目录。</p>
         <p v-if="!suggestions.picks.length && (suggestions.conflicts || suggestions.pending)" class="mt-1 text-xs text-sub">
-          {{ suggestions.conflicts }} 门与预选冲突，{{ suggestions.pending }} 门时间待核对。
+          {{ suggestions.conflicts }} 门有时间冲突，{{ suggestions.pending }} 门时间待核对。
         </p>
       </template>
     </template>
