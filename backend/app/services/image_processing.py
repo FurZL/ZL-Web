@@ -112,19 +112,19 @@ async def process_image(db: AsyncSession, image_id) -> None:
         img = await asyncio.to_thread(_decode, original)
         width, height = img.size
 
-        # 生成展示图
+        # 生成展示图（写入固定槽位 display_{image_display_max_px}.webp 兼容历史图，按更紧凑规格编码）
         display = await asyncio.to_thread(
-            _resize, img, settings.image_display_max_px
+            _resize, img, settings.image_display_encode_max_px
         )
         display_bytes = await asyncio.to_thread(
-            _encode_webp, display, settings.image_quality
+            _encode_webp, display, settings.image_display_quality
         )
         display_key = derive_display_key(stored.object_key)
 
-        # 生成缩略图
-        thumb = await asyncio.to_thread(_resize, img, settings.image_thumb_max_px)
+        # 生成缩略图（写入固定槽位 thumb_{image_thumb_max_px}.webp 兼容历史图，按更紧凑规格编码）
+        thumb = await asyncio.to_thread(_resize, img, settings.image_thumb_encode_max_px)
         thumb_bytes = await asyncio.to_thread(
-            _encode_webp, thumb, settings.image_quality
+            _encode_webp, thumb, settings.image_thumb_quality
         )
         thumb_key = derive_thumb_key(stored.object_key)
 
@@ -167,8 +167,8 @@ async def process_profile_image(db: AsyncSession, image_id) -> None:
         img = await asyncio.to_thread(_decode, original)
         width, height = img.size
 
-        thumb = await asyncio.to_thread(_resize, img, settings.image_thumb_max_px)
-        thumb_bytes = await asyncio.to_thread(_encode_webp, thumb, settings.image_quality)
+        thumb = await asyncio.to_thread(_resize, img, settings.image_thumb_encode_max_px)
+        thumb_bytes = await asyncio.to_thread(_encode_webp, thumb, settings.image_thumb_quality)
         thumb_key = derive_profile_thumb_key(stored.object_key)
         await storage.put_object_bytes(stored.bucket, thumb_key, thumb_bytes, "image/webp")
 

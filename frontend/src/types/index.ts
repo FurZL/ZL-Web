@@ -101,7 +101,7 @@ export interface GalleryImage {
   processing_status: string | null
 }
 
-// 后端 /images/upload-intent 返回
+// 后端 /images/upload-intent 与 /profile/me/images/upload-intent 返回
 export interface UploadIntent {
   storage_provider: string
   bucket: string
@@ -109,6 +109,10 @@ export interface UploadIntent {
   visibility: string
   upload_url: string
   expires_in: number
+  thumb_object_key?: string
+  thumb_upload_url?: string
+  display_object_key?: string
+  display_upload_url?: string
 }
 
 // 私有相册图片（/profile/me/images 返回）

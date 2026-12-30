@@ -60,6 +60,12 @@ class StorageProvider(ABC):
         """下载对象内容到内存（用于图片处理等后台任务）。"""
         raise NotImplementedError
 
+    async def get_object_head_bytes(
+        self, bucket: str, object_key: str, max_bytes: int = 512
+    ) -> bytes | None:
+        """读取对象开头少量字节用于魔数嗅探（未实现时返回 None）。"""
+        return None
+
     async def put_object_bytes(
         self, bucket: str, object_key: str, data: bytes, content_type: str
     ) -> None:

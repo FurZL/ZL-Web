@@ -12,6 +12,7 @@
 | 3 | `GET`/`PUT`/`DELETE` | `/api/v1/educlient/preselection/selection/{term}` | 选课实时同步长轮询：**单条共享 Redis `PSUBSCRIBE course-selection:*` 内存扇出** + `AES-256-GCM + AAD` + PG 行锁 | 与 Python 双向密文互通、单用户 8 / 总计 2000 并发上限 |
 | 5a | `GET` | `/api/v1/educlient/preselection/catalog/{term}`、`/notices` | 选课大目录按 `(term, revision)` **零拷贝原始 JSON + 预压缩 gzip 内存缓存**（singleflight 合并并发击穿）+ 轮次窗口实时计算 | 消除选课高峰数 MB JSONB 反复反序列化/序列化风暴 |
 | 5b | `GET` | `/api/v1/site/{public-config,footer,legal}`、`/club/{intro,stats}`、`/announcements/published`、`/pages/{slug}`、`/images/`、`/images/{id}` | 首屏高频公开只读接口（有界 256 项短 TTL 内存缓存 + `club:stats:v1` 共享 Redis 缓存 + 单次 JOIN 画廊查询） | 挡掉日常 70–80% 公开读请求，混合路径仅分流 `GET/HEAD/OPTIONS` |
+| 5c | `POST` | `/api/v1/images/upload-{intent,complete}`、`/api/v1/profile/me/images/upload-{intent,complete}` | 图片直传签发与并发 COS `HEAD` + `Range 0-511` 魔数核验落库（摄影师/管理无损权限守卫、客户端 WebP 派生图核验通过直置 `ready` 并实时失效图库缓存，否则自动回退 Worker） | 复用 HTTPS 连接池 1 RTT 并发完成多对象核验，与 `zl-image-worker` / `media` / `publicread` 构成完整纯 Go 图片闭环 |
 | 1/5 | `GET` | `/api/v1/health`、`/api/v1/ready`、`/healthz`、`/readyz` | 存活与 PostgreSQL / Redis 并发探活 | 与 Python `/api/v1/ready` 返回格式一致（200 / 503） |
 
 ## 独立图片处理后台 Worker（阶段 4：`cmd/zl-image-worker`）

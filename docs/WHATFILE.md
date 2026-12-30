@@ -142,6 +142,7 @@
 | `offlineWarmup.ts` | 静默后台预热中心（App 联网登录/恢复在线/清缓存后静默预拉课表、日程、公告、活动与图库首屏） |
 | `offlineSchedule.ts` | 课表、个人日程与约定双写离线快照缓存工具（Preferences + localStorage 双写，支持飞行模式冷启动 0ms 秒开与联网无感同步） |
 | `passkey.ts` | 统一 Passkey 适配层（Web 端调用 `navigator.credentials`，Android App 端桥接原生 `PasskeyPlugin` / Credential Manager） |
+| `imageCompress.ts` | 客户端零依赖图片轻度压缩（严格保持原文件格式、绝不负优化）与小体积 WebP 缩略图（640px q=74）/画廊展示图（1600px q=78）生成工具 |
 
 #### src/layouts/ — 布局组件
 
@@ -693,6 +694,7 @@
 | `test_preselection_archive.py` | 合成选课 ZIP 验证中文名称、主表选择、路径、压缩包损坏和限制 |
 | `test_preselection_sheet.py` | 合成 Excel 的多表头、时间、空值、隐私和大小边界回归 |
 | `test_image_processing.py` | 图片处理测试（WebP 生成/尺寸裁剪/防解压炸弹/非法文件拒绝） |
+| `test_client_image_compression.py` | 客户端压缩直传、摄影师/管理员无损原图 RBAC 守卫、512B 魔数校验与服务端 Worker 兜底回归测试 |
 | `test_image_jobs.py` | 图片任务事务、租约恢复、重试、权限和审计测试 |
 | `test_runtime_readiness.py` | PostgreSQL/Redis 就绪与失败响应测试 |
 | `test_permissions.py` | 权限矩阵测试（各角色操作权限验证） |
@@ -755,11 +757,12 @@
 | `go-edge/internal/config/config.go` | 读取与 Python 共用的 `/etc/furry-zjut/api.env` 环境变量（含 `DATABASE_URL` 协议归一化、`REDIS_URL`、`COS_*`、`PUBLIC_ASSET_BASE_URL`、`EDGE_*`、`SECRET_KEY` 等） |
 | `go-edge/internal/crypto/hkdf.go` / `aead.go` | 与 Python `core/security.py` 字节级一致的 `HKDF-SHA512` 域分离派生与 `enc:v1:` `AES-256-GCM + AAD` 双向加解密 |
 | `go-edge/internal/auth/access.go` | 与 Python `services/auth.py` 一致的 `jwt:access` HS256 双轨 Access Token 校验器（含灰度截止时间兼容） |
-| `go-edge/internal/cos/client.go` / `keys.go` / `client_test.go` | 纯 Go 腾讯云 COS V5 签名流式 GET / PUT 上传客户端、派生 Key 规则与公开 CDN URL 拼接（支持 `COS_DEV_PREFIX` 与上下文取消）及测试 |
+| `go-edge/internal/cos/client.go` / `keys.go` / `client_test.go` | 纯 Go 腾讯云 COS V5 签名流式 GET / PUT 上传 / `PresignPut` 预签名 / `HeadObject` / `Range 0-511` 魔数读取、派生 Key 规则与公开 CDN URL 拼接（支持 `COS_DEV_PREFIX`）及测试 |
 | `go-edge/internal/media/ticket.go` / `layout.go` / `store.go` / `handler.go` / `handler_test.go` | 私有相册 `/api/v1/profile/media/{id}/{variant}` 32 KiB 零缓冲流式代理（HS256 双轨验签、PG 单次 JOIN 权限与公开布局校验、512B 图片魔数嗅探）及测试 |
 | `go-edge/internal/selection/hub.go` / `schema.go` / `store.go` / `handler.go` / `handler_test.go` | 选课实时同步单连接 Redis `PSUBSCRIBE` 扇出中心、严格字段校验、PG 行锁加密读写、按用户限流与并发等待上限及测试 |
 | `go-edge/internal/preselection/round_window.go` / `store.go` / `handler.go` / `handler_test.go` | 选课中心只读网关：`/educlient/preselection/catalog/{term}` 按 `(term, revision)` 零拷贝原始 JSON + 预压缩 gzip 缓存（singleflight 合并并发击穿）与 `/notices` 轮次窗口实时计算及测试 |
 | `go-edge/internal/publicread/cache.go` / `store.go` / `handler.go` / `handler_test.go` | 首屏高频公开只读网关（`/site/*`、`/club/{intro,stats}`、`/announcements/published`、`/pages/{slug}`、`/images/` 与 `/images/{id}`）：有界短 TTL 内存缓存、共享 Redis `club:stats:v1` 与单次 JOIN 画廊查询及测试 |
+| `go-edge/internal/upload/magic.go` / `store.go` / `handler.go` / `handler_test.go` | 图片直传签发与核验落库（`/images/upload-{intent,complete}`、`/profile/me/images/upload-{intent,complete}`）：摄影师/管理无损权限守卫、并发 COS `HEAD` + `Range` 魔数核验、原子写库、实时缓存失效与 Worker 兜底及测试 |
 | `go-edge/internal/httpx/response.go` / `middleware.go` | FastAPI 兼容 JSON 信封、严格 CORS 白名单、环回反代真实 IP 提取、`X-Request-ID` 与耗时响应头 |
 | `go-edge/internal/ratelimit/limiter.go` | 与 Python 共用 `ratelimit:{scope}:{ip|user}:{bucket}` 键格式的 Redis 固定窗口限流器（故障失败开放） |
 | `go-edge/internal/captcha/puzzle.go` / `handler.go` / `handler_test.go` | 纯 Go 滑块拼图渲染、Redis `GETDEL` 原子一次校验、Bing 背景内存缓存及单元测试 |

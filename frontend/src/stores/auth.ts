@@ -51,8 +51,13 @@ export const useAuthStore = defineStore('auth', () => {
   const isLoggedIn = computed(() => user.value !== null)
   const isAdmin = computed(() => user.value?.role === 'admin' || user.value?.role === 'super_admin')
   const isPhotographer = computed(
-    () => user.value?.role === 'photographer' || user.value?.role === 'admin' || user.value?.role === 'super_admin',
+    () =>
+      user.value?.role === 'photographer' ||
+      user.value?.role === 'moderator' ||
+      user.value?.role === 'admin' ||
+      user.value?.role === 'super_admin',
   )
+  const canUploadLossless = computed(() => isPhotographer.value)
 
   // 注册 401 处理器：令牌真正失效时登出并清理用户离线缓存
   setUnauthorizedHandler(() => {
@@ -157,6 +162,7 @@ export const useAuthStore = defineStore('auth', () => {
     isLoggedIn,
     isAdmin,
     isPhotographer,
+    canUploadLossless,
     login,
     applySession,
     fetchMe,

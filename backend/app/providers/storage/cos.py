@@ -181,6 +181,30 @@ class CosStorageProvider(StorageProvider):
 
         return await asyncio.to_thread(_do)
 
+    async def get_object_head_bytes(
+        self, bucket: str, object_key: str, max_bytes: int = 512
+    ) -> bytes | None:
+        bucket = self._resolve_bucket(bucket)
+        phys_key = self._phys_key(object_key)
+        end_byte = max(0, max_bytes - 1)
+
+        def _do() -> bytes | None:
+            from qcloud_cos.cos_exception import CosServiceError
+
+            try:
+                resp = self._client().get_object(
+                    Bucket=bucket,
+                    Key=phys_key,
+                    Range=f"bytes=0-{end_byte}",
+                )
+                return resp["Body"].get_raw_stream().read(max_bytes)
+            except CosServiceError as exc:
+                if exc.get_error_code() in ("NoSuchKey", "404", "NoSuchResource", "InvalidRange"):
+                    return b""
+                raise
+
+        return await asyncio.to_thread(_do)
+
     async def put_object_bytes(
         self, bucket: str, object_key: str, data: bytes, content_type: str
     ) -> None:

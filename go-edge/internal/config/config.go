@@ -25,16 +25,23 @@ type Config struct {
 	// Auth & COS / Private Profile Media / Selection settings (Stages 2 & 3)
 	LegacyAccessCutoff    int64
 	AccessTokenTTLMinutes int
-	COSSecretID               string
-	COSSecretKey              string
-	COSRegion                 string
-	COSBucket                 string
-	COSDevPrefix              string
-	PublicAssetBaseURL        string
-	UploadMaxBytes            int64
-	ImageDisplayMaxPx         int
-	ImageThumbMaxPx           int
-	ImageQuality              int
+	COSSecretID                     string
+	COSSecretKey                    string
+	COSRegion                       string
+	COSBucket                       string
+	COSDevPrefix                    string
+	PublicAssetBaseURL              string
+	StorageProvider                 string
+	PrivateURLTTLSeconds            int
+	UploadMaxBytes                  int64
+	CompressedUploadMaxBytes        int64
+	ImageDisplayMaxPx               int
+	ImageThumbMaxPx                 int
+	ImageDisplayEncodeMaxPx         int
+	ImageThumbEncodeMaxPx           int
+	ImageQuality                    int
+	ImageDisplayQuality             int
+	ImageThumbQuality               int
 	ImageMaxPixels                  int64
 	ImageWorkerConcurrency          int
 	ImageWorkerReconcileIntervalSec int
@@ -71,16 +78,23 @@ func Load() Config {
 
 		LegacyAccessCutoff:    envInt64("LEGACY_ACCESS_TOKEN_ISSUED_BEFORE", 0),
 		AccessTokenTTLMinutes: envInt("ACCESS_TOKEN_TTL_MINUTES", 15),
-		COSSecretID:               strings.TrimSpace(os.Getenv("COS_SECRET_ID")),
-		COSSecretKey:              strings.TrimSpace(os.Getenv("COS_SECRET_KEY")),
-		COSRegion:                 strings.TrimSpace(os.Getenv("COS_REGION")),
-		COSBucket:                 strings.TrimSpace(os.Getenv("COS_BUCKET")),
-		COSDevPrefix:              strings.Trim(strings.TrimSpace(os.Getenv("COS_DEV_PREFIX")), "/"),
-		PublicAssetBaseURL:        strings.TrimRight(envOr("PUBLIC_ASSET_BASE_URL", "https://img.example.com"), "/"),
-		UploadMaxBytes:            envInt64("UPLOAD_MAX_BYTES", 52_428_800),
-		ImageDisplayMaxPx:         envInt("IMAGE_DISPLAY_MAX_PX", 2000),
-		ImageThumbMaxPx:           envInt("IMAGE_THUMB_MAX_PX", 800),
-		ImageQuality:              envInt("IMAGE_QUALITY", 85),
+		COSSecretID:                     strings.TrimSpace(os.Getenv("COS_SECRET_ID")),
+		COSSecretKey:                    strings.TrimSpace(os.Getenv("COS_SECRET_KEY")),
+		COSRegion:                       strings.TrimSpace(os.Getenv("COS_REGION")),
+		COSBucket:                       strings.TrimSpace(os.Getenv("COS_BUCKET")),
+		COSDevPrefix:                    strings.Trim(strings.TrimSpace(os.Getenv("COS_DEV_PREFIX")), "/"),
+		PublicAssetBaseURL:              strings.TrimRight(envOr("PUBLIC_ASSET_BASE_URL", "https://img.example.com"), "/"),
+		StorageProvider:                 envOr("STORAGE_PROVIDER", "cos"),
+		PrivateURLTTLSeconds:            envInt("PRIVATE_URL_TTL_SECONDS", 900),
+		UploadMaxBytes:                  envInt64("UPLOAD_MAX_BYTES", 52_428_800),
+		CompressedUploadMaxBytes:        envInt64("COMPRESSED_UPLOAD_MAX_BYTES", 15_728_640),
+		ImageDisplayMaxPx:               envInt("IMAGE_DISPLAY_MAX_PX", 2000),
+		ImageThumbMaxPx:                 envInt("IMAGE_THUMB_MAX_PX", 800),
+		ImageDisplayEncodeMaxPx:         envInt("IMAGE_DISPLAY_ENCODE_MAX_PX", 1600),
+		ImageThumbEncodeMaxPx:           envInt("IMAGE_THUMB_ENCODE_MAX_PX", 640),
+		ImageQuality:                    envInt("IMAGE_QUALITY", 85),
+		ImageDisplayQuality:             envInt("IMAGE_DISPLAY_QUALITY", 78),
+		ImageThumbQuality:               envInt("IMAGE_THUMB_QUALITY", 74),
 		ImageMaxPixels:                  envInt64("IMAGE_MAX_PIXELS", 40_000_000),
 		ImageWorkerConcurrency:          envInt("IMAGE_WORKER_CONCURRENCY", 2),
 		ImageWorkerReconcileIntervalSec: envNonNegativeInt("IMAGE_WORKER_RECONCILE_INTERVAL_SECONDS", 600),

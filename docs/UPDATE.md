@@ -31,6 +31,11 @@
 
 ### 2026-12
 
+- **2026-12-31 · 客户端图片轻度压缩直传、紧凑 WebP 派生图与无损原图角色权限**：
+  - **更小体积 + 客户端算力卸载**：新增零依赖前端工具 `frontend/src/utils/imageCompress.ts`，上传时在浏览器/App 本地生成更紧凑的 WebP 缩略图（长边 `640px`、`q=0.74`，约 22–30 KB）与画廊展示图（长边 `1600px`、`q=0.78`，约 110–140 KB），通过 `upload-intent` 一次申请主图与派生图预签名 URL 并行直传 COS（沿用 `thumb_800.webp` / `display_2000.webp` 路径槽位，历史老图零裂图、零数据库迁移）。
+  - **角色权限与格式保护**：新增后端 RBAC 权限点 `image.upload.lossless`（仅摄影师、版主与管理员可勾选「保留无损原图」，普通成员请求 `lossless=true` 后端直接返回 `403 LOSSLESS_UPLOAD_FORBIDDEN` 且受 `COMPRESSED_UPLOAD_MAX_BYTES=15MB` 上限约束）；默认轻度压缩模式严格保持原文件格式不变（JPG→JPG、PNG 仅超 2560px 时缩边保持 PNG、WebP→WebP、GIF/AVIF 保持原样）且绝不负优化。
+  - **服务端轻量魔数校验 + Go 边缘网关图片闭环 + Worker 兜底**：`CosStorageProvider.get_object_head_bytes()` 与 `go-edge/internal/upload` 均实现 Range 512 字节真实图片魔数核验（拒绝 HTML/SVG 伪装）；`zl-edge` 进一步接管画廊与私有相册的 4 个直传接口（`/images/upload-{intent,complete}`、`/profile/me/images/upload-{intent,complete}`），使用与 `qcloud_cos` 字节级一致的纯 Go `PresignPut` 及并发 goroutine 在单次 RTT 内完成主图与派生图 `HEAD` + 魔数校验并实时失效本地图库缓存；派生图全部通过校验后直接标 `ready` 跳过转码，若缺失或遇老浏览器则无缝回退 Python / Go Worker（同步调优兜底编码规格为 `640px q=74` / `1600px q=78`）。
+
 - **2026-12-31 · Go 边缘网关与独立图片 Worker 阶段 1～5 全部完成（`trans-golang` 分支）**：
   - 新增零 CGO 单模块 `go-edge/`，编译产出两个独立静态二进制（均直接复用 `/etc/furry-zjut/api.env`，服务器零运行期依赖）：
     - **阶段 1（`zl-edge`）**：100% 协议兼容实现 `GET /api/v1/captcha/challenge`、`POST /api/v1/captcha/verify`（纯 Go 滑块拼图渲染 + 共享 Redis 键，与 Python 登录/注册/OTP 互通）、`GET /api/v1/app/release`（`mtime+size` 内存热缓存，原文零改动保 `ML-DSA-65` 验签）及 `/healthz`、`/readyz`。

@@ -22,6 +22,7 @@ class Role(StrEnum):
 PERMISSIONS = {
     "gallery.image.upload": {Role.PHOTOGRAPHER, Role.MODERATOR, Role.ADMIN, Role.SUPER_ADMIN},
     "gallery.image.upload.public": {Role.PHOTOGRAPHER, Role.MODERATOR, Role.ADMIN, Role.SUPER_ADMIN},
+    "image.upload.lossless": {Role.PHOTOGRAPHER, Role.MODERATOR, Role.ADMIN, Role.SUPER_ADMIN},
     "gallery.image.publish": {Role.MODERATOR, Role.ADMIN, Role.SUPER_ADMIN},
     "gallery.image.delete.any": {Role.MODERATOR, Role.ADMIN, Role.SUPER_ADMIN},
     "profile.image.read.own": {Role.MEMBER, Role.PHOTOGRAPHER, Role.MODERATOR, Role.ADMIN, Role.SUPER_ADMIN},

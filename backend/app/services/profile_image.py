@@ -25,8 +25,11 @@ from app.services.image import (
     create_upload_intent,
     derive_name_from_url,
     is_external_stored_object,
+    resolve_upload_limit,
     sanitize_filename,
+    sniff_stored_image_mime,
     validate_external_image_url,
+    verify_client_derivatives,
 )
 from app.services.profile_media import media_url
 
@@ -65,7 +68,13 @@ async def _purge_layout_references(
 
 
 async def create_profile_upload_intent(
-    *, user: User, filename: str, mime_type: str, size_bytes: int
+    *,
+    user: User,
+    filename: str,
+    mime_type: str,
+    size_bytes: int,
+    lossless: bool = False,
+    thumb_size_bytes: int | None = None,
 ) -> dict:
     return await create_upload_intent(
         user=user,
@@ -73,6 +82,8 @@ async def create_profile_upload_intent(
         mime_type=mime_type,
         size_bytes=size_bytes,
         purpose="profile",
+        lossless=lossless,
+        thumb_size_bytes=thumb_size_bytes,
     )
 
 
@@ -84,29 +95,49 @@ async def complete_profile_upload(
     bucket: str,
     original_name: str,
     description: str | None = None,
+    lossless: bool = False,
+    client_processed: bool = False,
+    width: int | None = None,
+    height: int | None = None,
 ) -> ProfileImage:
     # 前缀校验：private/profiles/{user_id}/
     valid_prefix = f"private/profiles/{user.id}/"
     if not object_key.startswith(valid_prefix):
         raise ImageError("INVALID_KEY", "无效的对象 Key")
 
+    max_bytes = resolve_upload_limit(user, lossless=lossless)
+
     storage = get_storage_provider()
     if bucket and bucket != storage.bucket:
         raise ImageError("INVALID_BUCKET", "无效的存储桶")
-    head = await storage.head_object(bucket or storage.bucket, object_key)
+    target_bucket = bucket or storage.bucket
+    head = await storage.head_object(target_bucket, object_key)
     if not head.exists:
         raise ImageError("OBJECT_NOT_FOUND", "对象不存在，请重新上传")
-    if head.size_bytes is None or head.size_bytes <= 0 or head.size_bytes > settings.upload_max_bytes:
+    if head.size_bytes is None or head.size_bytes <= 0 or head.size_bytes > max_bytes:
         raise ImageError("FILE_TOO_LARGE", "图片大小无效或超过上传限制")
+
+    detected_mime = await sniff_stored_image_mime(storage, target_bucket, object_key)
+
+    ready_from_client = False
+    if client_processed:
+        ready_from_client = await verify_client_derivatives(
+            storage,
+            bucket=target_bucket,
+            object_key=object_key,
+            purpose="profile",
+            width=width,
+            height=height,
+        )
 
     stored = StoredObject(
         provider=settings.storage_provider,
-        bucket=bucket or storage.bucket,
+        bucket=target_bucket,
         object_key=object_key,
         visibility="private",
-        mime_type=head.content_type,
+        mime_type=detected_mime or head.content_type,
         size_bytes=head.size_bytes,
-        processing_status="pending",
+        processing_status="ready" if ready_from_client else "pending",
         created_by=user.id,
     )
     db.add(stored)
@@ -117,11 +148,14 @@ async def complete_profile_upload(
         stored_object_id=stored.id,
         original_name=sanitize_filename(original_name),
         description=description,
+        width=width if ready_from_client else None,
+        height=height if ready_from_client else None,
     )
     db.add(image)
     await db.flush()
-    from app.models.image_job import ImageProcessingJob
-    db.add(ImageProcessingJob(kind="profile", image_id=image.id))
+    if not ready_from_client:
+        from app.models.image_job import ImageProcessingJob
+        db.add(ImageProcessingJob(kind="profile", image_id=image.id))
     await db.commit()
     await db.refresh(image)
 

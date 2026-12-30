@@ -214,14 +214,14 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 |---|---|---|---|
 | GET | `/images/` | 无 | 公开图片列表（分页，支持 `page`/`page_size` 参数） |
 | GET | `/images/{image_id}` | 无 | 图片详情（含 URL/描述/标签/拍摄者） |
-| POST | `/images/upload-intent` | 摄影师+ | 申请上传凭证（返回预签名上传 URL） |
-| POST | `/images/upload-complete` | 摄影师+ | 上传完成（后端 HEAD 复核 + 落库） |
+| POST | `/images/upload-intent` | 摄影师+ | 申请上传凭证（支持可选 `lossless`、`thumb_size_bytes`、`display_size_bytes`，返回主图与派生图 WebP 预签名 URL；无损原图需 `image.upload.lossless` 权限） |
+| POST | `/images/upload-complete` | 摄影师+ | 上传完成（后端 HEAD + 前 512B 魔数核验 + 落库；带 `client_processed=true` 且客户端直传的 WebP 派生图核验通过时直接置 `ready` 跳过服务端转码，否则自动回退后台 Worker） |
 | POST | `/images/from-url` | 摄影师+ | 通过外部公网 HTTPS 图片 URL 直接添加到公开图库（不占 COS 存储，`provider="external"`，拒绝内网/私网 IP、非 HTTPS、凭据与 SVG/HTML 等高风险扩展名） |
 | GET | `/images/{image_id}/download` | Bearer | 返回原图代理域下载 URL（不暴露 COS 原生预签名地址） |
 | DELETE | `/images/{image_id}` | Bearer | 删除图片（仅上传者本人或有 gallery.image.delete.any 权限；含派生图清理） |
 | POST | `/images/{image_id}/report` | Bearer | 举报已公开且审核通过的图片（不能举报自己的图片；同一用户对同一图片仅一条未处理举报） |
 
-**上传流程**：`upload-intent` → 前端直传 COS → `upload-complete` → 后台 worker 生成缩略图（800px）/展示图（2000px）WebP。
+**上传流程**：客户端本地压缩（普通成员按原格式轻度压缩，摄影师/管理员可选勾选保留无损原图）并生成更小体积 WebP 缩略图（640px `q=74`）与画廊展示图（1600px `q=78`）→ `upload-intent` 一次获取主图与派生图预签名 URL → 前端并发直传 COS（派生图复用 `thumb_800.webp` / `display_2000.webp` 路径槽位兼容历史老图）→ `upload-complete` 后端 HEAD + 512B 魔数核验通过直接落 `ready`；老浏览器或派生图缺失时自动回退后台 Worker 兜底。
 
 ---
 
@@ -240,8 +240,8 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | GET | `/profile/me/media` | Bearer | 本人所有私有图片素材及后端短期票据 URL（含展示授权状态） |
 | PATCH | `/profile/me/images/{image_id}` | Bearer | 更新本人私有图的展示授权 is_displayable（已实现） |
 | GET | `/profile/{username}/page` | 无 | 匿名读取已发布且公开的个人主页 |
-| POST | `/profile/me/images/upload-intent` | Bearer | 私有图片上传凭证 |
-| POST | `/profile/me/images/upload-complete` | Bearer | 私有图片上传完成 |
+| POST | `/profile/me/images/upload-intent` | Bearer | 私有图片上传凭证（支持可选 `lossless`、`thumb_size_bytes`；`lossless=true` 后端逐请求校验 `image.upload.lossless` 权限，仅摄影师/管理员可用，普通成员强制走压缩上限 `COMPRESSED_UPLOAD_MAX_BYTES`） |
+| POST | `/profile/me/images/upload-complete` | Bearer | 私有图片上传完成（HEAD + 512B 魔数校验；带 `client_processed=true` 且前端缩略图核验通过时直接 `ready` 不入队，否则回退后台 Worker） |
 | POST | `/profile/me/images/from-url` | Bearer | 通过外部公网 HTTPS 图片 URL 直接添加到个人私有相册（不占 COS 存储，支持在个人主页编辑器中授权展示） |
 | GET | `/profile/me/images/{image_id}/url` | Bearer | 校验本人归属后返回带短期票据的后端原图 URL |
 | DELETE | `/profile/me/images/{image_id}` | Bearer | 删除私有图片 |

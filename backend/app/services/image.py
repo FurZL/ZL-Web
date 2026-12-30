@@ -22,10 +22,15 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.permissions import has_permission
 from app.models.image import Image, StoredObject
 from app.models.user import User
 from app.providers.factory import get_storage_provider
 from app.services import image_processing
+
+# 派生图客户端直传大小上限（防滥用预签名接口塞入超大文件）
+THUMB_DERIVATIVE_MAX_BYTES = 2 * 1024 * 1024
+DISPLAY_DERIVATIVE_MAX_BYTES = 8 * 1024 * 1024
 
 # 图片类型白名单（拒绝 SVG/HTML/脚本/压缩包等高风险类型）
 ALLOWED_MIME = {
@@ -130,6 +135,92 @@ def _generate_object_key(purpose: str, user_id: uuid.UUID) -> tuple[str, str]:
     return key, visibility
 
 
+def sniff_image_mime(head_bytes: bytes) -> str | None:
+    """按文件开头魔数识别真实位图格式，拒绝伪装成图片的 HTML/SVG/脚本。"""
+    if not head_bytes:
+        return None
+    if len(head_bytes) >= 3 and head_bytes[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if len(head_bytes) >= 8 and head_bytes[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if len(head_bytes) >= 6 and head_bytes[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if len(head_bytes) >= 12 and head_bytes[:4] == b"RIFF" and head_bytes[8:12] == b"WEBP":
+        return "image/webp"
+    if len(head_bytes) >= 12 and head_bytes[4:8] == b"ftyp":
+        major = head_bytes[8:12]
+        compat = head_bytes[12:32]
+        if major in (b"avif", b"avis") or (
+            major in (b"mif1", b"msf1") and (b"avif" in compat or b"avis" in compat)
+        ):
+            return "image/avif"
+    return None
+
+
+def resolve_upload_limit(user: User, *, lossless: bool) -> int:
+    """校验无损原图权限并返回当前上传模式允许的最大字节数。"""
+    role = getattr(user, "role", "member")
+    if lossless:
+        if not has_permission(role, "image.upload.lossless"):
+            raise ImageError("LOSSLESS_UPLOAD_FORBIDDEN", "仅摄影师和管理员可上传无损原图", 403)
+        return settings.upload_max_bytes
+    return min(settings.upload_max_bytes, settings.compressed_upload_max_bytes)
+
+
+async def sniff_stored_image_mime(storage, bucket: str, object_key: str) -> str | None:
+    """读取对象前 512 字节验证魔数。测试替身未实现该方法时返回 None。"""
+    reader = getattr(storage, "get_object_head_bytes", None)
+    if not callable(reader):
+        return None
+    raw = await reader(bucket, object_key, 512)
+    if raw is None:
+        return None
+    detected = sniff_image_mime(raw)
+    if detected not in ALLOWED_MIME:
+        raise ImageError("UNSUPPORTED_TYPE", "文件内容不是受支持的图片格式", 400)
+    return detected
+
+
+async def verify_client_derivatives(
+    storage,
+    *,
+    bucket: str,
+    object_key: str,
+    purpose: str,
+    width: int | None,
+    height: int | None,
+) -> bool:
+    """校验前端直传的 WebP 派生图是否存在、大小合法且魔数为真实 WebP。"""
+    if width is not None and height is not None:
+        if width <= 0 or height <= 0 or width * height > settings.image_max_pixels:
+            return False
+    try:
+        if purpose == "gallery":
+            required = [
+                (image_processing.derive_display_key(object_key), DISPLAY_DERIVATIVE_MAX_BYTES),
+                (image_processing.derive_thumb_key(object_key), THUMB_DERIVATIVE_MAX_BYTES),
+            ]
+        elif purpose == "profile":
+            required = [
+                (image_processing.derive_profile_thumb_key(object_key), THUMB_DERIVATIVE_MAX_BYTES),
+            ]
+        else:
+            return False
+    except ValueError:
+        return False
+
+    reader = getattr(storage, "get_object_head_bytes", None)
+    for key, max_bytes in required:
+        head = await storage.head_object(bucket, key)
+        if not head.exists or head.size_bytes is None or head.size_bytes <= 0 or head.size_bytes > max_bytes:
+            return False
+        if callable(reader):
+            raw = await reader(bucket, key, 64)
+            if raw is not None and sniff_image_mime(raw) != "image/webp":
+                return False
+    return True
+
+
 async def create_upload_intent(
     *,
     user: User,
@@ -137,15 +228,25 @@ async def create_upload_intent(
     mime_type: str,
     size_bytes: int,
     purpose: str,
+    lossless: bool = False,
+    thumb_size_bytes: int | None = None,
+    display_size_bytes: int | None = None,
 ) -> dict:
     # MIME 白名单校验（也要防大小写差异）
     mime = mime_type.lower()
     if mime not in ALLOWED_MIME:
         raise ImageError("UNSUPPORTED_TYPE", "仅支持 JPG / PNG / WebP / GIF / AVIF 图片")
 
-    # 大小校验
-    if size_bytes <= 0 or size_bytes > settings.upload_max_bytes:
-        raise ImageError("FILE_TOO_LARGE", f"文件大小超限（最大 {settings.upload_max_bytes // 1024 // 1024}MB）")
+    # 权限与大小校验（无损原图仅摄影师与管理员可用）
+    max_bytes = resolve_upload_limit(user, lossless=lossless)
+    if size_bytes <= 0 or size_bytes > max_bytes:
+        limit_mb = max(1, max_bytes // 1024 // 1024)
+        raise ImageError("FILE_TOO_LARGE", f"文件大小超限（最大 {limit_mb}MB）")
+
+    if thumb_size_bytes is not None and (thumb_size_bytes <= 0 or thumb_size_bytes > THUMB_DERIVATIVE_MAX_BYTES):
+        raise ImageError("FILE_TOO_LARGE", "缩略图体积超限（最大 2MB）")
+    if display_size_bytes is not None and (display_size_bytes <= 0 or display_size_bytes > DISPLAY_DERIVATIVE_MAX_BYTES):
+        raise ImageError("FILE_TOO_LARGE", "展示图体积超限（最大 8MB）")
 
     object_key, visibility = _generate_object_key(purpose, user.id)
 
@@ -158,7 +259,7 @@ async def create_upload_intent(
         expires_in=settings.private_url_ttl_seconds,
     )
 
-    return {
+    result: dict = {
         "storage_provider": settings.storage_provider,
         "bucket": storage.bucket,
         "object_key": object_key,
@@ -166,6 +267,36 @@ async def create_upload_intent(
         "upload_url": presign.url,
         "expires_in": presign.expires_in,
     }
+
+    if thumb_size_bytes is not None and purpose in ("gallery", "profile"):
+        thumb_key = (
+            image_processing.derive_thumb_key(object_key)
+            if purpose == "gallery"
+            else image_processing.derive_profile_thumb_key(object_key)
+        )
+        thumb_presign = await storage.presign_upload(
+            bucket=storage.bucket,
+            object_key=thumb_key,
+            content_type="image/webp",
+            max_bytes=thumb_size_bytes,
+            expires_in=settings.private_url_ttl_seconds,
+        )
+        result["thumb_object_key"] = thumb_key
+        result["thumb_upload_url"] = thumb_presign.url
+
+    if display_size_bytes is not None and purpose == "gallery":
+        display_key = image_processing.derive_display_key(object_key)
+        display_presign = await storage.presign_upload(
+            bucket=storage.bucket,
+            object_key=display_key,
+            content_type="image/webp",
+            max_bytes=display_size_bytes,
+            expires_in=settings.private_url_ttl_seconds,
+        )
+        result["display_object_key"] = display_key
+        result["display_upload_url"] = display_presign.url
+
+    return result
 
 
 async def complete_upload(
@@ -178,6 +309,10 @@ async def complete_upload(
     purpose: str,
     description: str | None = None,
     tags: list[str] | None = None,
+    lossless: bool = False,
+    client_processed: bool = False,
+    width: int | None = None,
+    height: int | None = None,
 ) -> Image:
     # 前缀校验：object_key 必须位于该用户该用途的前缀下，防止引用别人的对象
     if purpose == "gallery":
@@ -190,14 +325,30 @@ async def complete_upload(
     if not object_key.startswith(valid_prefix):
         raise ImageError("INVALID_KEY", "无效的对象 Key")
 
+    max_bytes = resolve_upload_limit(user, lossless=lossless)
+
     storage = get_storage_provider()
     head = await storage.head_object(storage.bucket, object_key)
     if not head.exists:
         raise ImageError("OBJECT_NOT_FOUND", "对象不存在，请重新上传")
-    if head.size_bytes is None or head.size_bytes <= 0 or head.size_bytes > settings.upload_max_bytes:
+    if head.size_bytes is None or head.size_bytes <= 0 or head.size_bytes > max_bytes:
+        limit_mb = max(1, max_bytes // 1024 // 1024)
         raise ImageError(
             "FILE_TOO_LARGE",
-            f"文件大小超限（最大 {settings.upload_max_bytes // 1024 // 1024}MB）",
+            f"文件大小超限（最大 {limit_mb}MB）",
+        )
+
+    detected_mime = await sniff_stored_image_mime(storage, storage.bucket, object_key)
+
+    ready_from_client = False
+    if client_processed and purpose == "gallery":
+        ready_from_client = await verify_client_derivatives(
+            storage,
+            bucket=storage.bucket,
+            object_key=object_key,
+            purpose=purpose,
+            width=width,
+            height=height,
         )
 
     # 创建 StoredObject
@@ -207,9 +358,9 @@ async def complete_upload(
         bucket=storage.bucket,
         object_key=object_key,
         visibility=visibility,
-        mime_type=None,  # 后续由处理任务补充精确 MIME/尺寸
+        mime_type=detected_mime or getattr(head, "content_type", None),
         size_bytes=head.size_bytes,
-        processing_status="pending",
+        processing_status="ready" if ready_from_client else "pending",
         created_by=user.id,
     )
     db.add(stored)
@@ -223,13 +374,15 @@ async def complete_upload(
         uploader_id=user.id,
         tags=tag_str,
         description=description,
+        width=width if ready_from_client else None,
+        height=height if ready_from_client else None,
         # 摄影师/管理员上传公开图片直接发布；普通成员无权上传公开图（权限已在依赖层校验）
         moderation_status="approved" if purpose == "gallery" else "pending",
         is_public=(purpose == "gallery"),
     )
     db.add(image)
     await db.flush()
-    if purpose == "gallery":
+    if purpose == "gallery" and not ready_from_client:
         from app.models.image_job import ImageProcessingJob
         db.add(ImageProcessingJob(kind="gallery", image_id=image.id))
     await db.commit()

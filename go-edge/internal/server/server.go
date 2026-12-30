@@ -15,6 +15,7 @@ import (
 	"github.com/FurZL/ZL-Web/go-edge/internal/preselection"
 	"github.com/FurZL/ZL-Web/go-edge/internal/publicread"
 	"github.com/FurZL/ZL-Web/go-edge/internal/selection"
+	"github.com/FurZL/ZL-Web/go-edge/internal/upload"
 )
 
 // Pinger checks downstream connectivity for /readyz and /api/v1/ready.
@@ -30,6 +31,7 @@ type Dependencies struct {
 	Selection    *selection.Handler
 	Preselection *preselection.Handler
 	PublicRead   *publicread.Handler
+	Upload       *upload.Handler
 	RedisPing    Pinger
 	DBPing       Pinger
 }
@@ -152,6 +154,12 @@ func New(cfg config.Config, deps Dependencies) http.Handler {
 		mux.HandleFunc("GET "+p+"/images/{$}", deps.PublicRead.ListImages)
 		mux.HandleFunc("GET "+p+"/images", deps.PublicRead.ListImages)
 		mux.HandleFunc("GET "+p+"/images/{image_id}", deps.PublicRead.GetImage)
+	}
+	if deps.Upload != nil {
+		mux.HandleFunc("POST "+p+"/images/upload-intent", deps.Upload.GalleryUploadIntent)
+		mux.HandleFunc("POST "+p+"/images/upload-complete", deps.Upload.GalleryUploadComplete)
+		mux.HandleFunc("POST "+p+"/profile/me/images/upload-intent", deps.Upload.ProfileUploadIntent)
+		mux.HandleFunc("POST "+p+"/profile/me/images/upload-complete", deps.Upload.ProfileUploadComplete)
 	}
 
 	return httpx.Middleware(cfg.CORSOrigins, mux)

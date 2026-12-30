@@ -25,6 +25,7 @@ import (
 	"github.com/FurZL/ZL-Web/go-edge/internal/ratelimit"
 	"github.com/FurZL/ZL-Web/go-edge/internal/selection"
 	"github.com/FurZL/ZL-Web/go-edge/internal/server"
+	"github.com/FurZL/ZL-Web/go-edge/internal/upload"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -104,6 +105,7 @@ func main() {
 
 		// Stage 5b: First-screen public read-only hotspot cache (does not require SECRET_KEY).
 		pubTTL := time.Duration(cfg.EdgePublicCacheSeconds) * time.Second
+		pubCache := &publicread.TTLCache{TTL: pubTTL, MaxEntries: 256}
 		deps.PublicRead = &publicread.Handler{
 			Repo:         &publicread.PGStore{Pool: pgPool},
 			RedisKV:      &publicread.RedisKV{Client: rdb},
@@ -112,12 +114,17 @@ func main() {
 			DisplayMaxPx: cfg.ImageDisplayMaxPx,
 			ThumbMaxPx:   cfg.ImageThumbMaxPx,
 			CacheTTL:     pubTTL,
-			Cache:        &publicread.TTLCache{TTL: pubTTL, MaxEntries: 256},
+			Cache:        pubCache,
 		}
 		log.Printf("zl-edge: public read-only cache enabled (ttl=%s)", pubTTL)
 
 		if cfg.SecretKey != "" {
-			// Stage 2: Streaming private profile media proxy (when COS is configured).
+			accessVerifier, err := auth.NewAccessVerifier(cfg.SecretKey, cfg.LegacyAccessCutoff, cfg.AccessTokenTTLMinutes)
+			if err != nil {
+				log.Fatalf("zl-edge: access verifier init failed: %v", err)
+			}
+
+			// Stage 2 + Upload pipeline (when COS is configured).
 			if cosClient.Configured() {
 				mediaVerifier, err := media.NewVerifier(cfg.SecretKey)
 				if err != nil {
@@ -131,12 +138,26 @@ func main() {
 					ThumbMaxPx:      cfg.ImageThumbMaxPx,
 					LayoutMaxBlocks: cfg.LayoutMaxBlocks,
 				}
-				log.Printf("zl-edge: profile media streaming proxy enabled (bucket=%s, region=%s)", cfg.COSBucket, cfg.COSRegion)
-			}
-
-			accessVerifier, err := auth.NewAccessVerifier(cfg.SecretKey, cfg.LegacyAccessCutoff, cfg.AccessTokenTTLMinutes)
-			if err != nil {
-				log.Fatalf("zl-edge: access verifier init failed: %v", err)
+				deps.Upload = &upload.Handler{
+					Access:                   accessVerifier,
+					Repo:                     &upload.PGStore{Pool: pgPool},
+					Storage:                  cosClient,
+					StorageProvider:          cfg.StorageProvider,
+					UploadMaxBytes:           cfg.UploadMaxBytes,
+					CompressedUploadMaxBytes: cfg.CompressedUploadMaxBytes,
+					PrivateURLTTLSeconds:     cfg.PrivateURLTTLSeconds,
+					DisplayMaxPx:             cfg.ImageDisplayMaxPx,
+					ThumbMaxPx:               cfg.ImageThumbMaxPx,
+					ImageMaxPixels:           cfg.ImageMaxPixels,
+					OnGalleryUploaded: func() {
+						pubCache.InvalidatePrefix("gallery:list:")
+						pubCache.Delete("club:stats")
+						delCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+						_ = rdb.Del(delCtx, "club:stats:v1").Err()
+						cancel()
+					},
+				}
+				log.Printf("zl-edge: profile media streaming + direct image upload gateway enabled (bucket=%s, region=%s)", cfg.COSBucket, cfg.COSRegion)
 			}
 
 			// Stage 3: Single-connection Redis PSUBSCRIBE fan-out selection sync gateway.

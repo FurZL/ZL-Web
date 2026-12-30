@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { request } from '@/api/client'
+import { useAuthStore } from '@/stores/auth'
+import { formatFileSize, prepareImageUpload } from '@/utils/imageCompress'
 import type { UploadIntent } from '@/types'
 
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits<{ close: []; uploaded: [] }>()
 
+const auth = useAuthStore()
 const mode = ref<'file' | 'url'>('file')
 const file = ref<File | null>(null)
 const filePreview = ref('')
 const externalUrl = ref('')
 const externalPreviewError = ref(false)
 const description = ref('')
+const preserveLossless = ref(false)
 const uploading = ref(false)
+const uploadPhase = ref<'idle' | 'compressing' | 'uploading'>('idle')
 const uploadError = ref('')
 
 function revokePreview() {
@@ -41,6 +46,8 @@ function resetUpload() {
   externalUrl.value = ''
   externalPreviewError.value = false
   description.value = ''
+  preserveLossless.value = false
+  uploadPhase.value = 'idle'
   uploadError.value = ''
 }
 
@@ -73,6 +80,15 @@ function onFileChange(e: Event) {
   filePreview.value = URL.createObjectURL(f)
 }
 
+async function putBlobToCos(url: string, blob: Blob, contentType: string): Promise<boolean> {
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    body: blob,
+  })
+  return res.ok
+}
+
 async function doUpload() {
   if (mode.value === 'url') {
     const cleaned = externalUrl.value.trim()
@@ -85,6 +101,7 @@ async function doUpload() {
       return
     }
     uploading.value = true
+    uploadPhase.value = 'uploading'
     uploadError.value = ''
     try {
       await request({
@@ -101,6 +118,7 @@ async function doUpload() {
       uploadError.value = e instanceof Error ? e.message : '添加失败'
     } finally {
       uploading.value = false
+      uploadPhase.value = 'idle'
     }
     return
   }
@@ -110,29 +128,54 @@ async function doUpload() {
     return
   }
   uploading.value = true
+  uploadPhase.value = 'compressing'
   uploadError.value = ''
   try {
+    const useLossless = auth.canUploadLossless && preserveLossless.value
+    const prepared = await prepareImageUpload(file.value, {
+      purpose: 'profile',
+      lossless: useLossless,
+    })
+
+    uploadPhase.value = 'uploading'
     const intent = await request<UploadIntent>({
       method: 'POST',
       url: '/profile/me/images/upload-intent',
-      data: { filename: file.value.name, mime_type: file.value.type || 'image/jpeg', size_bytes: file.value.size },
+      data: {
+        filename: prepared.mainFilename,
+        mime_type: prepared.mainMime,
+        size_bytes: prepared.mainBytes,
+        lossless: useLossless,
+        thumb_size_bytes: prepared.thumbBlob?.size,
+      },
     })
-    const putRes = await fetch(intent.upload_url, {
-      method: 'PUT',
-      headers: { 'Content-Type': file.value.type || 'image/jpeg' },
-      body: file.value,
-    })
-    if (!putRes.ok) {
-      throw new Error(`对象存储上传失败 (${putRes.status})`)
+
+    const mainOk = await putBlobToCos(intent.upload_url, prepared.mainBlob, prepared.mainMime)
+    if (!mainOk) {
+      throw new Error('对象存储上传失败，请稍后重试')
     }
+
+    let thumbUploaded = false
+    if (prepared.clientProcessed && prepared.thumbBlob && intent.thumb_upload_url) {
+      try {
+        thumbUploaded = await putBlobToCos(intent.thumb_upload_url, prepared.thumbBlob, 'image/webp')
+      } catch {
+        thumbUploaded = false
+      }
+    }
+
     await request({
       method: 'POST',
       url: '/profile/me/images/upload-complete',
       data: {
         bucket: intent.bucket,
         object_key: intent.object_key,
-        original_name: file.value.name,
+        original_name: prepared.mainFilename,
         description: description.value || null,
+        lossless: useLossless,
+        client_processed: thumbUploaded,
+        width: prepared.width,
+        height: prepared.height,
       },
     })
     emit('uploaded')
@@ -141,6 +184,7 @@ async function doUpload() {
     uploadError.value = e instanceof Error ? e.message : '上传失败'
   } finally {
     uploading.value = false
+    uploadPhase.value = 'idle'
   }
 }
 </script>
@@ -186,6 +230,7 @@ async function doUpload() {
           <template v-if="file">
             <img :src="filePreview" alt="预览" class="max-h-40 mx-auto rounded-lg object-contain" />
             <p class="mt-3 text-sm text-ink">{{ file.name }}</p>
+            <p class="mt-1 text-xs text-faint">{{ formatFileSize(file.size) }}</p>
           </template>
           <template v-else>
             <div class="w-12 h-12 mx-auto rounded-full bg-primary-50 flex items-center justify-center text-2xl text-primary">＋</div>
@@ -194,7 +239,26 @@ async function doUpload() {
           </template>
         </label>
 
-        <div v-else class="mt-4 space-y-3">
+        <div v-if="mode === 'file' && auth.canUploadLossless" class="mt-3 rounded-2xl border-2 border-[#C4D6D0] bg-cream/65 px-3.5 py-2.5">
+          <label class="flex items-start gap-2.5 cursor-pointer select-none">
+            <input v-model="preserveLossless" type="checkbox" class="mt-0.5" :disabled="uploading" />
+            <span class="flex-1 text-xs leading-relaxed">
+              <span class="font-bold text-ink">保留无损原图</span>
+              <span class="block text-faint mt-0.5">
+                {{
+                  preserveLossless
+                    ? '将直传原始文件，同时在本地生成小体积缩略图。'
+                    : '默认在本地按原格式轻度压缩并生成缩略图，节省流量与存储空间。'
+                }}
+              </span>
+            </span>
+          </label>
+        </div>
+        <p v-else-if="mode === 'file'" class="mt-2.5 text-xs text-faint">
+          上传前将在本地按原格式轻度压缩（不改变文件格式）并生成缩略图。
+        </p>
+
+        <div v-if="mode === 'url'" class="mt-4 space-y-3">
           <div>
             <label class="label">外部图片 HTTPS 链接</label>
             <input
@@ -231,7 +295,17 @@ async function doUpload() {
         <div class="mt-6 flex gap-3">
           <button class="btn-ghost flex-1" :disabled="uploading" @click="emit('close')">取消</button>
           <button class="btn-primary flex-1" :disabled="uploading" @click="doUpload">
-            {{ uploading ? (mode === 'url' ? '保存中…' : '上传中…') : (mode === 'url' ? '确认添加' : '确认上传') }}
+            {{
+              uploading
+                ? mode === 'url'
+                  ? '保存中…'
+                  : uploadPhase === 'compressing'
+                    ? '本地压缩中…'
+                    : '上传中…'
+                : mode === 'url'
+                  ? '确认添加'
+                  : '确认上传'
+            }}
           </button>
         </div>
       </div>

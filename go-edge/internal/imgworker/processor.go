@@ -25,12 +25,16 @@ var ErrDecompressionBomb = errors.New("image exceeds maximum allowed pixel count
 
 // Processor decodes, resizes, WebP-encodes, and uploads derived images to COS.
 type Processor struct {
-	COS            cos.ObjectStore
-	DisplayMaxPx   int
-	ThumbMaxPx     int
-	Quality        int
-	MaxPixels      int64
-	UploadMaxBytes int64
+	COS                cos.ObjectStore
+	DisplayMaxPx       int
+	ThumbMaxPx         int
+	DisplayEncodeMaxPx int
+	ThumbEncodeMaxPx   int
+	Quality            int
+	DisplayQuality     int
+	ThumbQuality       int
+	MaxPixels          int64
+	UploadMaxBytes     int64
 }
 
 // DeriveDisplayKey delegates to cos.DeriveDisplayKey.
@@ -123,24 +127,40 @@ func toOpaqueRGBA(src image.Image) *image.RGBA {
 // ProcessGallery downloads a public gallery original, generates display + thumb
 // WebP variants, and uploads both to COS.
 func (p *Processor) ProcessGallery(ctx context.Context, bucket, objectKey string) (int, int, error) {
-	displayPx := p.DisplayMaxPx
-	if displayPx <= 0 {
-		displayPx = 2000
+	displayKeyPx := p.DisplayMaxPx
+	if displayKeyPx <= 0 {
+		displayKeyPx = 2000
 	}
-	thumbPx := p.ThumbMaxPx
-	if thumbPx <= 0 {
-		thumbPx = 800
+	thumbKeyPx := p.ThumbMaxPx
+	if thumbKeyPx <= 0 {
+		thumbKeyPx = 800
+	}
+	displayEncodePx := p.DisplayEncodeMaxPx
+	if displayEncodePx <= 0 {
+		displayEncodePx = displayKeyPx
+	}
+	thumbEncodePx := p.ThumbEncodeMaxPx
+	if thumbEncodePx <= 0 {
+		thumbEncodePx = thumbKeyPx
 	}
 	quality := p.Quality
 	if quality <= 0 {
 		quality = 85
 	}
+	displayQ := p.DisplayQuality
+	if displayQ <= 0 {
+		displayQ = quality
+	}
+	thumbQ := p.ThumbQuality
+	if thumbQ <= 0 {
+		thumbQ = quality
+	}
 
-	displayKey, err := DeriveDisplayKey(objectKey, displayPx)
+	displayKey, err := DeriveDisplayKey(objectKey, displayKeyPx)
 	if err != nil {
 		return 0, 0, err
 	}
-	thumbKey, err := DeriveThumbKey(objectKey, thumbPx)
+	thumbKey, err := DeriveThumbKey(objectKey, thumbKeyPx)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -155,13 +175,13 @@ func (p *Processor) ProcessGallery(ctx context.Context, bucket, objectKey string
 	}
 	raw = nil // release original bytes early before allocating scaled variants
 
-	displayImg := Resize(img, displayPx)
-	displayBytes, err := EncodeWebP(displayImg, quality)
+	displayImg := Resize(img, displayEncodePx)
+	displayBytes, err := EncodeWebP(displayImg, displayQ)
 	if err != nil {
 		return 0, 0, err
 	}
-	thumbImg := Resize(img, thumbPx)
-	thumbBytes, err := EncodeWebP(thumbImg, quality)
+	thumbImg := Resize(img, thumbEncodePx)
+	thumbBytes, err := EncodeWebP(thumbImg, thumbQ)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -178,16 +198,24 @@ func (p *Processor) ProcessGallery(ctx context.Context, bucket, objectKey string
 // ProcessProfile downloads a private profile original, generates its WebP
 // thumbnail, and uploads it to COS with private, no-store cache headers.
 func (p *Processor) ProcessProfile(ctx context.Context, bucket, objectKey string) (int, int, error) {
-	thumbPx := p.ThumbMaxPx
-	if thumbPx <= 0 {
-		thumbPx = 800
+	thumbKeyPx := p.ThumbMaxPx
+	if thumbKeyPx <= 0 {
+		thumbKeyPx = 800
+	}
+	thumbEncodePx := p.ThumbEncodeMaxPx
+	if thumbEncodePx <= 0 {
+		thumbEncodePx = thumbKeyPx
 	}
 	quality := p.Quality
 	if quality <= 0 {
 		quality = 85
 	}
+	thumbQ := p.ThumbQuality
+	if thumbQ <= 0 {
+		thumbQ = quality
+	}
 
-	thumbKey, err := DeriveProfileThumbKey(objectKey, thumbPx)
+	thumbKey, err := DeriveProfileThumbKey(objectKey, thumbKeyPx)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -202,8 +230,8 @@ func (p *Processor) ProcessProfile(ctx context.Context, bucket, objectKey string
 	}
 	raw = nil
 
-	thumbImg := Resize(img, thumbPx)
-	thumbBytes, err := EncodeWebP(thumbImg, quality)
+	thumbImg := Resize(img, thumbEncodePx)
+	thumbBytes, err := EncodeWebP(thumbImg, thumbQ)
 	if err != nil {
 		return 0, 0, err
 	}

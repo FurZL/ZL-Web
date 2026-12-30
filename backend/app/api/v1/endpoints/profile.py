@@ -349,6 +349,8 @@ async def upload_intent(
             filename=body.filename,
             mime_type=body.mime_type,
             size_bytes=body.size_bytes,
+            lossless=body.lossless,
+            thumb_size_bytes=body.thumb_size_bytes,
         )
     except ImageError as exc:
         raise error_to_http(exc)
@@ -369,6 +371,10 @@ async def upload_complete(
             bucket=body.bucket,
             original_name=body.original_name or body.object_key.rsplit("/", 1)[-1],
             description=body.description,
+            lossless=body.lossless,
+            client_processed=body.client_processed,
+            width=body.width,
+            height=body.height,
         )
     except ImageError as exc:
         raise error_to_http(exc)

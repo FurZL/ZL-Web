@@ -33,10 +33,27 @@ type Fetcher interface {
 	OpenStream(ctx context.Context, bucket, objectKey string) (*Stream, error)
 }
 
+// ObjectHead holds metadata returned by a COS HEAD request.
+type ObjectHead struct {
+	Exists      bool
+	SizeBytes   int64
+	ContentType string
+}
+
 // ObjectStore supports bounded downloads and signed uploads for background workers.
 type ObjectStore interface {
 	GetBytes(ctx context.Context, bucket, objectKey string, maxBytes int64) ([]byte, error)
 	PutBytes(ctx context.Context, bucket, objectKey string, data []byte, contentType string) error
+}
+
+// UploadStorage supports presigned direct PUTs, HEAD verification, and Range
+// header sniffing for client-compressed upload endpoints.
+type UploadStorage interface {
+	DefaultBucket() string
+	PublicURL(bucket, objectKey string) string
+	PresignPut(bucket, objectKey, contentType string, expiresIn int) (string, error)
+	HeadObject(ctx context.Context, bucket, objectKey string) (ObjectHead, error)
+	GetHeadBytes(ctx context.Context, bucket, objectKey string, maxBytes int) ([]byte, error)
 }
 
 // Client performs signed COS V5 HTTPS streaming GET requests.
@@ -262,6 +279,203 @@ func (c *Client) PutBytes(ctx context.Context, bucket, objectKey string, data []
 		return fmt.Errorf("cos put unexpected status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// DefaultBucket returns the configured COS bucket name.
+func (c *Client) DefaultBucket() string {
+	if c == nil {
+		return ""
+	}
+	return c.Bucket
+}
+
+// PresignPut generates a Tencent Cloud COS V5 presigned PUT URL signing
+// Content-Type and Host, byte-for-byte compatible with qcloud_cos
+// CosS3Client.get_presigned_url(Method="PUT", Headers={"Content-Type": ...}).
+func (c *Client) PresignPut(bucket, objectKey, contentType string, expiresIn int) (string, error) {
+	if !c.Configured() && c.EndpointOverride == "" {
+		return "", errors.New("cos client not configured")
+	}
+	resolvedBucket := strings.TrimSpace(bucket)
+	if resolvedBucket == "" {
+		resolvedBucket = c.Bucket
+	}
+	if expiresIn <= 0 {
+		expiresIn = 900
+	}
+
+	physKey := c.PhysicalKey(objectKey)
+	uriPath := "/" + physKey
+	host := fmt.Sprintf("%s.cos.%s.myqcloud.com", resolvedBucket, c.Region)
+	baseURL := fmt.Sprintf("https://%s%s", host, encodePathSegments(uriPath))
+	if c.EndpointOverride != "" {
+		baseURL = strings.TrimRight(c.EndpointOverride, "/") + encodePathSegments(uriPath)
+		if u, err := url.Parse(baseURL); err == nil && u.Host != "" {
+			host = u.Host
+		}
+	}
+
+	nowFn := c.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	now := nowFn().Unix()
+	keyTime := fmt.Sprintf("%d;%d", now-60, now+int64(expiresIn))
+
+	authStr := SignRequest(
+		c.SecretID,
+		c.SecretKey,
+		http.MethodPut,
+		uriPath,
+		map[string]string{
+			"content-type": contentType,
+			"host":         host,
+		},
+		keyTime,
+	)
+	// Query-string form encodes ';' as '%3B' identical to qcloud_cos.
+	queryAuth := strings.ReplaceAll(authStr, ";", "%3B")
+	return baseURL + "?" + queryAuth, nil
+}
+
+// HeadObject performs a signed COS V5 HEAD request to verify existence and size.
+func (c *Client) HeadObject(ctx context.Context, bucket, objectKey string) (ObjectHead, error) {
+	if !c.Configured() && c.EndpointOverride == "" {
+		return ObjectHead{}, errors.New("cos client not configured")
+	}
+	resolvedBucket := strings.TrimSpace(bucket)
+	if resolvedBucket == "" {
+		resolvedBucket = c.Bucket
+	}
+
+	physKey := c.PhysicalKey(objectKey)
+	uriPath := "/" + physKey
+	host := fmt.Sprintf("%s.cos.%s.myqcloud.com", resolvedBucket, c.Region)
+	rawURL := fmt.Sprintf("https://%s%s", host, encodePathSegments(uriPath))
+	if c.EndpointOverride != "" {
+		rawURL = strings.TrimRight(c.EndpointOverride, "/") + encodePathSegments(uriPath)
+		if u, err := url.Parse(rawURL); err == nil && u.Host != "" {
+			host = u.Host
+		}
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
+	if err != nil {
+		return ObjectHead{}, err
+	}
+	req.Host = host
+
+	nowFn := c.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	now := nowFn().Unix()
+	keyTime := fmt.Sprintf("%d;%d", now-60, now+300)
+	if c.SecretID != "" && c.SecretKey != "" {
+		req.Header.Set("Authorization", SignRequest(
+			c.SecretID,
+			c.SecretKey,
+			http.MethodHead,
+			uriPath,
+			map[string]string{"host": strings.ToLower(host)},
+			keyTime,
+		))
+	}
+
+	httpClient := c.HTTPClient
+	if httpClient == nil {
+		httpClient = http.DefaultClient
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return ObjectHead{}, err
+	}
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+		_ = resp.Body.Close()
+	}()
+
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusForbidden {
+		return ObjectHead{Exists: false}, nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ObjectHead{}, fmt.Errorf("cos head unexpected status %d", resp.StatusCode)
+	}
+	size := resp.ContentLength
+	if size < 0 {
+		if parsed, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("Content-Length")), 10, 64); err == nil {
+			size = parsed
+		}
+	}
+	return ObjectHead{
+		Exists:      true,
+		SizeBytes:   size,
+		ContentType: strings.TrimSpace(resp.Header.Get("Content-Type")),
+	}, nil
+}
+
+// GetHeadBytes fetches at most the first maxBytes of a COS object using a
+// Range GET request for magic-byte MIME verification without downloading the body.
+func (c *Client) GetHeadBytes(ctx context.Context, bucket, objectKey string, maxBytes int) ([]byte, error) {
+	if !c.Configured() && c.EndpointOverride == "" {
+		return nil, errors.New("cos client not configured")
+	}
+	if maxBytes <= 0 {
+		maxBytes = 512
+	}
+	resolvedBucket := strings.TrimSpace(bucket)
+	if resolvedBucket == "" {
+		resolvedBucket = c.Bucket
+	}
+
+	physKey := c.PhysicalKey(objectKey)
+	uriPath := "/" + physKey
+	host := fmt.Sprintf("%s.cos.%s.myqcloud.com", resolvedBucket, c.Region)
+	rawURL := fmt.Sprintf("https://%s%s", host, encodePathSegments(uriPath))
+	if c.EndpointOverride != "" {
+		rawURL = strings.TrimRight(c.EndpointOverride, "/") + encodePathSegments(uriPath)
+		if u, err := url.Parse(rawURL); err == nil && u.Host != "" {
+			host = u.Host
+		}
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Host = host
+	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", maxBytes-1))
+
+	nowFn := c.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	now := nowFn().Unix()
+	keyTime := fmt.Sprintf("%d;%d", now-60, now+300)
+	if c.SecretID != "" && c.SecretKey != "" {
+		req.Header.Set("Authorization", SignGet(c.SecretID, c.SecretKey, host, uriPath, keyTime))
+	}
+
+	httpClient := c.HTTPClient
+	if httpClient == nil {
+		httpClient = http.DefaultClient
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+	}()
+
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+		return nil, ErrNotFound
+	}
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+		return nil, fmt.Errorf("cos range get unexpected status %d", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)))
 }
 
 // SignGet computes the Tencent Cloud COS XML API V5 Authorization header

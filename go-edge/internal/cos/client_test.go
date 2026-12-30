@@ -120,3 +120,44 @@ func TestPutBytesSignsHeadersAndCacheControl(t *testing.T) {
 		t.Fatalf("private object must use private, no-store, got %q", seenCC)
 	}
 }
+
+func TestPresignPutHeadAndGetHeadBytes(t *testing.T) {
+	var seenRange, seenMethod string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenMethod = r.Method
+		seenRange = r.Header.Get("Range")
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Type", "image/webp")
+			w.Header().Set("Content-Length", "12345")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write([]byte("RIFF\x24\x00\x00\x00WEBPextra"))
+	}))
+	defer srv.Close()
+
+	c := cos.NewClient("AKIDTEST", "KEYTEST", "ap-shanghai", "my-bucket-123", "")
+	c.Now = func() time.Time { return time.Unix(1798652415, 0) }
+
+	// Official qcloud_cos parity check for fixed timestamp 1798652415 (keyTime 1798652355;1798653315)
+	presigned, err := c.PresignPut("my-bucket-123", "public/gallery/original/2026/12/tok", "image/webp", 900)
+	if err != nil {
+		t.Fatalf("PresignPut failed: %v", err)
+	}
+	wantExact := "https://my-bucket-123.cos.ap-shanghai.myqcloud.com/public/gallery/original/2026/12/tok?q-sign-algorithm=sha1&q-ak=AKIDTEST&q-sign-time=1798652355%3B1798653315&q-key-time=1798652355%3B1798653315&q-header-list=content-type%3Bhost&q-url-param-list=&q-signature=2e686d4dfc90d741d743f4d84b513bddf7c131c2"
+	if presigned != wantExact {
+		t.Fatalf("PresignPut mismatch against official qcloud_cos:\n got: %s\nwant: %s", presigned, wantExact)
+	}
+
+	c.EndpointOverride = srv.URL
+	head, err := c.HeadObject(context.Background(), "my-bucket-123", "public/gallery/original/2026/12/tok")
+	if err != nil || !head.Exists || head.SizeBytes != 12345 || head.ContentType != "image/webp" || seenMethod != http.MethodHead {
+		t.Fatalf("HeadObject mismatch: head=%+v err=%v method=%s", head, err, seenMethod)
+	}
+
+	raw, err := c.GetHeadBytes(context.Background(), "my-bucket-123", "public/gallery/original/2026/12/tok", 12)
+	if err != nil || string(raw) != "RIFF\x24\x00\x00\x00WEBP" || seenRange != "bytes=0-11" {
+		t.Fatalf("GetHeadBytes mismatch: raw=%q range=%q err=%v", string(raw), seenRange, err)
+	}
+}

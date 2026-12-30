@@ -130,3 +130,27 @@ func (c *TTLCache) evictExpiredLocked(now time.Time) {
 		}
 	}
 }
+
+// Delete removes a single cached entry immediately (e.g. after a local write).
+func (c *TTLCache) Delete(key string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	delete(c.entries, key)
+	c.mu.Unlock()
+}
+
+// InvalidatePrefix removes all cached entries whose keys start with prefix.
+func (c *TTLCache) InvalidatePrefix(prefix string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	for k := range c.entries {
+		if len(k) >= len(prefix) && k[:len(prefix)] == prefix {
+			delete(c.entries, k)
+		}
+	}
+	c.mu.Unlock()
+}

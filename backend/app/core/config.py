@@ -161,11 +161,22 @@ class Settings(BaseSettings):
 
     # 上传
     upload_max_bytes: int = Field(default=52_428_800, alias="UPLOAD_MAX_BYTES")
+    compressed_upload_max_bytes: int = Field(
+        default=15_728_640, alias="COMPRESSED_UPLOAD_MAX_BYTES"
+    )  # 默认轻度压缩模式上限 15MB；无损原图（仅摄影师/管理）使用 upload_max_bytes
 
-    # 图片处理（后台任务）
+    # 图片处理（后台兜底任务；键名仍沿用 display_{image_display_max_px}.webp / thumb_{image_thumb_max_px}.webp 以兼容历史老图）
     image_display_max_px: int = Field(default=2000, alias="IMAGE_DISPLAY_MAX_PX")
     image_thumb_max_px: int = Field(default=800, alias="IMAGE_THUMB_MAX_PX")
+    image_display_encode_max_px: int = Field(
+        default=1600, alias="IMAGE_DISPLAY_ENCODE_MAX_PX"
+    )
+    image_thumb_encode_max_px: int = Field(
+        default=640, alias="IMAGE_THUMB_ENCODE_MAX_PX"
+    )
     image_quality: int = Field(default=85, alias="IMAGE_QUALITY")
+    image_display_quality: int = Field(default=78, alias="IMAGE_DISPLAY_QUALITY")
+    image_thumb_quality: int = Field(default=74, alias="IMAGE_THUMB_QUALITY")
     image_max_pixels: int = Field(
         default=40_000_000, alias="IMAGE_MAX_PIXELS"
     )  # 防解压炸弹（约 40MP）
