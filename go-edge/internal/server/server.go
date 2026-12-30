@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/FurZL/ZL-Web/go-edge/internal/apprelease"
@@ -11,10 +12,12 @@ import (
 	"github.com/FurZL/ZL-Web/go-edge/internal/config"
 	"github.com/FurZL/ZL-Web/go-edge/internal/httpx"
 	"github.com/FurZL/ZL-Web/go-edge/internal/media"
+	"github.com/FurZL/ZL-Web/go-edge/internal/preselection"
+	"github.com/FurZL/ZL-Web/go-edge/internal/publicread"
 	"github.com/FurZL/ZL-Web/go-edge/internal/selection"
 )
 
-// Pinger checks downstream connectivity for /readyz.
+// Pinger checks downstream connectivity for /readyz and /api/v1/ready.
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
@@ -25,11 +28,13 @@ type Dependencies struct {
 	AppRelease   *apprelease.Handler
 	ProfileMedia *media.Handler
 	Selection    *selection.Handler
+	Preselection *preselection.Handler
+	PublicRead   *publicread.Handler
 	RedisPing    Pinger
 	DBPing       Pinger
 }
 
-// New builds the HTTP handler with Phase 1 + Phase 2 routes and CORS/Request-ID middleware.
+// New builds the HTTP handler with Stages 1–5 routes and CORS/Request-ID middleware.
 func New(cfg config.Config, deps Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	p := cfg.APIV1Prefix
@@ -78,6 +83,44 @@ func New(cfg config.Config, deps Dependencies) http.Handler {
 		httpx.WriteRawJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
+	// Mirrors backend/app/api/v1/endpoints/health.py:/ready (3s concurrent probe).
+	mux.HandleFunc("GET "+p+"/ready", func(w http.ResponseWriter, r *http.Request) {
+		var dbOK, redisOK bool
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if deps.DBPing == nil {
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			dbOK = deps.DBPing.Ping(ctx) == nil
+		}()
+		go func() {
+			defer wg.Done()
+			if deps.RedisPing == nil {
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			redisOK = deps.RedisPing.Ping(ctx) == nil
+		}()
+		wg.Wait()
+
+		statusCode := http.StatusOK
+		state := "ready"
+		if !dbOK || !redisOK {
+			statusCode = http.StatusServiceUnavailable
+			state = "degraded"
+		}
+		httpx.WriteRawJSON(w, statusCode, map[string]any{
+			"status":   state,
+			"database": dbOK,
+			"redis":    redisOK,
+		})
+	})
+
 	if deps.AppRelease != nil {
 		mux.HandleFunc("GET "+p+"/app/release", deps.AppRelease.Get)
 	}
@@ -92,6 +135,23 @@ func New(cfg config.Config, deps Dependencies) http.Handler {
 		mux.HandleFunc("GET "+p+"/educlient/preselection/selection/{term}", deps.Selection.Get)
 		mux.HandleFunc("PUT "+p+"/educlient/preselection/selection/{term}", deps.Selection.Put)
 		mux.HandleFunc("DELETE "+p+"/educlient/preselection/selection/{term}", deps.Selection.Delete)
+	}
+	if deps.Preselection != nil {
+		mux.HandleFunc("GET "+p+"/educlient/preselection/notices", deps.Preselection.Notices)
+		mux.HandleFunc("GET "+p+"/educlient/preselection/catalog/{term}", deps.Preselection.Catalog)
+	}
+	if deps.PublicRead != nil {
+		mux.HandleFunc("GET "+p+"/site/public-config", deps.PublicRead.PublicConfig)
+		mux.HandleFunc("GET "+p+"/site/footer", deps.PublicRead.Footer)
+		mux.HandleFunc("GET "+p+"/site/legal", deps.PublicRead.Legal)
+		mux.HandleFunc("GET "+p+"/club/intro", deps.PublicRead.ClubIntro)
+		mux.HandleFunc("GET "+p+"/club/stats", deps.PublicRead.ClubStats)
+		mux.HandleFunc("GET "+p+"/announcements/published", deps.PublicRead.PublishedAnnouncements)
+		mux.HandleFunc("GET "+p+"/pages/{slug}", deps.PublicRead.PublishedPage)
+		// Exact-match {$} prevents subtree capture of /images/{id}/download etc.
+		mux.HandleFunc("GET "+p+"/images/{$}", deps.PublicRead.ListImages)
+		mux.HandleFunc("GET "+p+"/images", deps.PublicRead.ListImages)
+		mux.HandleFunc("GET "+p+"/images/{image_id}", deps.PublicRead.GetImage)
 	}
 
 	return httpx.Middleware(cfg.CORSOrigins, mux)

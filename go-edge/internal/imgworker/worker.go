@@ -7,17 +7,21 @@ import (
 	"time"
 )
 
-// Runner coordinates concurrent worker goroutines polling image_processing_jobs.
+// Runner coordinates concurrent worker goroutines polling image_processing_jobs
+// and an optional periodic lightweight patrol for orphaned unfinished images.
 type Runner struct {
 	Store             JobStore
+	Reconciler        OrphanReconciler
 	Processor         *Processor
 	Concurrency       int
 	PollInterval      time.Duration
 	HeartbeatInterval time.Duration
+	ReconcileInterval time.Duration
+	ReconcileGrace    time.Duration
 }
 
-// Run launches Concurrency workers and blocks until ctx is cancelled and all
-// in-flight jobs finish draining.
+// Run launches Concurrency workers (plus an optional periodic orphan patrol)
+// and blocks until ctx is cancelled and all in-flight jobs finish draining.
 func (r *Runner) Run(ctx context.Context) {
 	n := r.Concurrency
 	if n < 1 {
@@ -31,7 +35,43 @@ func (r *Runner) Run(ctx context.Context) {
 			r.loop(ctx, id)
 		}(i)
 	}
+	if r.Reconciler != nil && r.ReconcileInterval > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r.reconcileLoop(ctx)
+		}()
+	}
 	wg.Wait()
+}
+
+func (r *Runner) reconcileLoop(ctx context.Context) {
+	grace := r.ReconcileGrace
+	if grace <= 0 {
+		grace = 5 * time.Minute
+	}
+	ticker := time.NewTicker(r.ReconcileInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			qCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			inserted, err := r.Reconciler.ReconcileOrphanedJobs(qCtx, grace)
+			cancel()
+			if err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				log.Printf("zl-image-worker: patrol reconcile error: %v", err)
+				continue
+			}
+			if inserted > 0 {
+				log.Printf("zl-image-worker: patrol reconciled %d orphaned image job(s)", inserted)
+			}
+		}
+	}
 }
 
 func (r *Runner) loop(ctx context.Context, workerID int) {

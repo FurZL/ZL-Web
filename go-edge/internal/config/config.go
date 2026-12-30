@@ -25,18 +25,23 @@ type Config struct {
 	// Auth & COS / Private Profile Media / Selection settings (Stages 2 & 3)
 	LegacyAccessCutoff    int64
 	AccessTokenTTLMinutes int
-	COSSecretID           string
-	COSSecretKey     string
-	COSRegion        string
-	COSBucket        string
-	COSDevPrefix     string
-	UploadMaxBytes         int64
-	ImageDisplayMaxPx      int
-	ImageThumbMaxPx        int
-	ImageQuality           int
-	ImageMaxPixels         int64
-	ImageWorkerConcurrency int
-	LayoutMaxBlocks        int
+	COSSecretID               string
+	COSSecretKey              string
+	COSRegion                 string
+	COSBucket                 string
+	COSDevPrefix              string
+	PublicAssetBaseURL        string
+	UploadMaxBytes            int64
+	ImageDisplayMaxPx         int
+	ImageThumbMaxPx           int
+	ImageQuality              int
+	ImageMaxPixels                  int64
+	ImageWorkerConcurrency          int
+	ImageWorkerReconcileIntervalSec int
+	ImageWorkerReconcileGraceSec    int
+	LayoutMaxBlocks                 int
+	EdgePublicCacheSeconds    int
+	EdgeCatalogMetaTTLSeconds int
 }
 
 // Load reads settings from environment variables with safe defaults matching
@@ -66,18 +71,23 @@ func Load() Config {
 
 		LegacyAccessCutoff:    envInt64("LEGACY_ACCESS_TOKEN_ISSUED_BEFORE", 0),
 		AccessTokenTTLMinutes: envInt("ACCESS_TOKEN_TTL_MINUTES", 15),
-		COSSecretID:           strings.TrimSpace(os.Getenv("COS_SECRET_ID")),
-		COSSecretKey:    strings.TrimSpace(os.Getenv("COS_SECRET_KEY")),
-		COSRegion:       strings.TrimSpace(os.Getenv("COS_REGION")),
-		COSBucket:       strings.TrimSpace(os.Getenv("COS_BUCKET")),
-		COSDevPrefix:    strings.Trim(strings.TrimSpace(os.Getenv("COS_DEV_PREFIX")), "/"),
-		UploadMaxBytes:         envInt64("UPLOAD_MAX_BYTES", 52_428_800),
-		ImageDisplayMaxPx:      envInt("IMAGE_DISPLAY_MAX_PX", 2000),
-		ImageThumbMaxPx:        envInt("IMAGE_THUMB_MAX_PX", 800),
-		ImageQuality:           envInt("IMAGE_QUALITY", 85),
-		ImageMaxPixels:         envInt64("IMAGE_MAX_PIXELS", 40_000_000),
-		ImageWorkerConcurrency: envInt("IMAGE_WORKER_CONCURRENCY", 2),
-		LayoutMaxBlocks:        envInt("PROFILE_LAYOUT_MAX_BLOCKS", 16),
+		COSSecretID:               strings.TrimSpace(os.Getenv("COS_SECRET_ID")),
+		COSSecretKey:              strings.TrimSpace(os.Getenv("COS_SECRET_KEY")),
+		COSRegion:                 strings.TrimSpace(os.Getenv("COS_REGION")),
+		COSBucket:                 strings.TrimSpace(os.Getenv("COS_BUCKET")),
+		COSDevPrefix:              strings.Trim(strings.TrimSpace(os.Getenv("COS_DEV_PREFIX")), "/"),
+		PublicAssetBaseURL:        strings.TrimRight(envOr("PUBLIC_ASSET_BASE_URL", "https://img.example.com"), "/"),
+		UploadMaxBytes:            envInt64("UPLOAD_MAX_BYTES", 52_428_800),
+		ImageDisplayMaxPx:         envInt("IMAGE_DISPLAY_MAX_PX", 2000),
+		ImageThumbMaxPx:           envInt("IMAGE_THUMB_MAX_PX", 800),
+		ImageQuality:              envInt("IMAGE_QUALITY", 85),
+		ImageMaxPixels:                  envInt64("IMAGE_MAX_PIXELS", 40_000_000),
+		ImageWorkerConcurrency:          envInt("IMAGE_WORKER_CONCURRENCY", 2),
+		ImageWorkerReconcileIntervalSec: envNonNegativeInt("IMAGE_WORKER_RECONCILE_INTERVAL_SECONDS", 600),
+		ImageWorkerReconcileGraceSec:    envInt("IMAGE_WORKER_RECONCILE_GRACE_SECONDS", 300),
+		LayoutMaxBlocks:                 envInt("PROFILE_LAYOUT_MAX_BLOCKS", 16),
+		EdgePublicCacheSeconds:    envInt("EDGE_PUBLIC_CACHE_SECONDS", 15),
+		EdgeCatalogMetaTTLSeconds: envInt("EDGE_CATALOG_META_TTL_SECONDS", 2),
 	}
 }
 
@@ -102,6 +112,15 @@ func envOr(key, fallback string) string {
 func envInt(key string, fallback int) int {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		if parsed, err := strconv.Atoi(v); err == nil && parsed > 0 {
+			return parsed
+		}
+	}
+	return fallback
+}
+
+func envNonNegativeInt(key string, fallback int) int {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		if parsed, err := strconv.Atoi(v); err == nil && parsed >= 0 {
 			return parsed
 		}
 	}

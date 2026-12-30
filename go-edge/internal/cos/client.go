@@ -46,6 +46,7 @@ type Client struct {
 	Region     string
 	Bucket     string
 	DevPrefix  string
+	PublicBase string
 	HTTPClient *http.Client
 	Now        func() time.Time
 	// EndpointOverride allows tests to direct requests to an httptest.Server.
@@ -83,6 +84,21 @@ func (c *Client) PhysicalKey(logicalKey string) string {
 		return cleaned
 	}
 	return c.DevPrefix + "/" + cleaned
+}
+
+// PublicURL builds the public CDN or COS URL matching
+// backend/app/providers/storage/cos.py:CosStorageProvider.public_url().
+func (c *Client) PublicURL(bucket, objectKey string) string {
+	physKey := c.PhysicalKey(objectKey)
+	base := strings.TrimRight(strings.TrimSpace(c.PublicBase), "/")
+	if base != "" && !strings.Contains(base, "example.com") {
+		return base + "/" + physKey
+	}
+	resolvedBucket := strings.TrimSpace(bucket)
+	if resolvedBucket == "" {
+		resolvedBucket = c.Bucket
+	}
+	return fmt.Sprintf("https://%s.cos.%s.myqcloud.com/%s", resolvedBucket, c.Region, physKey)
 }
 
 // OpenStream initiates a signed HTTPS GET to COS and returns the live response stream.

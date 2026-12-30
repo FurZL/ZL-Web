@@ -39,6 +39,12 @@ type JobStore interface {
 	Finish(ctx context.Context, job *ClaimedJob, success bool) error
 }
 
+// OrphanReconciler backfills unfinished images that have remained without an
+// image_processing_jobs row longer than a grace period.
+type OrphanReconciler interface {
+	ReconcileOrphanedJobs(ctx context.Context, olderThan time.Duration) (int64, error)
+}
+
 // PGStore manages image_processing_jobs leases in PostgreSQL identically to
 // backend/app/workers/image_worker.py.
 type PGStore struct {
@@ -304,6 +310,86 @@ func BackoffSeconds(attempts int) int {
 		return 300
 	}
 	return v
+}
+
+const reconcileCandidatesSQL = `
+	SELECT 'gallery' AS kind, i.id AS image_id
+	FROM images i JOIN stored_objects s ON s.id = i.stored_object_id
+	WHERE s.processing_status IN ('pending', 'processing')
+	  AND s.visibility = 'public' AND s.deleted_at IS NULL
+	UNION ALL
+	SELECT 'profile' AS kind, i.id AS image_id
+	FROM profile_images i JOIN stored_objects s ON s.id = i.stored_object_id
+	WHERE s.processing_status IN ('pending', 'processing')
+	  AND s.visibility = 'private' AND s.deleted_at IS NULL
+`
+
+// ReconcileMissingJobs mirrors backend/scripts/reconcile_image_jobs.py:
+// dry-run counts unfinished images missing durable queue rows; apply=true
+// inserts them idempotently with ON CONFLICT DO NOTHING.
+func (s *PGStore) ReconcileMissingJobs(ctx context.Context, apply bool) (int64, error) {
+	if apply {
+		tag, err := s.Pool.Exec(
+			ctx,
+			`INSERT INTO image_processing_jobs (id, kind, image_id, status, attempts)
+			 SELECT gen_random_uuid(), c.kind, c.image_id, 'pending', 0
+			 FROM (`+reconcileCandidatesSQL+`) c
+			 ON CONFLICT (kind, image_id) DO NOTHING`,
+		)
+		if err != nil {
+			return 0, err
+		}
+		return tag.RowsAffected(), nil
+	}
+
+	var count int64
+	err := s.Pool.QueryRow(
+		ctx,
+		`SELECT count(*) FROM (`+reconcileCandidatesSQL+`) c
+		 WHERE NOT EXISTS (
+			SELECT 1 FROM image_processing_jobs j
+			WHERE j.kind = c.kind AND j.image_id = c.image_id
+		 )`,
+	).Scan(&count)
+	return count, err
+}
+
+// ReconcileOrphanedJobs safely backfills pending/processing images that have
+// had no image_processing_jobs row for at least olderThan, avoiding any race
+// with in-flight uploads or active legacy workers.
+func (s *PGStore) ReconcileOrphanedJobs(ctx context.Context, olderThan time.Duration) (int64, error) {
+	if olderThan < 0 {
+		olderThan = 0
+	}
+	cutoff := s.now().Add(-olderThan)
+	tag, err := s.Pool.Exec(
+		ctx,
+		`INSERT INTO image_processing_jobs (id, kind, image_id, status, attempts)
+		 SELECT gen_random_uuid(), c.kind, c.image_id, 'pending', 0
+		 FROM (
+			SELECT 'gallery' AS kind, i.id AS image_id
+			FROM images i JOIN stored_objects s ON s.id = i.stored_object_id
+			WHERE s.processing_status IN ('pending', 'processing')
+			  AND s.visibility = 'public' AND s.deleted_at IS NULL
+			  AND s.updated_at <= $1
+			UNION ALL
+			SELECT 'profile' AS kind, i.id AS image_id
+			FROM profile_images i JOIN stored_objects s ON s.id = i.stored_object_id
+			WHERE s.processing_status IN ('pending', 'processing')
+			  AND s.visibility = 'private' AND s.deleted_at IS NULL
+			  AND s.updated_at <= $1
+		 ) c
+		 WHERE NOT EXISTS (
+			SELECT 1 FROM image_processing_jobs j
+			WHERE j.kind = c.kind AND j.image_id = c.image_id
+		 )
+		 ON CONFLICT (kind, image_id) DO NOTHING`,
+		cutoff,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 func newUUIDv4() (string, error) {

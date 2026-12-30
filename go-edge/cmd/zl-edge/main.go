@@ -1,7 +1,8 @@
 // zl-edge is the lightweight Go edge gateway for Furry ZJUT (啫喱小站).
-// Phase 1: slider captcha (/api/v1/captcha/*) + offline-signed Android release manifests (/api/v1/app/release).
-// Phase 2: 32 KiB zero-buffering streaming private profile media proxy (/api/v1/profile/media/{id}/{variant}).
-// Phase 3: single-connection Redis PSUBSCRIBE fan-out selection sync gateway (/api/v1/educlient/preselection/selection/{term}).
+// Stage 1: slider captcha (/api/v1/captcha/*) + offline-signed Android release manifests (/api/v1/app/release).
+// Stage 2: 32 KiB zero-buffering streaming private profile media proxy (/api/v1/profile/media/{id}/{variant}).
+// Stage 3: single-connection Redis PSUBSCRIBE fan-out selection sync gateway (/api/v1/educlient/preselection/selection/{term}).
+// Stage 5: revision-keyed zero-copy preselection catalog/notices cache + first-screen public read-only hotspot cache.
 package main
 
 import (
@@ -19,6 +20,8 @@ import (
 	"github.com/FurZL/ZL-Web/go-edge/internal/config"
 	"github.com/FurZL/ZL-Web/go-edge/internal/cos"
 	"github.com/FurZL/ZL-Web/go-edge/internal/media"
+	"github.com/FurZL/ZL-Web/go-edge/internal/preselection"
+	"github.com/FurZL/ZL-Web/go-edge/internal/publicread"
 	"github.com/FurZL/ZL-Web/go-edge/internal/ratelimit"
 	"github.com/FurZL/ZL-Web/go-edge/internal/selection"
 	"github.com/FurZL/ZL-Web/go-edge/internal/server"
@@ -77,14 +80,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// Shared PostgreSQL pool for Stage 2 (profile media) and Stage 3 (selection sync).
+	// Shared PostgreSQL pool for Stages 2, 3, and 5.
 	var pgPool *pgxpool.Pool
-	if cfg.DatabaseURL != "" && cfg.SecretKey != "" {
+	if cfg.DatabaseURL != "" {
 		poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 		if err != nil {
 			log.Fatalf("zl-edge: invalid DATABASE_URL: %v", err)
 		}
-		poolCfg.MaxConns = 6
+		poolCfg.MaxConns = 8
 		poolCfg.MinConns = 0
 		poolCfg.MaxConnIdleTime = 2 * time.Minute
 		poolCfg.ConnConfig.ConnectTimeout = 3 * time.Second
@@ -96,41 +99,72 @@ func main() {
 		defer pgPool.Close()
 		deps.DBPing = dbPinger{pool: pgPool}
 
-		// Stage 2: Streaming private profile media proxy (when COS is configured).
 		cosClient := cos.NewClient(cfg.COSSecretID, cfg.COSSecretKey, cfg.COSRegion, cfg.COSBucket, cfg.COSDevPrefix)
-		if cosClient.Configured() {
-			mediaVerifier, err := media.NewVerifier(cfg.SecretKey)
+		cosClient.PublicBase = cfg.PublicAssetBaseURL
+
+		// Stage 5b: First-screen public read-only hotspot cache (does not require SECRET_KEY).
+		pubTTL := time.Duration(cfg.EdgePublicCacheSeconds) * time.Second
+		deps.PublicRead = &publicread.Handler{
+			Repo:         &publicread.PGStore{Pool: pgPool},
+			RedisKV:      &publicread.RedisKV{Client: rdb},
+			Limiter:      limiter,
+			COS:          cosClient,
+			DisplayMaxPx: cfg.ImageDisplayMaxPx,
+			ThumbMaxPx:   cfg.ImageThumbMaxPx,
+			CacheTTL:     pubTTL,
+			Cache:        &publicread.TTLCache{TTL: pubTTL, MaxEntries: 256},
+		}
+		log.Printf("zl-edge: public read-only cache enabled (ttl=%s)", pubTTL)
+
+		if cfg.SecretKey != "" {
+			// Stage 2: Streaming private profile media proxy (when COS is configured).
+			if cosClient.Configured() {
+				mediaVerifier, err := media.NewVerifier(cfg.SecretKey)
+				if err != nil {
+					log.Fatalf("zl-edge: media verifier init failed: %v", err)
+				}
+				deps.ProfileMedia = &media.Handler{
+					Verifier:        mediaVerifier,
+					Repo:            &media.PGStore{Pool: pgPool},
+					COS:             cosClient,
+					UploadMaxBytes:  cfg.UploadMaxBytes,
+					ThumbMaxPx:      cfg.ImageThumbMaxPx,
+					LayoutMaxBlocks: cfg.LayoutMaxBlocks,
+				}
+				log.Printf("zl-edge: profile media streaming proxy enabled (bucket=%s, region=%s)", cfg.COSBucket, cfg.COSRegion)
+			}
+
+			accessVerifier, err := auth.NewAccessVerifier(cfg.SecretKey, cfg.LegacyAccessCutoff, cfg.AccessTokenTTLMinutes)
 			if err != nil {
-				log.Fatalf("zl-edge: media verifier init failed: %v", err)
+				log.Fatalf("zl-edge: access verifier init failed: %v", err)
 			}
-			deps.ProfileMedia = &media.Handler{
-				Verifier:        mediaVerifier,
-				Repo:            &media.PGStore{Pool: pgPool},
-				COS:             cosClient,
-				UploadMaxBytes:  cfg.UploadMaxBytes,
-				ThumbMaxPx:      cfg.ImageThumbMaxPx,
-				LayoutMaxBlocks: cfg.LayoutMaxBlocks,
+
+			// Stage 3: Single-connection Redis PSUBSCRIBE fan-out selection sync gateway.
+			hub := selection.NewFanoutHub(rdb)
+			go hub.Run(ctx)
+
+			deps.Selection = &selection.Handler{
+				Access:  accessVerifier,
+				Repo:    &selection.PGStore{Pool: pgPool, MasterSecret: cfg.SecretKey},
+				Hub:     hub,
+				Limiter: limiter,
 			}
-			log.Printf("zl-edge: profile media streaming proxy enabled (bucket=%s, region=%s)", cfg.COSBucket, cfg.COSRegion)
-		}
+			log.Printf("zl-edge: selection fan-out sync gateway enabled (1 shared Redis PSUBSCRIBE)")
 
-		// Stage 3: Single-connection Redis PSUBSCRIBE fan-out selection sync gateway.
-		accessVerifier, err := auth.NewAccessVerifier(cfg.SecretKey, cfg.LegacyAccessCutoff, cfg.AccessTokenTTLMinutes)
-		if err != nil {
-			log.Fatalf("zl-edge: access verifier init failed: %v", err)
+			// Stage 5a: Revision-keyed zero-copy preselection catalog + notices cache.
+			metaTTL := time.Duration(cfg.EdgeCatalogMetaTTLSeconds) * time.Second
+			deps.Preselection = &preselection.Handler{
+				Access:         accessVerifier,
+				Repo:           &preselection.PGStore{Pool: pgPool},
+				CatalogMetaTTL: metaTTL,
+				NoticesTTL:     5 * time.Second,
+			}
+			log.Printf("zl-edge: preselection zero-copy catalog cache enabled (meta_ttl=%s)", metaTTL)
+		} else {
+			log.Printf("zl-edge: JWT/ticket handlers disabled (requires SECRET_KEY)")
 		}
-		hub := selection.NewFanoutHub(rdb)
-		go hub.Run(ctx)
-
-		deps.Selection = &selection.Handler{
-			Access:  accessVerifier,
-			Repo:    &selection.PGStore{Pool: pgPool, MasterSecret: cfg.SecretKey},
-			Hub:     hub,
-			Limiter: limiter,
-		}
-		log.Printf("zl-edge: selection fan-out sync gateway enabled (1 shared Redis PSUBSCRIBE)")
 	} else {
-		log.Printf("zl-edge: DB-backed handlers disabled (requires DATABASE_URL and SECRET_KEY)")
+		log.Printf("zl-edge: DB-backed handlers disabled (requires DATABASE_URL)")
 	}
 
 	handler := server.New(cfg, deps)

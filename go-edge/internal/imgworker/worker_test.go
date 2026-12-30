@@ -8,7 +8,9 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/FurZL/ZL-Web/go-edge/internal/imgworker"
 	"github.com/gen2brain/webp"
@@ -210,5 +212,41 @@ func TestRunnerExecutesProfileJobAndRetriesFailure(t *testing.T) {
 		if got := imgworker.BackoffSeconds(att); got != want {
 			t.Fatalf("BackoffSeconds(%d)=%d, want %d", att, got, want)
 		}
+	}
+}
+
+type fakeReconciler struct {
+	calls atomic.Int32
+	grace atomic.Int64
+}
+
+func (f *fakeReconciler) ReconcileOrphanedJobs(_ context.Context, olderThan time.Duration) (int64, error) {
+	f.grace.Store(int64(olderThan))
+	if f.calls.Add(1) == 1 {
+		return 2, nil
+	}
+	return 0, nil
+}
+
+func TestRunnerPeriodicOrphanPatrol(t *testing.T) {
+	rec := &fakeReconciler{}
+	runner := &imgworker.Runner{
+		Store:             &fakeJobStore{},
+		Reconciler:        rec,
+		Concurrency:       1,
+		PollInterval:      20 * time.Millisecond,
+		ReconcileInterval: 25 * time.Millisecond,
+		ReconcileGrace:    7 * time.Minute,
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Millisecond)
+	defer cancel()
+	runner.Run(ctx)
+
+	if rec.calls.Load() < 1 {
+		t.Fatalf("expected periodic patrol to invoke ReconcileOrphanedJobs at least once, got %d", rec.calls.Load())
+	}
+	if time.Duration(rec.grace.Load()) != 7*time.Minute {
+		t.Fatalf("expected grace 7m, got %s", time.Duration(rec.grace.Load()))
 	}
 }

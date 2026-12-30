@@ -10,6 +10,7 @@ import (
 	"github.com/FurZL/ZL-Web/go-edge/internal/apprelease"
 	"github.com/FurZL/ZL-Web/go-edge/internal/config"
 	"github.com/FurZL/ZL-Web/go-edge/internal/httpx"
+	"github.com/FurZL/ZL-Web/go-edge/internal/publicread"
 	"github.com/FurZL/ZL-Web/go-edge/internal/server"
 )
 
@@ -62,6 +63,32 @@ func TestCORSAndHealthRoutes(t *testing.T) {
 	hDown.ServeHTTP(rRec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if rRec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503 when redis down, got %d", rRec.Code)
+	}
+
+	// /api/v1/ready returns 200 when both DB & Redis pass, 503 when either fails
+	hReady := server.New(cfg, server.Dependencies{
+		RedisPing: fakePing{},
+		DBPing:    fakePing{},
+	})
+	okRec := httptest.NewRecorder()
+	hReady.ServeHTTP(okRec, httptest.NewRequest(http.MethodGet, "/api/v1/ready", nil))
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /api/v1/ready, got %d: %s", okRec.Code, okRec.Body.String())
+	}
+	degRec := httptest.NewRecorder()
+	hDown.ServeHTTP(degRec, httptest.NewRequest(http.MethodGet, "/api/v1/ready", nil))
+	if degRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 for degraded /api/v1/ready, got %d", degRec.Code)
+	}
+
+	// Subpaths like /api/v1/images/{id}/download must NEVER be swallowed by /images/{$}
+	hPub := server.New(cfg, server.Dependencies{
+		PublicRead: &publicread.Handler{},
+	})
+	dlRec := httptest.NewRecorder()
+	hPub.ServeHTTP(dlRec, httptest.NewRequest(http.MethodGet, "/api/v1/images/11111111-2222-3333-4444-555555555555/download", nil))
+	if dlRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for /images/{id}/download in zl-edge, got %d", dlRec.Code)
 	}
 }
 

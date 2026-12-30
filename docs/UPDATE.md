@@ -31,13 +31,14 @@
 
 ### 2026-12
 
-- **2026-12-31 · Go 边缘网关与独立图片 Worker 阶段 1～4 全部完成（`trans-golang` 分支）**：
+- **2026-12-31 · Go 边缘网关与独立图片 Worker 阶段 1～5 全部完成（`trans-golang` 分支）**：
   - 新增零 CGO 单模块 `go-edge/`，编译产出两个独立静态二进制（均直接复用 `/etc/furry-zjut/api.env`，服务器零运行期依赖）：
     - **阶段 1（`zl-edge`）**：100% 协议兼容实现 `GET /api/v1/captcha/challenge`、`POST /api/v1/captcha/verify`（纯 Go 滑块拼图渲染 + 共享 Redis 键，与 Python 登录/注册/OTP 互通）、`GET /api/v1/app/release`（`mtime+size` 内存热缓存，原文零改动保 `ML-DSA-65` 验签）及 `/healthz`、`/readyz`。
     - **阶段 2（`zl-edge`）**：实现 `GET /api/v1/profile/media/{image_id}/{variant}` 私有相册 **32 KiB 零缓冲流式代理**（HKDF-SHA512 `jwt:profile_media` 双轨验签 + PostgreSQL 单次 JOIN 权限与公开布局白名单核对 + 纯 Go 腾讯云 COS V5 签名直连流式透传 + 512B 魔数嗅探），替代 Python 整包读入内存模式。
     - **阶段 3（`zl-edge`）**：实现 `GET/PUT/DELETE /api/v1/educlient/preselection/selection/{term}` 选课实时同步长轮询网关，以**单条共享 Redis `PSUBSCRIBE course-selection:*` 连接 + 内存广播扇出**替代每连接 1 条 Redis 连接，支持双向 `AES-256-GCM + AAD` 密文互通、PG 行锁串行与按用户限流/并发保护（单用户 8 / 总计 2000）。
-    - **阶段 4（`zl-image-worker`）**：独立图片处理后台 Worker，直接消费 PostgreSQL `image_processing_jobs` 租约队列（`FOR UPDATE SKIP LOCKED` + 30s 心跳续租 + 指数退避重试），解码前校验 `IMAGE_MAX_PIXELS` 防解压炸弹，使用纯 Go `gen2brain/webp`（WASM `libwebp`）生成有损 WebP 展示图/缩略图并 COS V5 签名上传，支持 `systemd` 独立限制 `Nice=10` / `CPUQuota=120%` / `MemoryMax=384M`。
-  - 补充 `deploy/systemd/furry-zjut-edge.service`、`deploy/systemd/furry-zjut-image-worker.service` 与 `deploy/nginx/api.example.com.conf` 灰度切流/回滚模板，通过全部 7 个 Go 测试包、跨语言 HKDF/JWT/AEAD/COS V5（GET & PUT）字节级一致性与本机 PostgreSQL/Redis 实测，以及 `linux/amd64` 静态交叉编译验证。
+    - **阶段 4（`zl-image-worker`）**：独立图片处理后台 Worker，直接消费 PostgreSQL `image_processing_jobs` 租约队列（`FOR UPDATE SKIP LOCKED` + 30s 心跳续租 + 指数退避重试），解码前校验 `IMAGE_MAX_PIXELS` 防解压炸弹，使用纯 Go `gen2brain/webp`（WASM `libwebp`）生成有损 WebP 展示图/缩略图并 COS V5 签名上传，支持 `systemd` 独立限制 `Nice=10` / `CPUQuota=120%` / `MemoryMax=384M`、内置每 10 分钟常驻孤儿漏单轻量巡检（5 分钟保护期防并发竞态）及 `-reconcile` 手动对账补齐模式。
+    - **阶段 5（`zl-edge`）**：实现选课中心 `GET /api/v1/educlient/preselection/catalog/{term}`（按 `(term, revision)` 零拷贝原始 JSON + 预压缩 gzip 内存缓存与 singleflight 防击穿）与 `/notices`（轮次窗口实时计算），并承接全站首屏高频公开只读接口（`/site/{public-config,footer,legal}`、`/club/{intro,stats}`、`/announcements/published`、`/pages/{slug}`、`/images/`、`/images/{id}` 与 `/ready`），Nginx 模板按请求方法分流（仅 `GET/HEAD/OPTIONS` 走 `8081`，写入与后台操作仍走 Python `8000`）。
+  - 补充 `deploy/systemd/furry-zjut-edge.service`、`deploy/systemd/furry-zjut-image-worker.service` 与 `deploy/nginx/api.example.com.conf` 灰度切流/回滚模板，通过全部 9 个 Go 测试包、跨语言 HKDF/JWT/AEAD/COS V5（GET & PUT）/轮次解析/公开接口响应一致性与本机 PostgreSQL/Redis 实测，以及 `linux/amd64` 静态交叉编译验证。
 
 - **2026-12-30：Android App 升级至 `v1.0.3`（`versionCode 4`）— 原生选课中心、教务会话与最新主线能力合入**：
   - 集成主线全部最新改动：Android 原生选课中心（`SchoolEnrollmentPlugin`）、独立 `:school` 教务会话管理（`SchoolSessionPlugin`）、原生培养计划执行预览导入（`SchoolAcademicPlugin`）、跨设备已选快照实时同步、兽频道 VDS 完整登录与外链图片上传支持，以及 `tar`/`minimatch` 依赖安全修复。
