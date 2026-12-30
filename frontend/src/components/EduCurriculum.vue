@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { previewCurriculum } from '@/api/curriculum'
-import { checkCurriculum, recommendCourses, scopes, statusLabels, summarizeCurriculum, termLabel } from '@/lib/curriculum'
-import type { CourseCheck, CurriculumPlan, Scope } from '@/lib/curriculum'
+import { checkCurriculum, recommendCourses, scopes, statusLabels, summarizeCurriculum, termLabel } from '@/utils/curriculum'
+import type { CourseCheck, CurriculumPlan, Scope } from '@/utils/curriculum'
 import type { CurriculumAdvice } from '@/utils/courseSuggestions'
 import { useAuthStore } from '@/stores/auth'
 import { useGradeSync } from '@/stores/gradeSync'

@@ -1,5 +1,5 @@
 import { requestForm } from './client'
-import type { CurriculumPlan } from '@/lib/curriculum'
+import type { CurriculumPlan } from '@/utils/curriculum'
 
 export function previewCurriculum(file: File) {
   const form = new FormData()

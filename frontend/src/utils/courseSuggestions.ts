@@ -1,6 +1,6 @@
 import type { CourseOption } from '@/api/preselection'
 import type { ScheduleSlot } from '@/types'
-import { recommendCourses, type CourseCheck, type Scope, type summarizeCurriculum } from '../lib/curriculum.ts'
+import { recommendCourses, type CourseCheck, type Scope, type summarizeCurriculum } from './curriculum.ts'
 import { courseConflicts, requiresReview } from './preselection.ts'
 
 // 核查结果只存在于当前教务页面。预选保存请求仍只提交教学班 ID。

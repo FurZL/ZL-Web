@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkCurriculum, summarizeCurriculum } from '../src/lib/curriculum.ts'
+import { checkCurriculum, summarizeCurriculum } from '../src/utils/curriculum.ts'
 import { curriculumTerm, suggestClasses } from '../src/utils/courseSuggestions.ts'
 
 const course = (code, extra = {}) => ({

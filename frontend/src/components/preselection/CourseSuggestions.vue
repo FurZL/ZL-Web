@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { CourseOption } from '@/api/preselection'
 import type { ScheduleSlot } from '@/types'
-import { scopes, termLabel, type CourseCheck } from '@/lib/curriculum'
+import { scopes, termLabel, type CourseCheck } from '@/utils/curriculum'
 import { suggestClasses, type CurriculumAdvice } from '@/utils/courseSuggestions'
 import { DAYS, describeWeeks } from '../schedule/calendar'
 import ListedCapacity from './ListedCapacity.vue'

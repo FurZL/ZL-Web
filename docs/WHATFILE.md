@@ -225,8 +225,8 @@
 | `frontend/tests/enrollmentNative.test.mjs` / `frontend/tests/enrollmentNative.browser.mjs` | 原生选课脚本的会话、只读限制、课号去重、末页和班次核对测试 |
 | `frontend/tests/schoolAcademic.browser.mjs` | 在隔离页面验证安卓执行计划的读取和校验 |
 | `frontend/tests/build-enrollment-fixture.mjs` | 为 Android 隔离测试构建模拟清单页面，区分离线模式和校方只读模式 |
-| `frontend/src/lib/curriculum.ts` | 校方修读状态和成绩快照匹配、学分统计、建议排序 |
-| `frontend/src/lib/chaoxingPlug.ts`| 超星的课表解决方案，里面仅有一个export函数 |
+| `frontend/src/utils/curriculum.ts` | 校方修读状态和成绩快照匹配、学分统计、建议排序 |
+| `frontend/src/utils/chaoxingPlug.ts` | 超星的课表解决方案，里面仅有一个 export 函数 |
 | `frontend/src/stores/gradeSync.ts` | 成绩同步授权桥接、快照读写和跨标签页更新 |
 | `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.11.1 教务助手浏览器扩展安装包 |
 | `frontend/public/downloads/ZL-FUR-v1.0.3.apk` | 供 EdgeOne Pages CDN 缓存分发的 `v1.0.3` Android 正式签名 APK（App 构建 `--mode app` 自动排除，防止套娃打包） |
@@ -603,12 +603,6 @@
 | `preselection.py` | 按配置启动、停止选课通知定时检查 |
 | `README.md` | 图片 worker 的持久任务、租约、重试与资源约束说明 |
 
-### app/repositories/ — 数据访问层
-
-| 文件 | 用途 |
-|---|---|
-| `__init__.py` | Python 包标记（预留：复杂查询时使用的 Repository 层） |
-
 ### app/utils/ — 工具函数
 
 | 文件 | 用途 |
@@ -647,7 +641,7 @@
 | `versions/8f2c1a9d4e71_add_vds_profile_fields_to_users.py` | 在 `users` 表新增 VDS 原始资料与展示偏好字段（`vds_uid` / `vds_nickname` / `vds_username` / `vds_avatar_url` / `use_vds_nickname` / `use_vds_avatar`） |
 | `versions/f4b2d6c89031_private_course_selections.py` | 在 `8f2c1a9d4e71` 后新增 `course_selections`，按账号与学期保存密文、版本和同步时间 |
 
-### scripts/ — 运维/测试脚本
+### scripts/ — 生产运维与配置脚本
 
 | 文件 | 用途 |
 |---|---|
@@ -658,15 +652,20 @@
 | `check_preselection.py` | 只读试跑校方通知发现、附件链接下载和实际课程表解析，输出结果摘要 |
 | `sync_preselection_webvpn.py` | 专用教务浏览器登录、只读验收、单次发布和定时同步入口 |
 | `backfill_audit_chain.py` | 幂等回填脚本：按 `(created_at, id)` 顺序为存量 `audit_logs` 补齐 `SHA3-256` 哈希链并即刻验链 |
-| `cos_smoke_test.py` | COS 连通性冒烟测试（验证 SecretId/SecretKey/Bucket 配置正确） |
 | `setup_cos_cors.py` | 配置 COS 桶 CORS 规则（允许前端直传 PUT/POST，前端上传必需） |
 | `setup_cos_public_read.py` | 配置 COS public/ 前缀公有读策略（公开图片可匿名访问） |
-| `verify_cos_cors.py` | 验证 COS CORS 配置是否正确生效 |
-| `e2e_auth_test.py` | 认证端到端测试（含每步滑块验证、协议同意字段；注册 → 邮箱/手机验证 → 管理员审批 → 登录 → 刷新令牌） |
-| `e2e_upload_test.py` | 图片上传端到端测试（预签名直传 → upload-complete → 列表验证） |
-| `e2e_processing_test.py` | 图片处理端到端测试（上传 → worker 生成缩略图/展示图 → 派生图验证） |
-| `e2e_profile_album_test.py` | 私有相册端到端测试脚本；执行前需核对是否与当前短期票据接口一致 |
-| `e2e_profile_real_test.py` | 个人空间真实链路端到端测试（完整 Profile 流程验证） |
+
+#### scripts/dev/ — 手工联调与冒烟脚本（仅开发/测试环境使用）
+
+| 文件 | 用途 |
+|---|---|
+| `dev/cos_smoke_test.py` | COS 连通性冒烟测试（验证 SecretId/SecretKey/Bucket 配置正确） |
+| `dev/verify_cos_cors.py` | 验证 COS CORS 配置是否正确生效 |
+| `dev/e2e_auth_test.py` | 认证端到端测试（含每步滑块验证、协议同意字段；注册 → 邮箱/手机验证 → 管理员审批 → 登录 → 刷新令牌） |
+| `dev/e2e_upload_test.py` | 图片上传端到端测试（预签名直传 → upload-complete → 列表验证） |
+| `dev/e2e_processing_test.py` | 图片处理端到端测试（上传 → worker 生成缩略图/展示图 → 派生图验证） |
+| `dev/e2e_profile_album_test.py` | 私有相册端到端测试脚本；执行前需核对是否与当前短期票据接口一致 |
+| `dev/e2e_profile_real_test.py` | 个人空间真实链路端到端测试（完整 Profile 流程验证） |
 
 ### tests/ — 单元测试
 

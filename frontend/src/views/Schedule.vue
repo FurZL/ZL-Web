@@ -55,7 +55,7 @@ import {
   updateScheduleMeta,
 } from '@/api/schedule'
 import type { CalendarEntry, AppointmentDetail, CompareFreeSlot, ScheduleCompareResult, ScheduleGroupMember, ScheduleRecord, ScheduleSlot, ScheduleTiming } from '@/types'
-import {chaoxingSchedule2ics} from '@/lib/chaoxingPlug'
+import {chaoxingSchedule2ics} from '@/utils/chaoxingPlug'
 
 
 
