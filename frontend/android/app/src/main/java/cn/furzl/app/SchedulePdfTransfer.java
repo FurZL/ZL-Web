@@ -36,7 +36,7 @@ final class SchedulePdfTransfer {
     private long availableUntil;
 
     // ResultReceiver 的回调 Bundle 按系统类加载器解包。只传系统类型，避免把匿名子类名带入另一进程。
-    private static ResultReceiver remote(ResultReceiver receiver) {
+    static ResultReceiver remote(ResultReceiver receiver) {
         Parcel parcel = Parcel.obtain();
         try {
             receiver.writeToParcel(parcel, 0);

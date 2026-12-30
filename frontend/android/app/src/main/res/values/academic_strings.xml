@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="academic_login">请核对上方校方域名，按学校页面提示完成认证。</string>
+    <string name="academic_choose">进入教务首页后，点下方按钮打开相应功能。</string>
+    <string name="academic_grades">学生成绩查询</string>
+    <string name="academic_grades_help">仅在学校页面查看成绩，不向小站同步成绩。看完请点“关闭”。</string>
+    <string name="academic_plan">教学执行计划</string>
+    <string name="academic_plan_help">选择年级和专业，选中一份计划，打开“执行计划预览”后点下方按钮。即使手机未显示 PDF 也可尝试读取。</string>
+    <string name="academic_plan_read">读取当前执行计划</string>
+    <string name="academic_plan_confirm">导入当前预览的执行计划？</string>
+    <string name="academic_plan_detail">请确认年级、专业和方向正确。小站会获取此预览的完整 PDF 并发送到小站服务器解析。解析成功后会替换当前账号在本机保存的培养计划。</string>
+    <string name="academic_plan_send">发送并导入</string>
+    <string name="academic_plan_progress">正在从学校读取执行计划 PDF…</string>
+    <string name="academic_plan_error">未取得有效的执行计划 PDF。请核对年级和专业，重新打开“执行计划预览”，也可关闭后导入文件。</string>
+</resources>

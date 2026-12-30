@@ -30,7 +30,7 @@
     const response = await chrome.runtime.sendMessage({ type: 'PLAN_START', id, owner, route }).catch(() => null);
     if (!response?.ok && active === id) {
       active = '';
-      post('error', { id, reason: 'open' });
+      post('error', { id, reason: response?.reason || 'open' });
     }
   }, true);
   chrome.runtime.onMessage.addListener((m, sender, respond) => {

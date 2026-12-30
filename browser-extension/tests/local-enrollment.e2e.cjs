@@ -13,17 +13,19 @@ const extension = path.resolve(__dirname, '..');
 const owner = '00000000-0000-4000-8000-000000000119';
 const panelSelector = '[data-enrollment-id]';
 const catalogue = [
+  '<h1>2026-2027 学年第 2 学期</h1>',
   '<input id="keyword" placeholder="可输入课程号/课程名称/教学班名称/教师姓名/教师工号查询!">',
   '<button onclick="document.querySelector(\'#queries\').textContent=keyword.value;list.hidden=false">查询</button><output id="queries"></output>',
   '<a href="#" onclick="queryCourse(this,\'01\',\'tab\',\'01\',\'01\');return false">通识课</a>',
   '<div class="panel"><h2 class="panel-heading"><a href="#list" data-toggle="collapse" aria-expanded="false" onclick="list.hidden=false;this.setAttribute(\'aria-expanded\',true);return false">模拟课程</a></h2>',
-  '<div id="list" class="panel-collapse" hidden><table><thead><tr><th>课程名称</th><th>教学班名称</th><th>教师</th><th>上课时间</th><th>剩余名额</th><th>状态</th><th>操作</th></tr></thead><tbody>',
-  '<tr><td>模拟课程</td><td>甲班</td><td>甲老师</td><td>周二</td><td>5</td><td id="result"></td><td><button id="choose" onclick="window.calls++;approval.showModal()">选课</button></td></tr>',
-  '<tr><td>模拟课程</td><td>乙班</td><td>乙老师</td><td>周四</td><td>0</td><td>已满</td><td><button>选课</button></td></tr></tbody></table></div></div>',
-  '<dialog id="approval"><p>确认选择该教学班？</p><button onclick="approval.close();choose.textContent=\'退选\';result.textContent=\'已选\';notice.textContent=\'选课成功\'">校方确认</button></dialog>',
+  '<div id="list" class="panel-collapse" hidden><table><thead><tr><th>课程号</th><th>课程名称</th><th>教学班名称</th><th>教师</th><th>上课时间</th><th>剩余名额</th><th>状态</th><th>操作</th></tr></thead><tbody>',
+  '<tr><td>00101</td><td>模拟课程</td><td>甲班</td><td>甲老师</td><td>周二</td><td>5</td><td id="result"></td><td><button id="choose" onclick="window.calls++;approval.showModal()">选课</button></td></tr>',
+  '<tr><td>00101</td><td>模拟课程</td><td>乙班</td><td>乙老师</td><td>周四</td><td>0</td><td>已满</td><td><button>选课</button></td></tr></tbody></table></div></div>',
+  '<dialog id="approval"><p>确认选择该教学班？</p><button onclick="approval.close();choose.textContent=\'退选\';result.textContent=\'已选上\';notice.textContent=\'选课成功\'">校方确认</button></dialog>',
   '<p id="notice" role="alert"></p><script>window.calls=0;function queryCourse(el){el.classList.add("active")}</script>',
 ].join('');
 (async () => {
+  assert.ok(['http://localhost:5173', 'http://127.0.0.1:5173'].includes(origin));
   const ctx = await chromium.launchPersistentContext('', { channel: process.env.EDU_TEST_CHANNEL || 'msedge', headless: true,
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension] });
   try {
@@ -40,7 +42,7 @@ const catalogue = [
       } else if (name.startsWith('educlient/')) unexpected.push(name);
       return route.fulfill({ json: { success: true, data } });
     });
-    let authenticated = false, needSso = true, mode = 'open', visits = 0, ssoVisits = 0, schoolStudent = '';
+    let authenticated = false, needSso = true, mode = 'open', visits = 0, ssoVisits = 0, schoolStudent = 'TEST101';
     const jump = url => '<script>location.replace(' + JSON.stringify(url) + ')</script>';
     await ctx.route(/^https:\/\/(?:[\w-]+\.)*zstu\.edu\.cn\//, async route => {
       const u = new URL(route.request().url());
@@ -82,9 +84,36 @@ const catalogue = [
     await panel.getByRole('button', { name: '展开教学班' }).click();
     await getRows('甲班').waitFor();
     assert.equal(await getRows('乙班').getByRole('button').count(), 0);
+    // 学校追加课程的链接在课程容器之外，必须从小站本人点击才能加载。
+    await official.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<div id="innerContainer"><div id="more"><font><a href="#">点此查看更多</a></font></div></div>');
+      document.querySelector('#more a').onclick = () => {
+        const row = document.querySelector('#list tbody tr:last-child').cloneNode(true);
+        row.cells[2].textContent = '追加丙班';
+        document.querySelector('#list tbody').appendChild(row);
+        document.querySelector('#more').remove();
+        return false;
+      };
+    });
+    const more = panel.getByRole('button', { name: '点此查看更多' });
+    await more.waitFor();
+    assert.equal(await getRows('追加丙班').count(), 0);
+    await more.click();
+    await getRows('追加丙班').waitFor();
+    assert.equal(await more.count(), 0);
+    assert.equal(await official.evaluate(() => window.calls), 0);
     await panel.getByLabel('在学校选课库查询').fill('甲老师');
+    await page.evaluate(() => {
+      window.searchUpdated = false;
+      window.addEventListener('message', function watch(event) {
+        if (event.data?.source !== 'furzl-enrollment-extension' || event.data.event !== 'view') return;
+        window.searchUpdated = true;
+        window.removeEventListener('message', watch);
+      });
+    });
     await panel.getByRole('button', { name: '查询学校课程' }).click();
     await official.waitForFunction(() => document.querySelector('#queries').textContent === '甲老师');
+    await page.waitForFunction(() => window.searchUpdated);
     await panel.getByLabel('筛选当前列表').fill('周四');
     assert.equal(await getRows('甲班').count(), 0);
     await panel.getByLabel('筛选当前列表').fill('');
@@ -116,7 +145,7 @@ const catalogue = [
     assert.equal(await official.evaluate(() => window.calls), 1);
     // The final school button exists only in this intercepted fixture.
     await official.getByRole('button', { name: '校方确认' }).click();
-    await getRows('甲班').getByText('已选', { exact: true }).waitFor();
+    await getRows('甲班').getByRole('cell', { name: '已选', exact: true }).first().waitFor();
     await panel.getByText('学校提示：选课成功').waitFor();
     assert.equal(await getRows('甲班').getByRole('button').count(), 0);
     assert.equal(await other.locator(panelSelector).getByRole('row').count(), 0);

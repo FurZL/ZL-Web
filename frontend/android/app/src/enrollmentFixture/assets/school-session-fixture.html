@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>隔离演练</title>
+<body>
+<script>
+// 仅离线测试变体。首页模拟本人登录，其他功能只能复用同一来源的数据。
+const menu = location.pathname.endsWith('/index_initMenu.html')
+const signingIn = menu && location.search === '?fixtureLogin=1'
+if (signingIn) {
+  document.cookie = 'fixture_signed_in=1; Secure; SameSite=Strict; Path=/'
+  localStorage.setItem('fixture_owner', 'synthetic')
+}
+if (document.cookie.includes('fixture_signed_in=1') && localStorage.getItem('fixture_owner') === 'synthetic') {
+  if (location.hostname === 'jwglxt.zstu.edu.cn' && signingIn) {
+    document.body.innerHTML = '<p>信息查询 · 自主选课</p><button>退出</button><button hidden>功能菜单</button><button id="show">显示演练菜单</button>'
+    document.querySelector('#show').onclick = () => {
+      document.body.innerHTML = '<button aria-label="退出"></button><button>功能菜单</button>'
+    }
+  } else if (menu) {
+    document.body.innerHTML = '<div id="cdNav">教务</div>'
+    setTimeout(() => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <nav hidden>
+          <section><button>选课报名</button><a onclick="openMenu('N7001','/kbcx/xsgrkb_cxXsgrkbIndex.html')">个人课表查询</a></section>
+          <section><a role="button">信息查询</a><ul><li>
+            <a onclick="openMenu('N8001','/kbcx/xsgrkb_cxXsgrkbIndex.html')">个人课表查询</a>
+          </li></ul></section>
+          <a href="/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N8002&amp;extra=discard">学生成绩查询</a>
+          <a data-url="/jxzxjhgl/jxzxjhxxwh_cxJxzxjhxxwhIndex.html" data-gnmkdm="N8003">教学执行计划</a>
+          <a data-href="/jwglxt/xsxk/zzxkyzb_cxZzxkYzbIndex.html?gnmkdm=N8004">自主选课</a>
+        </nav>`)
+    }, 200)
+  } else {
+    const pages = {
+      'xsgrkb_cxXsgrkbIndex.html': ['N8001', '<select name="xnm"><option>学年</option></select>'],
+      'cjcx_cxDgXscj.html': ['N8002', '<h4>学生成绩查询</h4>'],
+      'jxzxjhxxwh_cxJxzxjhxxwhIndex.html': ['N8003', '<div id="zxjhyl">计划</div>'],
+      'zzxkyzb_cxZzxkYzbIndex.html': ['N8004', '<button id="tab_kklx_01_test">主修课程</button>']
+    }
+    const page = pages[location.pathname.split('/').pop()]
+    if (page && location.search === '?gnmkdm=' + page[0] + '&layout=default') {
+      setTimeout(() => { document.body.innerHTML = page[1] }, page[0] === 'N8002' ? 3400 : 0)
+    }
+  }
+} else {
+  document.body.innerHTML = '<input type="password" aria-label="演练登录提示" readonly>'
+}
+</script>

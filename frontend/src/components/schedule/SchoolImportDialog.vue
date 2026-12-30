@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
+import { useSchoolRoute, schoolSession } from '@/utils/schoolSession'
 import type { SchoolRoute } from '@/utils/schoolSchedule'
 
 defineProps<{ busy: boolean; error: string; offline: boolean; allowFile: boolean; readingPdf: boolean }>()
 defineEmits<{ close: []; file: []; open: [route: SchoolRoute] }>()
 
-const route = ref<SchoolRoute>('webvpn')
+const auth = useAuthStore()
+const route = useSchoolRoute(() => auth.user?.id ?? '')
 const options = [
   { id: 'webvpn', label: '校外 · WebVPN', detail: '移动网络或家中 Wi-Fi' },
   { id: 'campus', label: '校内直连', detail: '已连接校园网' },
@@ -22,7 +24,7 @@ const options = [
           <button class="btn-sm" type="button" :disabled="busy" @click="$emit('close')">关闭</button>
         </header>
         <h2 id="school-title" class="mt-4 font-display text-xl font-bold text-ink">浙江理工大学</h2>
-        <p class="mt-1 text-sm text-sub">选择当前网络，打开学校的登录页面。</p>
+        <p class="mt-1 text-sm text-sub">{{ schoolSession.remember ? '沿用本机学校登录，切换线路需重新验证。' : '本次为临时登录。可在「账号设置 → 教务账号管理」开启保持登录。' }}</p>
         <fieldset class="mt-4 grid grid-cols-2 gap-2" :disabled="busy">
           <legend class="sr-only">选择网络</legend>
           <label v-for="option in options" :key="option.id" class="cursor-pointer rounded-2xl border-2 p-3"
@@ -35,7 +37,7 @@ const options = [
           </label>
         </fieldset>
         <ol class="my-5 space-y-3 text-sm text-ink">
-          <li v-for="(line, index) in ['使用学校统一身份认证登录，打开「个人课表查询」。', '选择学年、学期，点查询。有周次选项时选全部。', '等表格或列表显示后，点「读取当前课表」预览。']"
+          <li v-for="(line, index) in ['打开「个人课表查询」，按需完成学校认证。', '选择学年、学期，点查询。有周次选项时选全部。', '等表格或列表显示后，点「读取当前课表」预览。']"
             :key="line" class="flex items-start gap-2">
             <span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-honey-soft text-xs font-bold">{{ index + 1 }}</span>
             <span>{{ line }}</span>

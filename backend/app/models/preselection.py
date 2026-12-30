@@ -34,6 +34,20 @@ class CoursePlan(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class CourseSelection(Base):
+    """用户自己核验的校方结果。删除后保留版本，防止旧设备覆盖。"""
+
+    __tablename__ = "course_selections"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    term: Mapped[str] = mapped_column(String(6), primary_key=True)
+    revision: Mapped[int]
+    snapshot: Mapped[str | None] = mapped_column(Text)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class CourseSync(Base):
     __tablename__ = "course_sync"
 

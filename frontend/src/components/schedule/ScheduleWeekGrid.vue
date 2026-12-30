@@ -21,6 +21,8 @@ const props = withDefaults(
     focusedCalendar?: { weekday: number; start: number; end: number; key: string } | null
     calendarEntries?: CalendarEntry[]
     freeSelectable?: boolean
+    /** 预选视图只允许定位清单或查空档，不启动课表编辑、拖拽或约课。 */
+    planStyles?: ('planned' | 'pending' | 'conflict' | 'reference')[]
   }>(),
   {
     partnerSlots: () => [],
@@ -74,7 +76,7 @@ function selectDay(day: number) {
 
 function cellComponent(cell: { kind: CellKind }) {
   if (props.editable) return 'button'
-  return props.freeSelectable && cell.kind === 'both-free' ? 'button' : 'div'
+  return (props.freeSelectable || props.planStyles) && cell.kind === 'both-free' ? 'button' : 'div'
 }
 
 function rectOf(cell: Element | null): CellRect | null {
@@ -84,6 +86,10 @@ function rectOf(cell: Element | null): CellRect | null {
 }
 
 function onCellClick(cell: { day: number; lesson: number; kind: CellKind }, event?: MouseEvent) {
+  if (props.planStyles && cell.kind === 'both-free') {
+    emit('planSearch', cell.day, cell.lesson)
+    return
+  }
   if (props.editable) {
     emit('add', cell.day, cell.lesson)
     return
@@ -235,6 +241,8 @@ const emit = defineEmits<{
   addLesson: []
   invitation: [id: string]
   freeHover: [cell: { weekday: number; lesson: number; rect: CellRect }]
+  planSearch: [day: number, lesson: number]
+  planFocus: [index: number]
   freeHoverEnd: []
   freePin: [cell: { weekday: number; lesson_start: number; lesson_end: number; rect: CellRect }]
 }>()
@@ -266,7 +274,7 @@ const lessonCount = computed(() => {
     .filter((position): position is NonNullable<typeof position> => Boolean(position))
     .map(position => position.end)
   const count = Math.max(...slotCounts, ...timingCounts, ...calendarCounts, 0)
-  return Math.min(MAX_LESSON, count || DEFAULT_LESSON_COUNT)
+  return Math.min(MAX_LESSON, props.planStyles ? Math.max(DEFAULT_LESSON_COUNT, count) : count || DEFAULT_LESSON_COUNT)
 })
 
 const calendarBlocks = computed(() => {
@@ -441,6 +449,23 @@ const courseBlocks = computed(() => {
     }
   }
   return blocks
+})
+
+// 叠加私有课表后，同一天可能并排出现多个班。给每一列留出可读、可点击的宽度。
+const gridStyle = computed(() => {
+  const base = { '--lesson-count': lessonCount.value }
+  if (!props.planStyles) return base
+  const lanes = days.map(() => 1)
+  for (const { slot, lanes: count } of courseBlocks.value) {
+    lanes[slot.weekday] = Math.max(lanes[slot.weekday], count)
+  }
+  const minColumn = 4.2 // rem
+  return {
+    ...base,
+    minWidth: (3.6 + days.length * .2 + lanes.reduce((sum, count) => sum + count * minColumn, 0)) + 'rem',
+    gridTemplateColumns: '3.6rem ' + lanes.map(n => `minmax(${n * minColumn}rem, ${n}fr)`).join(' '),
+    gap: '.2rem',
+  }
 })
 
 interface CompareBlock {
@@ -797,6 +822,10 @@ function onResizePointerDown(event: PointerEvent, course: CourseBlock) {
 }
 
 function onCourseClick(course: CourseBlock) {
+  if (props.planStyles) {
+    emit('planFocus', course.index)
+    return
+  }
   if (!props.editable || performance.now() < suppressClickUntil) return
   emit('edit', course.index)
 }
@@ -947,7 +976,7 @@ const addRowVisible = computed(() => {
 <template>
   <div ref="boardRef" class="schedule-board" :class="{ 'schedule-board--compact': compact, 'schedule-board--compare': comparing, 'schedule-board--drag-active': dragActive }">
     <div class="schedule-board__scroll">
-      <div class="schedule-grid" ref="gridRef" :class="{ 'schedule-grid--add-row': addRowVisible }" :style="{ '--lesson-count': lessonCount }"
+      <div class="schedule-grid" ref="gridRef" :class="{ 'schedule-grid--add-row': addRowVisible }" :style="gridStyle"
         @pointerleave="hoveredDay = null">
         <div class="schedule-corner" :style="{ gridColumn: '1', gridRow: '1' }">
           <span>节次 / 时间</span>
@@ -1009,14 +1038,14 @@ const addRowVisible = computed(() => {
           :data-day="cell.day"
           :data-lesson="cell.lesson"
           :type="cellComponent(cell) === 'button' ? 'button' : undefined"
-          :aria-label="editable
+          :aria-label="planStyles && cell.kind === 'both-free' ? `${days[cell.day]}第${cell.lesson}节找课` : editable
             ? `${days[cell.day]}第${cell.lesson}节：添加课程或日程`
             : (freeSelectable && cell.kind === 'both-free' ? `${days[cell.day]}第${cell.lesson}节：双方空闲，点按邀请 TA` : undefined)"
           @click="onCellClick(cell, $event)"
           @pointerdown="onCellPointerDown(cell, $event)"
           @pointerenter="onCellPointerEnter(cell, $event)"
           @pointerleave="onCellPointerLeave(cell)"
-        ><span v-if="editable" class="schedule-cell__add" aria-hidden="true">＋</span></component>
+        ><span v-if="editable || (planStyles && cell.kind === 'both-free')" class="schedule-cell__add" aria-hidden="true">＋</span></component>
 
         <template v-if="compareMode">
           <article
@@ -1049,7 +1078,7 @@ const addRowVisible = computed(() => {
           </article>
           <component
             v-for="course in courseBlocks"
-            :is="editable ? 'button' : 'article'"
+            :is="editable || planStyles ? 'button' : 'article'"
             :key="course.key"
             class="schedule-course"
             :class="[courseClass(course.side), {
@@ -1059,12 +1088,16 @@ const addRowVisible = computed(() => {
               'schedule-course--settling': settlingIndex === course.index && course.side === 'single',
             }]"
             :style="blockStyle(course)"
-            :type="editable ? 'button' : undefined"
+            :data-plan-style="planStyles?.[course.index]"
+            :type="editable || planStyles ? 'button' : undefined"
             :aria-label="editable ? `编辑${course.slot.name}` : undefined"
             :title="`${course.slot.name} · ${course.slot.location || '未填写地点'} · ${weekText(course.slot)}`"
             @click="onCourseClick(course)"
             @pointerdown="editable && onCoursePointerDown($event, course)"
           >
+            <span v-if="planStyles && planStyles[course.index] !== 'planned'" class="text-[10px] font-bold">
+              {{ planStyles[course.index] === 'reference' ? '原课表' : planStyles[course.index] === 'pending' ? '待筛选' : '冲突' }}
+            </span>
             <span class="schedule-course__name">{{ course.slot.kind === 'event' ? '◷ ' : '' }}{{ course.slot.name }}</span>
             <span class="schedule-course__location">{{ course.slot.kind === 'event' && !editable ? '个人日程' : course.slot.location || '未填写地点' }}</span>
             <span class="schedule-course__week">{{ weekText(course.slot) }}</span>

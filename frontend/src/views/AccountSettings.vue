@@ -13,6 +13,7 @@ import {
 import { useDialog } from '@/composables/useDialog'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import { useAuthStore } from '@/stores/auth'
+import SchoolSessionCard from '@/components/SchoolSessionCard.vue'
 import type { OauthProviderId, ThirdPartyBinding } from '@/types'
 import { openOAuthAuthorizeUrl } from '@/utils/native'
 import { launchOAuthPopup, prepareOAuthPopup } from '@/utils/oauthPopup'
@@ -163,7 +164,7 @@ onMounted(() => {
             <h1 class="font-display text-xl sm:text-3xl font-bold text-ink">账号设置</h1>
             <span class="sticker mint !text-[10.5px] !py-0.5 !px-2"><span class="dot"></span>账号安全</span>
           </div>
-          <p class="mt-1 text-xs sm:text-sm text-sub">管理第三方快捷登录绑定与免密通行密钥</p>
+          <p class="mt-1 text-xs sm:text-sm text-sub">管理教务账号、第三方登录和通行密钥</p>
         </div>
 
         <div
@@ -178,6 +179,8 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <SchoolSessionCard v-if="auth.user" expanded />
 
     <!-- 账号绑定 -->
     <div class="mt-4 sm:mt-7 glass-card !rounded-[18px] sm:!rounded-[24px] p-4 sm:p-6 space-y-3 sm:space-y-4">

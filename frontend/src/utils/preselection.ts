@@ -1,5 +1,5 @@
 import type { CourseOption, StudyPlan } from '@/api/preselection'
-import type { ScheduleSlot } from '@/types'
+import type { ScheduleRecord, ScheduleSlot } from '@/types'
 import { MAX_LESSON, MAX_WEEK } from '../components/schedule/calendar.ts'
 
 export const MAX_PLAN_COURSES = 60
@@ -34,7 +34,7 @@ export function checkPlan(plan: StudyPlan, owner: string, term: string) {
 }
 
 // 只有完整的上课时间能参与排课。周次为空的记录不能被周网格当成每周上课。
-export function scheduledSlots(course: CourseOption): ScheduleSlot[] {
+export function scheduledSlots(course: Pick<CourseOption, 'slots'>): ScheduleSlot[] {
   return course.slots.filter(s => Number.isInteger(s.weekday) && s.weekday >= 0 && s.weekday <= 6 &&
     Number.isInteger(s.lesson_start) && Number.isInteger(s.lesson_end) &&
     s.lesson_start >= 1 && s.lesson_start <= s.lesson_end && s.lesson_end <= MAX_LESSON &&
@@ -45,29 +45,51 @@ export function requiresReview(course: CourseOption) {
   return Boolean(course.warning) || !course.slots.length || scheduledSlots(course).length !== course.slots.length
 }
 
-export function courseConflicts(course: CourseOption, selected: CourseOption[]) {
+// 只读使用本人未存档的私有课表。课表没有可靠的学期编码，仍需本人确认学期和作息。
+export function privateSchedules(schedules: ScheduleRecord[], owner: string) {
+  return schedules.filter(item => !!owner && (!item.owner || item.owner.id === owner) &&
+    item.is_archived === false && item.is_public === false)
+}
+
+export function referenceSlots(record: ScheduleRecord) {
+  return scheduledSlots(record).filter(slot => slot.kind !== 'event')
+}
+
+export function overlappingWeeks(course: Pick<CourseOption, 'slots'>, others: ScheduleSlot[]) {
   const slots = scheduledSlots(course)
   const weeks = new Set<number>()
-  for (const other of selected) {
-    if (other.id === course.id) continue
-    for (const b of scheduledSlots(other)) {
-      for (const a of slots) {
-        if (a.weekday !== b.weekday || a.lesson_start > b.lesson_end || b.lesson_start > a.lesson_end) continue
-        for (const week of a.weeks) if (b.weeks.includes(week)) weeks.add(week)
-      }
+  for (const b of others) {
+    for (const a of slots) {
+      if (a.weekday !== b.weekday || a.lesson_start > b.lesson_end || b.lesson_start > a.lesson_end) continue
+      for (const week of a.weeks) if (b.weeks.includes(week)) weeks.add(week)
     }
   }
   return [...weeks].sort((a, b) => a - b)
 }
 
+export function courseConflicts(course: CourseOption, selected: CourseOption[], reference: ScheduleSlot[] = []) {
+  const others = selected.filter(other => other.id !== course.id).flatMap(scheduledSlots)
+  return overlappingWeeks(course, others.concat(reference))
+}
+
+export function referenceConflicts(course: CourseOption, reference: ScheduleSlot[]) {
+  return [...new Set(reference.filter(slot => overlappingWeeks(course, [slot]).length).map(slot => slot.name))]
+}
+
+export function matchesGap(course: CourseOption, weekday: number, lesson: number, week: number | null) {
+  return scheduledSlots(course).some(slot => slot.weekday === weekday &&
+    slot.lesson_start <= lesson && lesson <= slot.lesson_end && (week === null || slot.weeks.includes(week)))
+}
+
 // 保留保存时的原始教学班，目录更新后不能仅凭相同名称或课号自动替换。
-export function reviewPlan(selected: CourseOption[], catalog: Map<string, CourseOption>) {
+export function reviewPlan(selected: CourseOption[], catalog: Map<string, CourseOption>, reference: ScheduleSlot[] = []) {
   const current = selected.filter(c => catalog.has(c.id))
   const rows = selected.map(course => {
     const stale = !catalog.has(course.id)
     return {
       course, stale,
-      conflicts: stale ? [] : courseConflicts(course, current),
+      conflicts: stale ? [] : courseConflicts(course, current, reference),
+      references: stale ? [] : referenceConflicts(course, reference),
       needsReview: !stale && requiresReview(course),
     }
   })

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "啫喱小站教务助手",
-  "version": "0.6.0",
+  "version": "0.11.1",
   "minimum_chrome_version": "106",
   "description": "在本机登录啫喱教务，同步成绩、培养计划、选课页面和个人课表。",
   "action": {
@@ -43,7 +43,7 @@
         "https://jwglxt-443.webvpn.zstu.edu.cn/jwglxt/xsxk/zzxkyzb_cxZzxkYzbIndex.html*",
         "https://jwglxt.zstu.edu.cn/jwglxt/xsxk/zzxkyzb_cxZzxkYzbIndex.html*"
       ],
-      "js": ["grades-school.js", "enrollment-school.js"],
+      "js": ["grades-school.js", "enrollment-core.js", "enrollment-school.js"],
       "run_at": "document_idle"
     },
     {
@@ -60,7 +60,7 @@
         "https://jwglxt.zstu.edu.cn/jwglxt/cjcx/cjcx_cxDgXscj.html*",
         "https://webvpn.zstu.edu.cn/*"
       ],
-      "js": ["grades-school.js"],
+      "js": ["school-menu.js", "grades-school.js"],
       "run_at": "document_idle"
     },
     {
@@ -80,7 +80,7 @@
         "http://localhost/*",
         "http://127.0.0.1/*"
       ],
-      "js": ["site-bridge.js", "grades-site.js", "enrollment-site.js", "curriculum-site.js"],
+      "js": ["site-bridge.js", "session-site.js", "grades-site.js", "enrollment-site.js", "curriculum-site.js"],
       "run_at": "document_start"
     }
   ]

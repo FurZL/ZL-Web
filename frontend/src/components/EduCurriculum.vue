@@ -6,10 +6,14 @@ import type { CourseCheck, CurriculumPlan, Scope } from '@/lib/curriculum'
 import type { CurriculumAdvice } from '@/utils/courseSuggestions'
 import { useAuthStore } from '@/stores/auth'
 import { useGradeSync } from '@/stores/gradeSync'
+import { academicAvailable, openAcademic } from '@/utils/schoolAcademic'
+import { takeSchoolPdf } from '@/utils/schoolSchedule'
+import { useSchoolRoute } from '@/utils/schoolSession'
 
 const emit = defineEmits<{ search: [query: string]; recommend: [] }>()
 const auth = useAuthStore()
 const grades = useGradeSync()
+const appRoute = useSchoolRoute(() => auth.user?.id ?? '')
 const saved = shallowRef<{ plan: CurriculumPlan; filename: string; source?: 'school' | 'pdf'; syncedAt?: string } | null>(null)
 const busy = ref(false)
 const error = ref('')
@@ -177,12 +181,35 @@ async function receive(event: MessageEvent) {
     cancelSync()
     error.value = message.event === 'closed' ? '学校登录窗口已关闭。' : message.reason === 'identity' ?
       '当前学校账号与已绑定的学号不符，请切换到本人学校账号后重试。' :
+      message.reason === 'school-session' ? '请先在教务账号管理确认学校账号并重新连接。' :
       message.reason === 'layout' ? '学校页面暂无可同步的个人培养计划。' : '无法打开学校教务，请检查扩展后重试。'
   }
 }
 
 onMounted(() => { window.addEventListener('message', receive); post('ping') })
 onBeforeUnmount(() => { cancelSync(); generation++; window.removeEventListener('message', receive) })
+
+async function importSchoolPlan(event: MouseEvent) {
+  const key = storageKey.value
+  const owner = auth.user?.id
+  if (!event.isTrusted || !owner || !key || busy.value) return
+  const attempt = ++generation
+  busy.value = true
+  error.value = ''
+  try {
+    const result = await openAcademic({ owner, route: appRoute.value, type: 'curriculum' })
+    if (attempt !== generation || !('pdf' in result) || !result.pdf) return
+    const file = await takeSchoolPdf(result.id)
+    if (attempt !== generation) return
+    const filename = '学校培养计划.pdf'
+    const plan = await previewCurriculum(new File([file], filename, { type: 'application/pdf' }))
+    if (attempt === generation) keepPlan({ plan, filename, source: 'pdf', syncedAt: new Date().toISOString() }, key)
+  } catch (reason) {
+    if (attempt === generation) error.value = reason instanceof Error ? reason.message : '读取培养计划失败，请重试。'
+  } finally {
+    if (attempt === generation) busy.value = false
+  }
+}
 
 async function importPdf(event: Event) {
   const input = event.target as HTMLInputElement
@@ -245,11 +272,17 @@ function showScope(value: Scope) {
       <div class="min-w-0 flex-1 basis-64">
         <h2 id="curriculum-heading" tabindex="-1" class="scroll-mt-24 font-display text-xl font-bold text-ink">培养计划核查</h2>
         <p v-if="saved" class="mt-2 break-words text-sm font-medium text-ink">{{ plan?.title || saved.filename }}</p>
-        <p v-else class="mt-2 max-w-xl text-sm leading-6 text-sub">从学校同步后可核查修读进度和预选建议。也可以直接导入学校导出的执行计划 PDF。</p>
+        <p v-else class="mt-2 max-w-xl text-sm leading-6 text-sub">同步或导入执行计划 PDF，查看修读进度和选课建议。</p>
         <p v-if="saved" class="mt-1 break-words text-xs text-sub">{{ audit?.rows.length }} 门课程 · {{ saved.syncedAt ? (schoolData ? '学校学业明细 ' : '学校培养计划 PDF ') + new Date(saved.syncedAt).toLocaleString('zh-CN') : gradeDate ? '成绩同步于 ' + gradeDate : '等待成绩同步' }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <template v-if="extensionReady">
+        <template v-if="academicAvailable">
+          <select v-model="appRoute" class="input w-auto py-1.5 text-sm" aria-label="培养计划同步线路" :disabled="busy">
+            <option value="webvpn">学校 WebVPN</option><option value="campus">校内直连</option>
+          </select>
+          <button type="button" class="btn-primary" :disabled="busy || !storageKey" @click="importSchoolPlan">{{ saved?.syncedAt ? '重新同步培养计划' : '从学校同步培养计划' }}</button>
+        </template>
+        <template v-else-if="extensionReady">
           <select v-model="schoolRoute" class="input w-auto py-1.5 text-sm" aria-label="培养计划同步线路" :disabled="busy">
             <option value="webvpn">学校 WebVPN</option><option value="direct">校内直连</option>
           </select>
@@ -266,10 +299,11 @@ function showScope(value: Scope) {
     <div v-if="error || progress || !saved || !extensionReady" class="border-t px-5 py-3 text-sm sm:px-6">
       <p v-if="error" role="alert" class="text-red-700 dark:text-red-300">{{ error }}</p>
       <div v-else-if="progress" class="flex flex-wrap items-center justify-between gap-2"><p role="status">{{ progress }}</p><button type="button" class="btn-ghost py-1" @click="cancelSync">取消同步</button></div>
+      <p v-else-if="academicAvailable" class="text-sub">选好年级和专业后，在「执行计划预览」点「读取当前执行计划」。确认后小站解析 PDF，结果仅保存在本机当前账号。</p>
       <p v-else-if="!extensionReady" class="text-sub">
-        暂未连接教务助手。请在电脑上<a href="/downloads/furzl-school-helper.zip" download class="font-semibold text-primary-700">下载教务助手扩展 0.6.0</a>，解压后在 Edge 或 Chrome 的扩展管理页加载该文件夹。刷新本页，再点「从学校同步培养计划」。
+        请在电脑上<a href="/downloads/furzl-school-helper.zip" download class="font-semibold text-primary-700">下载教务助手扩展</a>，用 Edge 或 Chrome 加载解压后的文件夹，再刷新。
       </p>
-      <p v-else class="text-sub">教务助手 0.5.2 及以上版本会自动打开对应专业的「执行计划预览」，把 PDF 交给小站解析。请在校方页面完成必要的登录验证。</p>
+      <p v-else class="text-sub">同步时，教务助手会将执行计划 PDF 发给小站解析。</p>
     </div>
 
     <div v-if="saved && plan" class="grid gap-5 p-5 sm:p-6">

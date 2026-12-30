@@ -202,6 +202,9 @@ function teachingPage(mode) {
     const page = await ctx.newPage();
     await page.goto(site);
     const plan = page.locator('#curriculum');
+    const navigation = page.getByRole('navigation', { name: '课表与教务' });
+    const study = () => navigation.getByRole('button', { name: '学业', exact: true }).click();
+    const preselect = () => navigation.getByRole('button', { name: '选课', exact: true }).click();
     const opening = ctx.waitForEvent('page');
     await plan.getByRole('button', { name: '从学校同步培养计划' }).click();
     const schoolPage = await opening;
@@ -226,14 +229,17 @@ function teachingPage(mode) {
     await page.getByText('已预选 1 个教学班').waitFor();
     assert.equal(await suggested.locator('li').count(), 0);
     console.log('PASS: extension curriculum -> one eligible section -> unsaved selection');
+    await study();
     mode = 'pdf';
     const openPdf = ctx.waitForEvent('page');
     await plan.getByRole('button', { name: '重新同步培养计划' }).click();
     const pdfPage = await openPdf;
     await plan.getByText('模拟学校 PDF 方案').waitFor();
     await plan.getByText(/1 门课程 · 学校培养计划 PDF/).waitFor();
+    await preselect();
     await suggested.getByRole('button', { name: '去同步成绩' }).waitFor();
     await page.getByText('已预选 1 个教学班').waitFor();
+    await study();
     assert.equal(schoolPdfGets, 1);
     assert.equal(importedPdf, 1);
     if (!pdfPage.isClosed()) await pdfPage.waitForEvent('close');
@@ -259,7 +265,9 @@ function teachingPage(mode) {
       assert.equal(importedPdf, imports + Number(accepted));
       assert.equal(fallbackLoads, fallbacks + Number(!accepted));
       assert.equal(schoolPdfGets, 1);
+      await preselect();
       await page.getByText('已预选 1 个教学班').waitFor();
+      await study();
     }
     await checkPreview('inserted', true);
     await checkPreview('updated', true);

@@ -178,7 +178,7 @@ async function stubSite(ctx) {
     user = '8a497bf1-ae09-413d-8f9f-26708424cfc1';
     const visits = menuVisits;
     await page.reload();
-    await page.getByText(/账号里还没有成绩/).waitFor();
+    await page.getByRole('region', { name: '我的成绩' }).getByText(/^暂无成绩。/).waitFor();
     await page.getByRole('button', { name: '在此浏览器开启自动同步' }).waitFor();
     assert.equal(await page.getByText('模拟课').count(), 0);
     assert.equal(visits, menuVisits);
@@ -196,6 +196,16 @@ async function stubSite(ctx) {
 
     mode = 'empty';
     await page.reload();
+    // The previous user switched accounts. Returning does not silently restore
+    // an old authorization or start a new grade query.
+    await page.getByRole('button', { name: '在此浏览器开启自动同步' }).waitFor();
+    assert.equal(menuVisits, visits);
+    const session = page.locator('#school-session').first();
+    if (!await session.evaluate(el => el.open)) await session.locator('summary').click();
+    await session.locator('button[data-school-session="connect"]').click();
+    await session.getByText('上次验证通过').waitFor();
+    await page.getByLabel('本人学号').fill('20250042');
+    await page.getByRole('button', { name: '在此浏览器开启自动同步' }).click();
     await page.getByText('所选学年和学期暂无成绩。').waitFor();
     assert.equal(writes, 4);
     mode = 'pages';

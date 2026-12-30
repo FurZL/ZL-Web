@@ -147,6 +147,10 @@ async def test_preview_publication_guard_and_audit(site):
     data = await client.get(VIEW + "/notices")
     assert data.headers["cache-control"] == "private, no-store"
     assert "courses" not in data.json()["data"]["items"][0]
+    assert "active_term" in data.json()["data"] and data.json()["data"]["as_of"]
+    item = data.json()["data"]["items"][0]
+    assert item["term"] == TERM and item["course_count"] == 2
+    assert "courses" not in item and "selection" not in item and "phase" in item
 
 
 async def test_private_plan_concurrent_edit_and_stale_entries(site):

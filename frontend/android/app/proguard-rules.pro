@@ -6,6 +6,9 @@
 -keep class cn.furzl.app.SecureStoragePlugin { *; }
 -keep class cn.furzl.app.AppCachePlugin { *; }
 -keep class cn.furzl.app.ScheduleImportPlugin { *; }
+-keep class cn.furzl.app.SchoolEnrollmentPlugin { *; }
+-keep class cn.furzl.app.SchoolSessionPlugin { *; }
+-keep class cn.furzl.app.SchoolAcademicPlugin { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
 -keepclassmembers class * {
     @com.getcapacitor.annotation.PluginMethod <methods>;

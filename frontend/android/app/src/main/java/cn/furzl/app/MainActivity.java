@@ -23,6 +23,9 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             schedulePdf = new SchedulePdfTransfer();
             registerPlugin(ScheduleImportPlugin.class);
+            registerPlugin(SchoolEnrollmentPlugin.class);
+            registerPlugin(SchoolSessionPlugin.class);
+            registerPlugin(SchoolAcademicPlugin.class);
         }
         AppIntegrityGuard.Result integrity = AppIntegrityGuard.getOrVerify(this);
 

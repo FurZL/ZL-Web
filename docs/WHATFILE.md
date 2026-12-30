@@ -94,7 +94,7 @@
 | `pages.ts` | 动态页面 API（公开读取 + 管理 CRUD/发布/下线/版本列表/回滚） |
 | `adminImages.ts` | 图片管理 API（统计/列表/审核/公开/标签/删除） |
 | `educlient.ts` | 读取与保存本人教务成绩快照，声明快照和七列成绩类型 |
-| `preselection.ts` | 在线读取通知、教学班目录和本人预选，按修订号保存 |
+| `preselection.ts` | 在线读取通知、教学班目录和本人预选，按版本保存清单，长轮询、替换或删除本人选课记录 |
 | `curriculum.ts` | 将培养计划 PDF 以 multipart 交给预览接口 |
 
 #### src/types/ — 类型定义
@@ -134,6 +134,7 @@
 | `statusStyles.ts` | 全站状态徽章配色共享常量（MODERATION/EVENT/PAGE/REG/ANNOUNCEMENT_STATUS），替代各组件重复 statusMap 定义 |
 | `native.ts` | Capacitor 原生桥接（状态栏、Android 硬件返回键双击退出、触觉反馈、Chrome Custom Tabs OAuth 授权、`furzl://` 深链路由与 Preferences 存储封装） |
 | `oauthPopup.ts` | 桌面浏览器 OAuth 居中弹窗授权封装（支持 VDS 登录/注册/绑定小窗口拉起、同源 `BroadcastChannel` + `postMessage` 回调回传、自动关闭与弹窗被拦截降级整页跳转） |
+| `schoolSession.ts` / `schoolAcademic.ts` | 教务登录的账号隔离、线路与清理状态，安卓成绩、培养计划入口 |
 | `schoolSchedule.ts` | 声明 Android `ScheduleImport` 插件参数与结果类型，校验手机和扩展交回的课程，通过 `takeSchoolPdf` 领取一次性 PDF |
 | `appIntegrity.ts` | 原生 `AppIntegrityPlugin` 前端桥接（读取 Hybrid PQC 启动校验状态、拉取 `/app/release` 并经原生 ML-DSA-65 验签核对官方更新源） |
 | `offlineCache.ts` | 全站离线优先缓存与网络状态中心（安全 GET 响应缓存、公共/用户域隔离、非敏感用户离线冷启动快照、在线自动恢复状态与一键清缓存统计/清理） |
@@ -179,6 +180,7 @@
 | `ScheduleWeekGrid.vue` | 单人/双人周网格；表头在星期下显示对应日期（具体周取该周，全学期按当前教学周并标注第 N 周）；对比模式把双方课程合并成低饱和共享块（左紫/右粉侧条、同课只显示一次、不同课补 TA 行、同教室琥珀圆点），空闲格平面化，表头可选中整列并浮起绿框；绿色空闲格支持按住拖动选择连续节次（实时高亮、遇忙碌截断），松手抛 freePin；悬停抛 freeHover；同格条目分列，点击空白新增/卡片编辑，日程虚线样式；待处理约定以虚线邀请卡片显示在对应周/节次；按作息时间显示上午/中午/下午/晚上分段（边界来自 timing.segments）；底部内嵌“添加一节”，鼠标/触控笔拖动卡片换星期与节次、拖卡片底部调整结束节次（带落点幽灵与失败回滚）；一次性日期日程以青色块显示在对应周网格并标记占用 |
 | `ScheduleSlotEditor.vue` | 课程/日程编辑弹窗；星期、节次、单周/多周、地点、隐私提示、保存与删除确认 |
 | `SchoolImportDialog.vue` | 浙江理工大学登录入口，选择 WebVPN 或校园网直连，说明读取和文件回退方式 |
+| `SchoolSessionCard.vue` | 账号设置及教务页的登录线路、上次验证、关联与退出 |
 | `ScheduleImportDialog.vue` | 手机教务、扩展、PDF、HTML 与 CSV 共享课程核对、补周次、冲突确认、作息设置与私有保存 |
 | `ScheduleTimingEditor.vue` | 课表作息二级窗格；1–24 节动态增删、第一节开始时间、统一课时/间隔、学期第一周、时段边界（中午/下午/晚上开始）、逐节时间预览与特殊间隔调整；追加一节与网格共用 `nextSchedulePeriod` 规则 |
 | `calendar.ts` | 作息与时段边界规范化、下一节时间、节次常量、周次解析和单双周展示。`mergeScheduleSlots` 按包含地点和周次的完整记录去重，`conflictingWeeks` 计算冲突周，`calendarEntryGridPosition` 把日期日程换算成周次、星期和节次 |
@@ -193,25 +195,40 @@
 
 | 项目内路径 | 用途 |
 |---|---|
-| `frontend/src/views/EduClient.vue` | `/educlient` 页面，连接成绩、培养计划、选课和课表入口 |
+| `frontend/src/components/schedule/AcademicNav.vue` | 「课表」下的我的课表、选课和学业导航，保留 `/schedule` 与 `/educlient` 入口 |
+| `frontend/src/views/EduClient.vue` | `/educlient?system=zstu` 进入学业，追加 `&plan=1` 直达选课。切换学业和选课时保留预选草稿 |
 | `frontend/src/components/EduGrades.vue` | 本机同步授权、成绩学期筛选、汇总和 CSV 导出 |
 | `frontend/src/components/EduCurriculum.vue` | 扩展同步或 PDF 导入、学分进度、修读状态、建议以及按账号缓存 |
-| `frontend/src/components/EduEnrollment.vue` | 选课连接、课程分类/查询、教学班和本人确认交互 |
-| `frontend/src/components/EduPreselection.vue` | 通知与学期切换、课程筛选、试排周网格、账号清单与逐门带入查询 |
+| `frontend/src/components/EduEnrollment.vue` | 选课中心、学校轮次、分类查询与加载更多、重新核对、本人确认和当次回执 |
+| `frontend/src/components/preselection/CourseMark.vue` | 选课中心日历图标与动效 |
+| `frontend/src/components/preselection/SchoolCourseList.vue` | 校方课程列表、本地筛选、容量显示、加载更多及末页判断 |
+| `frontend/src/components/preselection/CenterRoster.vue` | 查看学校已选、逐班退选确认和按需授权账号同步 |
+| `frontend/src/components/EduPreselection.vue` | 通知与学期切换、筛课、按空档找课、换班、试排网格、保存清单与逐班核对入口 |
 | `frontend/src/components/AdminPreselection.vue` | 课表运营中的来源检查、补录表单、解析预览与发布确认 |
 | `frontend/src/components/preselection/ListedCapacity.vue` | 管理预览与预选清单共用的教学班表列容量，兼容未提供和零容量 |
 | `frontend/src/components/preselection/CourseSuggestions.vue` | 在预选中展示培养计划推荐、校区与学期选择、推荐理由和加课入口 |
-| `frontend/src/components/preselection/EnrollmentReview.vue` | 预选整表核对入口、学期检查、进度、停止与本页结果 |
+| `frontend/src/components/preselection/ReferenceSchedule.vue` | 选择同学期私有课表，确认教学周起点和作息后叠加对照 |
+| `frontend/src/components/preselection/EnrollmentReview.vue` | 整表核对、学期检查、进度、停止与本页结果，衔接 Android 教务窗口 |
+| `frontend/src/components/preselection/LiveSelection.vue` | 核验学校已选记录、对照待选清单、授权或暂停跨设备同步、清除本机或删除云端记录 |
+| `frontend/src/composables/useLiveSelection.ts` | 接收扩展或 Android 的本机会话快照，账号、学期或连接变化时丢弃旧结果 |
+| `frontend/src/composables/usePrivateSelection.ts` | 读取当前账号和学期的最新版本，合并上传、处理版本冲突并在页面隐藏时取消等待 |
+| `frontend/src/utils/liveSelection.ts` | 校验选课快照的展示字段，按学期、课号和完整班号对照待选清单 |
+| `frontend/src/utils/schoolEnrollment.ts` | Capacitor 选课窗口桥接，定义 `center`、`syncOnly` 和 `selectionChanged`，限定班次字段并校验本次会话和回执 |
 | `frontend/src/utils/enrollmentReview.ts` | 去重有效课号，按课号和教学班唯一匹配教务状态及字段差异 |
 | `frontend/src/utils/courseSuggestions.ts` | 换算计划学期，按核查结果、预选学分与时间冲突挑选本期教学班 |
 | `frontend/tests/courseSuggestions.test.mjs` | 用合成计划核对必修优先级、选修缺口、目录匹配、分班和冲突 |
 | `frontend/src/utils/preselection.ts` | 课程过滤、清单校验、有效时段和冲突周次计算、失效课程核对 |
 | `frontend/tests/preselection.test.mjs` | 合成课程的筛选、冲突、来源与所有权测试 |
-| `frontend/tests/preselection.browser.mjs` | 使用本地合成接口的移动与桌面浏览器预排、跨设备恢复、正式查询交接和刷新冲突回归 |
+| `frontend/tests/liveSelection.test.mjs` | 本机选课记录校验和待选班次对照测试 |
+| `frontend/tests/planOverlay.test.mjs` | 课表叠加、冲突周次与培养计划推荐回归 |
+| `frontend/tests/preselection.browser.mjs` | 使用本地合成接口回归桌面和窄屏预排、跨设备恢复、叠加与换班、刷新冲突及模拟 Android 回执 |
+| `frontend/tests/enrollmentNative.test.mjs` / `frontend/tests/enrollmentNative.browser.mjs` | 原生选课脚本的会话、只读限制、课号去重、末页和班次核对测试 |
+| `frontend/tests/schoolAcademic.browser.mjs` | 在隔离页面验证安卓执行计划的读取和校验 |
+| `frontend/tests/build-enrollment-fixture.mjs` | 为 Android 隔离测试构建模拟清单页面，区分离线模式和校方只读模式 |
 | `frontend/src/lib/curriculum.ts` | 校方修读状态和成绩快照匹配、学分统计、建议排序 |
 | `frontend/src/lib/chaoxingPlug.ts`| 超星的课表解决方案，里面仅有一个export函数 |
 | `frontend/src/stores/gradeSync.ts` | 成绩同步授权桥接、快照读写和跨标签页更新 |
-| `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.6.0 教务助手浏览器扩展安装包 |
+| `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.9.0 教务助手浏览器扩展安装包 |
 | `frontend/public/downloads/ZL-FUR-v1.0.2.apk` | 供 EdgeOne Pages CDN 缓存分发的 `v1.0.2` Android 正式签名 APK（App 构建 `--mode app` 自动排除，防止套娃打包） |
 | `frontend/tests/schedule-import.test.mjs` | Node 回归测试，覆盖周次、换教室、时间冲突与导入数据校验 |
 | `frontend/tests/school-page.browser.mjs` | 在本地 Chrome 中用 Playwright 验证合成教务页面提取、PDF 导出、学期匹配及异常拦截 |
@@ -224,8 +241,11 @@
 | `browser-extension/manifest.json` | Manifest V3 扩展配置及教务、本站站点权限 |
 | `browser-extension/background.js` | 加载课表导入和教务同步后台逻辑 |
 | `browser-extension/grades-worker.js` | 教务专用标签页、认证衔接以及成绩、选课和培养计划请求隔离 |
+| `browser-extension/school-menu.js` | 扩展和 Android 共用的菜单解析器，Gradle 原样复制到 APK |
+| `browser-extension/session-site.js` / `browser-extension/tests/local-session.e2e.cjs` | 同源登录关联、用户点击校验及隔离的 Edge 登录复用回归 |
 | `browser-extension/grades-site.js` / `browser-extension/grades-school.js` | 小站成绩桥接、识别真实学校验证步骤及查询本人成绩 |
-| `browser-extension/enrollment-site.js` / `browser-extension/enrollment-school.js` | 转发经用户触发的选课操作，读取学校课程、教学班和提交结果 |
+| `browser-extension/enrollment-site.js` / `browser-extension/enrollment-school.js` | 教务助手 0.8.0 的 `ready.live` 能力声明、已选快照转发开关及本人触发的选课操作与回执 |
+| `browser-extension/enrollment-core.js` | 扩展和 Android 共用的学校选课页适配逻辑，读取个人已选记录、判断列表完整性，核对教学班、第一轮状态与可用操作 |
 | `browser-extension/curriculum-site.js` | 培养计划小站桥接、将文件解析结果反馈给扩展 |
 | `browser-extension/curriculum-teaching.js` / `browser-extension/curriculum-pdf.js` | 以年级和专业定位唯一执行计划，核对预览编号，限量读取同源预览 PDF 或附件 |
 | `browser-extension/curriculum-school.js` | 从学校个人学业情况页读取课程状态与学分要求 |
@@ -241,6 +261,9 @@
 | `browser-extension/tests/local-grades.e2e.cjs` | 模拟学校页面，验证成绩同步、认证跳转、失败保留和账号隔离 |
 | `browser-extension/tests/local-enrollment.e2e.cjs` | 模拟学校页面，验证分类、搜索、单班确认、结果回显和过期目标 |
 | `browser-extension/tests/local-review.e2e.cjs` | 用隔离 Edge 验证整表串行核对、学期保护、旧表、停止、提示框及零提交 |
+| `browser-extension/tests/enrollment-readonly.test.cjs` | 验证只读核验在页面刷新前后均拒绝选退课 |
+| `browser-extension/tests/enrollment-core.test.cjs` / `local-apply.e2e.cjs` | 用合成页面验证选课状态、逐班核对与确认、回执及防重复操作 |
+| `browser-extension/tests/enrollment-live.browser.cjs` | 用隔离的浏览器验证已选记录表头与内容分离、合表、页面更新和列表完整性判断 |
 | `browser-extension/tests/local-curriculum.e2e.cjs` | Edge 扩展的预览框、同源及编号校验、附件与学业明细回退、预选草稿和刷新恢复测试，可接本机 PDF 解析接口 |
 | `browser-extension/README.md` | Edge / Chrome 本地安装、授权范围、使用步骤和格式兼容说明 |
 
@@ -298,7 +321,23 @@
 | `frontend/android/app/proguard-rules.pro` | R8 / ProGuard 规则（保留 Capacitor 插件注解与 Bouncy Castle ML-DSA-65 / SHA3-512 轻量类，裁切未用算法） |
 | `frontend/android/integrity-public.properties` | 公开完整性锚点（ECDSA P-384 证书 SHA-256/512 指纹与 ML-DSA-65 公钥 SPKI，不含任何私钥） |
 | `frontend/android/app/src/main/AndroidManifest.xml` | Android 清单（`furzl://` 深链 Intent Filter、Android 15+ Predictive Back、禁明文、禁备份与网络安全配置引用） |
+| `frontend/android/app/src/main/java/cn/furzl/app/SchoolSession.java` / `SchoolSessionPlugin.java` / `SchoolSessionActivity.java` / `SchoolSessionService.java` | 独立教务目录、认证状态与清理、校方功能入口检查 |
+| `frontend/android/app/src/main/java/cn/furzl/app/SchoolAcademicPlugin.java` / `frontend/android/app/src/main/res/raw/school_curriculum.js` | 原生学业入口和执行计划 PDF 交接 |
 | `frontend/android/app/src/main/java/cn/furzl/app/ScheduleImportPlugin.java` | 仅接受小站发起的单个校方窗口，校验来源和一次性会话 |
+| `frontend/android/app/src/main/java/cn/furzl/app/SchoolEnrollmentPlugin.java` / `SchoolEnrollmentActivity.java` | 独立教务窗口的启动、登录、只读同步与快照事件、整表核对、逐班确认和返回 |
+| `frontend/android/app/src/main/java/cn/furzl/app/SchoolMenu.java` | 读取随包菜单脚本并校验校方功能路径 |
+| `frontend/android/app/src/main/java/cn/furzl/app/EnrollmentDeadline.java` | 计算选课窗口剩余时间，已过期的窗口无法通过新输入恢复 |
+| `frontend/android/app/src/main/java/cn/furzl/app/EnrollmentStyle.java` / `frontend/android/app/src/main/res/drawable/course_notebook.xml` | 原生选课中心样式、动画和日历图标 |
+| `frontend/android/app/src/main/res/values/school.xml` / `values-v28/school.xml` | 按安卓版本启用独立教务窗口 |
+| `frontend/android/app/src/main/res/values/academic_strings.xml` / `enrollment_strings.xml` / `school_session_strings.xml` | 学业、选课与教务登录的本地提示 |
+| `frontend/android/app/src/main/java/cn/furzl/app/EnrollmentCenter.java` | 原生选课中心，展示学校课程、当前已选和逐班确认弹窗 |
+| `frontend/android/app/src/main/java/cn/furzl/app/EnrollmentSyncIssue.java` | 把同步中断原因映射为固定错误码和提示，不回传校方原文 |
+| `frontend/android/app/src/main/java/cn/furzl/app/EnrollmentPlan.java` / `EnrollmentPage.java` | 校验清单与回执字段，限定当前校方页面可执行的核对与申请操作 |
+| `frontend/android/app/src/main/res/raw/school_enrollment.js` | 原生窗口与构建时打包的 `enrollment-core.js` 之间的页面适配 |
+| `frontend/android/app/src/test/java/cn/furzl/app/EnrollmentDeadlineTest.java` | 持续输入、后台空闲与失效边界测试 |
+| `frontend/android/app/src/enrollmentFixture/assets/enrollment-fixture.html` / `school-session-fixture.html` | 隔离演练用合成选课页和学校登录页 |
+| `frontend/android/app/src/enrollmentFixture/res/values/strings.xml` / `frontend/android/app/src/enrollmentReadOnly/res/values/strings.xml` | 区分离线演练与只读核对应用的显示名 |
+| `frontend/android/app/src/androidTest/java/cn/furzl/app/SchoolEnrollmentInstrumentedTest.java` | Android 选课原生窗口测试，使用隔离合成数据 |
 | `frontend/android/app/src/main/java/cn/furzl/app/ScheduleImportActivity.java` | 受限独立进程 WebView，处理校方导航、用户主动读取、超时与清理 |
 | `frontend/android/app/src/main/java/cn/furzl/app/SchedulePdfReader.java` | 在本人确认后分块读取校方导出，处理页面切换、限长、取消及超时 |
 | `frontend/android/app/src/main/java/cn/furzl/app/SchedulePdfTransfer.java` | 进程间只读共享内存传输，主窗口在本机领取一次后释放文件 |
@@ -431,7 +470,7 @@
 | `captcha.py` | 人机验证端点（滑块挑战/校验，Redis 存储，token 一次性消耗） |
 | `admin_images.py` | 图片管理端点（列表/统计/审核/公开/标签/删除） |
 | `grade_snapshot.py` | 读取、写入本人私有成绩快照，校验账号、绑定和修订版本 |
-| `preselection.py` | 选课通知和预选读写、管理员检查、预览与审计发布接口 |
+| `preselection.py` | 选课通知和预选读写、本人选课记录读取与替换或删除、管理员检查、预览与审计发布接口 |
 | `curriculum.py` | 接收已登录用户提交的培养计划 PDF，返回解析预览 |
 
 ### app/core/ — 核心基础设施
@@ -457,7 +496,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `__init__.py` | 统一导出业务模型供应用及 Alembic 加载（含 ProfileLayout、UserThirdParty） |
+| `__init__.py` | 统一导出业务模型供应用及 Alembic 加载（含 `CourseSelection`、`ProfileLayout`、`UserThirdParty`） |
 | `base.py` | 通用字段混入（TimestampMixin：created_at / updated_at） |
 | `user.py` | User（用户名/邮箱/手机/密码/bio/avatar/角色/状态/摄影师申请、terms_version/privacy_version/legal_accepted_at）、UserSession（刷新令牌会话）、VerificationChallenge（验证码挑战） |
 | `third_party.py` | UserThirdParty（用户与 QQ / VDS 等第三方账号的绑定关系、OpenID/UnionID/sub、第三方令牌与原始资料、时间戳） |
@@ -465,7 +504,7 @@
 | `image.py` | StoredObject（对象存储元数据）、Image（公开图片）、ProfileImage（私有相册图片，新增默认 false 的 is_displayable 展示授权） |
 | `image_job.py` | 图片处理任务、重试状态与租约 |
 | `edu_grades.py` | 每个小站账号唯一的私有成绩快照、学校绑定摘要和修订版本 |
-| `preselection.py` | 学期课程目录、用户加密预选快照和同步状态模型 |
+| `preselection.py` | 学期课程目录、用户加密预选快照、同步状态和按账号与学期隔离的 `CourseSelection` 选课记录模型 |
 | `profile_layout.py` | ProfileLayout 模型（JSONB 草稿、已发布块、主题、公开开关及时间戳，按用户唯一） |
 | `schedule.py` | Schedule（课表：stored_object_id、original_name、format、parsed_json、is_public、is_archived、sort_order、expires_at） |
 | `schedule_group.py` | ScheduleGroup（群组：名称、8 位邀请码、群主、open/approval）与 ScheduleGroupMember（角色、pending/active、成员共享课表 id） |
@@ -483,6 +522,7 @@
 | `auth.py` | 认证 Schema（注册请求[密码强度+password_confirm+terms/privacy 同意与版本]/登录请求/Token 响应/用户信息响应/密码重置与修改确认） |
 | `image.py` | 图片 Schema（上传意图请求、上传完成请求、ProfileUploadIntentRequest 等） |
 | `profile_layout.py` | ProfileImageDisplayPatch（严格布尔 is_displayable，拒绝额外字段） |
+| `selection.py` | 私密选课快照、教学班展示字段、本人确认和写入或删除的版本校验 |
 | `schedule.py` | 课表 Schema（CourseSlot/EditableSlot、手工创建、版本化保存、选周对比、上传、可见性、课表架元数据重命名/存档、完整顺序排序、时段边界 ScheduleSegments） |
 | `page.py` | 动态页面 Schema（页面创建/更新/响应、PageSchema/Theme） |
 | `event.py` | 活动 Schema（活动创建/报名请求/响应） |
@@ -499,6 +539,8 @@
 | `audit_chain.py` | 审计日志 `SHA3-256` 防篡改哈希链（PostgreSQL 咨询锁串行封签与全链完整性验证 `verify_audit_chain`） |
 | `edu_grades.py` | 教务成绩快照字段级 AEAD 加密（独立 HKDF 域 `aead:edu_grades:v1` + `user_id/school_binding` AAD 封装 JSONB 密文信封，透明兼容存量明文） |
 | `preselection.py` | 按学期维护目录和轮次，校验预选归属、版本与教学班，保存加密快照 |
+| `selection.py` | 加密保存完整选课记录，处理版本冲突、删除后旧请求、Redis 唤醒与故障回退 |
+| `course_center.py` | 读取通知中能明确识别的时间窗口，计算当前或下一轮提示 |
 | `preselection_source.py` | 读取限定校方公开列表、通知和课程信息表，识别学年学期和轮次 |
 | `preselection_portal_html.py` | 解析教务平台通知可见字段，校验学期、日期、校内下载地址和文件名 |
 | `preselection_portal.py` | 通过专用浏览器访问教务通知和同源附件，识别登录失效并生成目录草稿 |
@@ -602,7 +644,8 @@
 | `versions/d4f8c2a19e30_add_passkeys_and_recovery_codes.py` | 新建 `user_passkeys` 与 `user_recovery_codes` 表支撑 WebAuthn Passkeys 与可选管理员 MFA |
 | `versions/e9c3b7a14f52_add_audit_hash_chain.py` | 为 `audit_logs` 增加 `chain_seq`、`prev_hash`、`entry_hash` 支撑 `SHA3-256` 防篡改哈希链 |
 | `versions/3d41f907a621_course_preselection.py` | 增加课程目录、私有预选、同步状态三表与初始检查状态 |
-| `versions/8f2c1a9d4e71_add_vds_profile_fields_to_users.py` | 当前 head，在 `users` 表新增 VDS 原始资料与展示偏好字段（`vds_uid` / `vds_nickname` / `vds_username` / `vds_avatar_url` / `use_vds_nickname` / `use_vds_avatar`） |
+| `versions/8f2c1a9d4e71_add_vds_profile_fields_to_users.py` | 在 `users` 表新增 VDS 原始资料与展示偏好字段（`vds_uid` / `vds_nickname` / `vds_username` / `vds_avatar_url` / `use_vds_nickname` / `use_vds_avatar`） |
+| `versions/f4b2d6c89031_private_course_selections.py` | 在 `8f2c1a9d4e71` 后新增 `course_selections`，按账号与学期保存密文、版本和同步时间 |
 
 ### scripts/ — 运维/测试脚本
 
@@ -642,6 +685,8 @@
 | `test_schedule_parser.py` | 课表解析测试：ICS 时区/整日事件/COUNT/UNTIL/INTERVAL/重复单次事件合并/全局周基准/地点变体/无有效事件，以及 ZJUT TXT、HTML 表格 rowspan、CSV 表头别名与节次映射 |
 | `test_curriculum_pdf.py` | 有框与无框计划的列匹配、跨页、学年学期、方向去重、异常拒绝和鉴权预览接口契约 |
 | `test_grade_snapshot.py` | 本地 PostgreSQL 成绩快照测试，验证读写隔离、版本冲突和原子替换 |
+| `test_course_center.py` | 验证轮次、开放时间边界和通知时间歧义处理 |
+| `test_selection.py` | 合成选课快照校验和隔离 PostgreSQL、Redis 测试，验证密文归属、账号及学期隔离、删除与版本保护、双设备通知及故障回退 |
 | `test_preselection.py` | PostgreSQL 回滚测试，覆盖管理权限与审计、预览发布、账号隔离、轮次更新与目录保留 |
 | `test_preselection_source.py` | 模拟校方网页和下载响应，验证来源限制、通知时间及异常 |
 | `test_preselection_portal_html.py` | 教务系统标题截断、学期、选课轮次和下载地址验证 |

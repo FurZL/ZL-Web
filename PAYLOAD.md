@@ -119,7 +119,15 @@ Set-Location android
 
 ### 教务导入回归
 
-Android 9（API 28）起注册 `ScheduleImport`。Gradle 以 `browser-extension/portal-parser.js` 为输入，构建时复制到 APK 的 assets。保留该文件与 `frontend/` 在仓库内的相对位置，修改共享解析器后重新构建 APK 并同步电脑扩展分发包。
+Android 9（API 28）起注册 `ScheduleImport`、`SchoolSession`、`SchoolEnrollment` 和 `SchoolAcademic`。课表、选课、成绩、培养计划的校方窗口都在 `:school` 中。默认使用临时窗口，关闭即清理。本人开启保持登录后可在同账号、同线路下复用有效的校方会话。
+
+使用 `node browser-extension/tests/local-session.e2e.cjs` 单独验证 Edge 的一次合成登录、四个入口、超时清理、换号和断开。此用例内置站点页面，勿用独立站点替换。`frontend/tests/schoolAcademic.browser.mjs` 验证执行计划预览的同源、编号和分块交接。
+
+选课中心用 0.11.1 或更高版本。运行 `browser-extension/tests/enrollment-live.browser.cjs` 核验校方页面改写数组方法、分页、只读限制和防重复。隔离 Edge 的 `local-apply.e2e.cjs` 验证取消退选、确认期间按钮失效和单次提交。Google 模拟器运行 `centerSearchApplyAndWithdrawInApp` 验证原生查课、取消、申请、退选、返回后记录数。真实只读包仅在「体验选课中心（只读）」切换分类、查询、展开、加载更多并核对记录数，禁止点学校的选课或退选。
+
+Edge 加载教务助手 0.10.0 及以上版本后刷新小站。在「教务账号管理」连接学校，若出现选课通知，需本人阅读并确认，看到教务菜单后再检查。点「只读检查四个入口」，分别记录是否到达个人课表、自主选课、培养计划、成绩查询。不要把「已进入」算作已导入或已选上。申请回执用 `browser-extension/tests/local-apply.e2e.cjs` 的隔离校方页验证，覆盖仅有退选按钮、完整个人记录、异班变更与重复提交保护。
+
+Gradle 以 `browser-extension/portal-parser.js` 为输入，构建时复制到 APK 的 assets。保留该文件与 `frontend/` 在仓库内的相对位置，修改共享解析器后重新构建 APK 并同步电脑扩展分发包。
 
 1. 在仓库根目录运行 `node --test frontend/tests/school-page.browser.mjs`。需安装 Chrome 和 Playwright，后者可通过 `PLAYWRIGHT_PATH` 指向本地模块。测试用合成课表覆盖网格、列表、导出和拒绝异常响应。
 2. 同步 App 资源后，在 `frontend/android/` 运行 `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`。仅调试时无需发布签名清单。
@@ -127,6 +135,19 @@ Android 9（API 28）起注册 `ScheduleImport`。Gradle 以 `browser-extension/
 4. 用测试数据验证“发送并预览”、学期不符、单周、解析警告及回执丢失后的重复提交。确认保存前课表架应保持不变。真实教务登录由本人完成，验收记录中不保留个人课表、凭据或校方页面截图。详见 [教务导入安全说明](docs/SECURITY.md#浙江理工大学课表导入)。
 
 ---
+
+### 待选清单与校方回执回归
+
+先在 `frontend/` 执行 `npm run cap:sync`。常规包共用 `browser-extension/enrollment-core.js`，Android 9 起在独立进程中核对。以下两个 Gradle 参数只影响调试包，不能同时使用。各次构建都写入 `app/build/outputs/apk/debug/app-debug.apk`，每次安装前用 `aapt dump badging` 核对包名，确认设备序列号与目标一致。执行 `clean` 后需重新生成对应网页。
+
+在 `frontend/` 运行 `node --test tests/enrollmentNative.browser.mjs` 可用无头 Edge 验证分组教学班、身份延迟和换号中止。安卓回归可使用 Google Android Emulator。先用 `adb -s <设备序列号> emu avd name` 确认隔离实例，后续所有安装、启动和测试命令都指定同一序列号。离线演练可加 `-no-window` 启动模拟器，登录学校时再由本人在带窗口的同一设备上操作。
+
+1. **离线演练**　在 `frontend/` 运行 `node tests/build-enrollment-fixture.mjs`，再到 `frontend/android/` 运行 `.\gradlew.bat -PschoolEnrollmentFixture=true :app:assembleDebug :app:assembleDebugAndroidTest`。仅在隔离设备安装 `cn.furzl.app.enrollmenttest` 和对应的 `.test` 测试包。执行 `adb -s <设备序列号> shell am instrument -w -e plannerFixture true cn.furzl.app.enrollmenttest.test/androidx.test.runner.AndroidJUnitRunner`。确认结果为 `OK (7 tests)`，包括模拟登录后的四入口复用、换号清理、临时模式、线路切换和菜单延迟加载时原页重新核验、超容量、取消、校方二次确认、回到原班、防重和已选记录变更。原生选课中心还要覆盖申请与退选的取消及确认、本机每 20 条翻页、追加至末页、筛选无结果及恢复。合成学校页与原生界面有同名控件，验收分类和追加时需点原生按钮。
+2. **本人登录只读验证**　在 `frontend/` 运行 `node tests/build-enrollment-fixture.mjs --read-only`，再到 `frontend/android/` 运行 `.\gradlew.bat -PschoolEnrollmentReadOnly=true :app:assembleDebug`。只安装 `cn.furzl.app.schoolread`，核对 APK 内有 `assets/public/planner-readonly.marker`。此包的小站清单为合成数据，学校窗口联网，账号私密同步禁用。登录复用验证时，开启「在此设备保持学校登录」，由本人在校方登录，再点「只读检查四个入口」。仅检查各页面标识，不点查询、选退或导入。登录失效与页面未确认要分别记录。单独检查已选记录时，点「核验并同步」，进入自主选课，展开「选课信息」，点「同步已选 · 查看详情」。只记录学期、轮次、班次数、完整性或固定中断码。逐班查询另走「核对待选课程」。严禁在官网点选课或退选。
+   在只读选课中心查课，滚动列表后跨过开窗第 12 分钟，确认仍可浏览。之后停止操作，核对最后一次输入满 12 分钟时返回小站。不得为验证超时修改设备时钟或提交真实选退课。
+3. **恢复常规构建**　不传上述参数，重新执行 `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`。核实包名为 `cn.furzl.app`，无 `planner-*.marker`、`planner-fixture/` 和 `enrollment-fixture.html`，`portal-parser.js`、`enrollment-core.js`、`school-menu.js` 和 `curriculum-pdf.js` 与仓库一致。测试包不用于发布。
+
+账号私密同步上线前按 [API 文档](docs/API.md) 部署后端，执行包含 `f4b2d6c89031` 的迁移并确认 Redis 可用。用隔离的 PostgreSQL、Redis 和合成记录验证 `backend/tests/test_selection.py`，仅在独立测试库设置 `MEAL_TEST_LOCAL_DB=1` 和 `MEAL_TEST_LOCAL_REDIS=1`。用两个客户端验证授权后更新、过期版本冲突、删除和账号隔离。学校凭据、原始页面和真实选课数据不得进入测试样例。
 
 ## 五、构建后必做的 3 项收尾与验收
 

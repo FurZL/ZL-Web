@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import AcademicNav from '@/components/schedule/AcademicNav.vue'
 import { useDialog } from '@/composables/useDialog'
 import { fetchSiteConfig, useSiteConfig } from '@/composables/useSiteConfig'
 import { useAuthStore } from '@/stores/auth'
@@ -29,6 +30,7 @@ import ScheduleSlotEditor from '@/components/schedule/ScheduleSlotEditor.vue'
 import ScheduleImportDialog from '@/components/schedule/ScheduleImportDialog.vue'
 import SchoolImportDialog from '@/components/schedule/SchoolImportDialog.vue'
 import { schoolImport, schoolImportAvailable, schoolSlots, takeSchoolPdf, type SchoolRoute } from '@/utils/schoolSchedule'
+import { ensureSchoolSession, refreshSchoolSession } from '@/utils/schoolSession'
 import type { ScheduleUploadIntent } from '@/types'
 import ScheduleGroupPanel from '@/components/schedule/ScheduleGroupPanel.vue'
 import { DAYS, appendSchedulePeriod, calendarEntryGridPosition, mergeScheduleSlots, normalizeScheduleTiming, scheduleWeeks } from '@/components/schedule/calendar'
@@ -254,7 +256,9 @@ async function openSchool(route: SchoolRoute) {
   schoolError.value = ''
   try {
     const allowPdf = scheduleConfig.value.file_import_enabled && !loadingMine.value
-    const result = await schoolImport.open({ id, route, allowPdf })
+    await ensureSchoolSession(owner)
+    if (!current()) return
+    const result = await schoolImport.open({ id, owner, route, allowPdf })
     if (!current() || 'cancelled' in result) return
     if (result.id !== id) throw new Error('教务导入已过期，请重新读取。')
     if ('pdf' in result) {
@@ -298,6 +302,7 @@ async function openSchool(route: SchoolRoute) {
   } catch (error) {
     if (current()) schoolError.value = error instanceof Error ? error.message : '无法打开教务窗口，请尝试文件导入。'
   } finally {
+    void refreshSchoolSession()
     if (current()) {
       schoolId.value = ''
       readingSchoolPdf.value = false
@@ -1193,13 +1198,12 @@ async function compareGroupMember(payload: GroupComparePayload) {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1440px] px-4 py-8 sm:py-10">
+  <div class="mx-auto max-w-[1440px] px-4 py-5 sm:py-8">
+    <AcademicNav active="schedule" />
     <div class="flex flex-wrap items-end justify-between gap-5">
       <div>
-        <span class="sticker mint"><span class="dot"></span>课表小工具</span>
-        <h1 class="mt-3 font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">找个课搭子一起上课</h1>
-        <p class="mt-2.5 max-w-xl text-sm leading-6 text-sub">把课表变成一张可以一起看的时间地图，找到共同空闲，也许还能发现同一间教室的偶遇。</p>
-        <RouterLink class="btn-sm mt-3 inline-flex" to="/educlient?system=zstu&amp;plan=1">选课通知与预选课表 →</RouterLink>
+        <h1 class="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">我的课表</h1>
+        <p class="mt-2 max-w-xl text-sm leading-6 text-sub">在「选课」里试排课程，不影响正式课表。</p>
       </div>
       <div class="hidden rounded-2xl border-2 border-ink bg-honey-soft px-5 py-3 text-right shadow-[4px_5px_0_var(--shadow)] sm:block">
         <p class="text-[11px] font-hand text-sub">当前模式</p>

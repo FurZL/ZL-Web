@@ -20,7 +20,6 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
-import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -35,8 +34,6 @@ import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.webkit.WebStorageCompat;
-import androidx.webkit.WebViewFeature;
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.BufferedReader;
@@ -47,10 +44,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 
-/** 仅在 :timetable 进程内使用。没有 Capacitor 桥、任意 URL 或脚本入口。 */
+/** 仅在 :school 进程内使用。没有 Capacitor 桥、任意 URL 或脚本入口。 */
+@RequiresApi(Build.VERSION_CODES.P)
 public final class ScheduleImportActivity extends AppCompatActivity {
     private static final long TIMEOUT = TimeUnit.MINUTES.toMillis(12);
-    private static boolean isolated;
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final long expiresAt = SystemClock.elapsedRealtime() + TIMEOUT;
     private WebView web;
@@ -59,7 +56,8 @@ public final class ScheduleImportActivity extends AppCompatActivity {
     private ProgressBar progress;
     private int navigation;
     private boolean failed, ready, closing, retriedSignIn;
-    private String entry;
+    private String entry, route, feature;
+    private boolean openedFeature;
     private ResultReceiver pdfReceiver;
     private SchedulePdfReader pdfReader;
 
@@ -71,16 +69,16 @@ public final class ScheduleImportActivity extends AppCompatActivity {
             stop(R.string.school_unavailable);
             return;
         }
-        entry = ScheduleOrigins.entry(getIntent().getStringExtra("route"));
-        if (saved != null || entry == null) {
+        route = getIntent().getStringExtra("route");
+        entry = ScheduleOrigins.entry(route);
+        feature = getIntent().getStringExtra("feature");
+        if (saved != null || entry == null || (feature != null && (BuildConfig.ENROLLMENT_READ_ONLY
+            || BuildConfig.ENROLLMENT_FIXTURE || !("grades".equals(feature) || "curriculum".equals(feature))))) {
             stop(R.string.school_expired);
             return;
         }
         try {
-            if (!isolated) {
-                WebView.setDataDirectorySuffix("zstu_schedule");
-                isolated = true;
-            }
+            SchoolSession.prepare(this);
             setContentView(R.layout.activity_schedule_import);
             ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.school_root), (v, insets) -> {
                 Insets margin = insets.getInsets(WindowInsetsCompat.Type.systemBars()
@@ -94,7 +92,13 @@ public final class ScheduleImportActivity extends AppCompatActivity {
             signIn = findViewById(R.id.school_sso);
             progress = findViewById(R.id.school_progress);
             pdfReceiver = IntentCompat.getParcelableExtra(getIntent(), SchedulePdfTransfer.RECEIVER, ResultReceiver.class);
-            read.setOnClickListener(v -> readTimetable(pdfReceiver != null));
+            if (feature == null) read.setOnClickListener(v -> readTimetable(pdfReceiver != null));
+            else {
+                TextView title = findViewById(R.id.school_title);
+                title.setText(featureTitle());
+                read.setText(featureTitle());
+                read.setOnClickListener(v -> openFeature());
+            }
             signIn.setOnClickListener(v -> retrySignIn());
             findViewById(R.id.cancel_school).setOnClickListener(v -> close(null));
             findViewById(R.id.reopen_school).setOnClickListener(v -> {
@@ -110,12 +114,12 @@ public final class ScheduleImportActivity extends AppCompatActivity {
             WebView.setWebContentsDebuggingEnabled(false);
             ((FrameLayout) findViewById(R.id.school_page)).addView(web);
             configure();
-            clearSession(() -> {
+            SchoolSession.open(this, route, () -> {
                 if (!closing && web != null) {
                     ready = true;
-                    web.loadUrl(ScheduleOrigins.singleSignOn(entry));
+                    web.loadUrl(SchoolSession.entry(route));
                 }
-            });
+            }, () -> stop(R.string.school_expired));
         } catch (RuntimeException unavailable) {
             stop(R.string.school_unavailable);
         }
@@ -185,7 +189,7 @@ public final class ScheduleImportActivity extends AppCompatActivity {
 
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 if (!req.isForMainFrame()) return false;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && pdfReader != null
+                if (feature == null && pdfReader != null
                     && pdfReader.takeNavigation(req)) return true;
                 if (ScheduleOrigins.schoolHost(req.getUrl().toString()) != null) return false;
                 stop(R.string.school_blocked);
@@ -205,7 +209,8 @@ public final class ScheduleImportActivity extends AppCompatActivity {
                     return;
                 }
                 host.setText(domain);
-                hint.setText(R.string.school_login);
+                if (feature != null) read.setText(featureTitle());
+                hint.setText(feature == null ? R.string.school_login : R.string.academic_login);
             }
 
             @Override public void onPageFinished(WebView v, String url) {
@@ -216,11 +221,30 @@ public final class ScheduleImportActivity extends AppCompatActivity {
                     return;
                 }
                 host.setText(domain);
+                if (SchoolSession.featurePage(url, route, "menu")) {
+                    inspectMenu(url);
+                    return;
+                }
+                SchoolSession.inspect(ScheduleImportActivity.this, v, url, route);
                 if (ScheduleOrigins.isAcademicLogin(url)) {
                     hint.setText(retriedSignIn ? R.string.school_returned : R.string.school_separate);
                     if (!retriedSignIn) {
                         read.setVisibility(View.GONE);
                         signIn.setVisibility(View.VISIBLE);
+                    }
+                    return;
+                }
+                if (feature != null) {
+                    if (SchoolSession.featurePage(url, route, feature)) {
+                        openedFeature = true;
+                        if ("grades".equals(feature)) {
+                            hint.setText(R.string.academic_grades_help);
+                            read.setVisibility(View.GONE);
+                        } else {
+                            hint.setText(R.string.academic_plan_help);
+                            read.setText(R.string.academic_plan_read);
+                            read.setEnabled(pdfReceiver != null);
+                        }
                     }
                     return;
                 }
@@ -268,6 +292,77 @@ public final class ScheduleImportActivity extends AppCompatActivity {
             while ((line = reader.readLine()) != null) out.append(line).append('\n');
             return out.toString();
         }
+    }
+
+    private int featureTitle() {
+        return "grades".equals(feature) ? R.string.academic_grades : R.string.academic_plan;
+    }
+
+    private void inspectMenu(String url) {
+        int generation = navigation;
+        SchoolSession.inspectPage(this, web, url, "menu", result -> {
+            if (closing || failed || generation != navigation || result < 0) return;
+            read.setEnabled(true);
+            // 只自动进入一次，避免校方拒绝访问并跳回首页时反复请求。
+            if (result == 1 && !openedFeature) openFeature();
+            else hint.setText(feature == null ? R.string.school_query : R.string.academic_choose);
+        });
+    }
+
+    private void openFeature() {
+        if (!ready || closing || failed || web == null || !read.isEnabled() || pdfReader != null) return;
+        if (SystemClock.elapsedRealtime() >= expiresAt) {
+            stop(R.string.school_expired);
+            return;
+        }
+        String url = web.getUrl();
+        if (SchoolSession.featurePage(url, route, "menu")) {
+            int generation = navigation;
+            read.setEnabled(false);
+            SchoolMenu.find(this, web, route, feature == null ? "schedule" : feature, page -> {
+                if (closing || failed || generation != navigation) return;
+                if (page == null) {
+                    read.setEnabled(true);
+                    hint.setText(R.string.school_menu_select);
+                    return;
+                }
+                openedFeature = true;
+                web.loadUrl(page);
+            });
+        } else if ("curriculum".equals(feature) && pdfReceiver != null && SchoolSession.featurePage(url, route, feature)) {
+            int generation = navigation;
+            new AlertDialog.Builder(this)
+                .setTitle(R.string.academic_plan_confirm)
+                .setMessage(R.string.academic_plan_detail)
+                .setNegativeButton(R.string.school_cancel, null)
+                .setPositiveButton(R.string.academic_plan_send, (d, which) -> {
+                    if (generation != navigation || closing || failed || pdfReader != null || web == null
+                        || !url.equals(web.getUrl()) || SystemClock.elapsedRealtime() >= expiresAt) return;
+                    read.setEnabled(false);
+                    hint.setText(R.string.academic_plan_progress);
+                    pdfReader = new SchedulePdfReader(web, pdfReceiver, error -> {
+                        pdfReader = null;
+                        if (closing || generation != navigation) return;
+                        if (error == 0) close(new Intent().putExtra("curriculumPdf", true));
+                        else planFailed();
+                    });
+                    try {
+                        String reader = script(getAssets().open("curriculum-pdf.js"));
+                        String current = script(getResources().openRawResource(R.raw.school_curriculum));
+                        pdfReader.start("((globalThis) => {\n" + reader + "\n" + current
+                            + "\nreturn readSchoolCurriculum(window, " + JSONObject.quote("https://" + ScheduleOrigins.schoolHost(url))
+                            + ", " + pdfReader.request("", false) + ", globalThis.furzlReadCurriculumPdf);\n})({})");
+                    } catch (IOException | JSONException | RuntimeException invalid) {
+                        cancelPdf();
+                        planFailed();
+                    }
+                }).show();
+        }
+    }
+
+    private void planFailed() {
+        read.setEnabled(true);
+        hint.setText(R.string.academic_plan_error);
     }
 
     // 未确认时仅判断当前页是否有导出入口；只有确认后的单次请求才带随机标识。
@@ -404,18 +499,6 @@ public final class ScheduleImportActivity extends AppCompatActivity {
         }
     }
 
-    private void clearSession(Runnable done) {
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), done);
-        } else {
-            WebStorage.getInstance().deleteAllData();
-            CookieManager.getInstance().removeAllCookies(ignored -> {
-                CookieManager.getInstance().flush();
-                done.run();
-            });
-        }
-    }
-
     private void stop(int message) {
         if (closing) return;
         setResult(RESULT_CANCELED, new Intent().putExtra("reason", getString(message)));
@@ -450,8 +533,7 @@ public final class ScheduleImportActivity extends AppCompatActivity {
             web.clearFormData();
             detachWebView();
         }
-        // 异常退出后也会在下次打开前再清一次，绝不清理主进程的数据目录。
-        if (isolated) clearSession(() -> {});
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) SchoolSession.close(this);
         super.onDestroy();
     }
 }

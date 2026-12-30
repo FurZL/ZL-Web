@@ -11,7 +11,12 @@ from app.models.event import Event, EventRegistration  # noqa: F401
 from app.models.image import Image, ProfileImage, StoredObject  # noqa: F401
 from app.models.image_job import ImageProcessingJob  # noqa: F401
 from app.models.passkey import UserPasskey, UserRecoveryCode  # noqa: F401
-from app.models.preselection import CourseCatalog, CoursePlan, CourseSync  # noqa: F401
+from app.models.preselection import (  # noqa: F401
+    CourseCatalog,
+    CoursePlan,
+    CourseSelection,
+    CourseSync,
+)
 from app.models.profile_layout import ProfileLayout  # noqa: F401
 from app.models.report import Report  # noqa: F401
 from app.models.schedule import Schedule  # noqa: F401
