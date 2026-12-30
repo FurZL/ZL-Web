@@ -1,0 +1,28 @@
+[Unit]
+Description=Furry ZJUT Standalone Go Image Processing Worker (zl-image-worker)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=furry
+Group=furry
+WorkingDirectory=/opt/furry-zjut/edge
+EnvironmentFile=/etc/furry-zjut/api.env
+ExecStart=/opt/furry-zjut/edge/zl-image-worker
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=45
+KillSignal=SIGTERM
+UMask=0027
+Nice=10
+CPUQuota=120%
+MemoryMax=384M
+TasksMax=64
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+[Unit]
+Description=Furry ZJUT Go Edge Gateway (zl-edge)
+After=network.target redis.service
+Wants=redis.service
+
+[Service]
+Type=simple
+User=furry
+Group=furry
+WorkingDirectory=/opt/furry-zjut/edge
+EnvironmentFile=/etc/furry-zjut/api.env
+Environment=EDGE_LISTEN_ADDR=127.0.0.1:8081
+ExecStart=/opt/furry-zjut/edge/zl-edge
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=15
+KillSignal=SIGTERM
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/furry-zjut/shared
+MemoryMax=128M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

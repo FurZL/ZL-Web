@@ -730,14 +730,39 @@
 
 | 文件 | 用途 |
 |---|---|
-| `nginx/api.example.com.conf` | Nginx API 站点配置模板（TLS 1.2/1.3、`X25519MLKEM768` 后量子密钥交换、关闭 0-RTT 与 Session Tickets、HSTS/API CSP 安全头、反代 127.0.0.1:8000） |
+| `nginx/api.example.com.conf` | Nginx API 站点配置模板（TLS 1.2/1.3、`X25519MLKEM768` 后量子密钥交换、关闭 0-RTT 与 Session Tickets、HSTS/API CSP 安全头、支持 `captcha`/`app/release` 分流至 Go 边缘网关 `127.0.0.1:8081`，其余反代 `127.0.0.1:8000`） |
 | `nginx/www.example.com.conf` | Nginx 前端站点配置模板（SPA fallback try_files、静态资源缓存） |
 | `systemd/furry-zjut-api.service` | systemd 服务单元（uvicorn 1 Worker、User=furry、NoNewPrivileges、PrivateTmp 等安全加固） |
+| `systemd/furry-zjut-edge.service` | Go 边缘网关 `zl-edge` systemd 单元（复用 `/etc/furry-zjut/api.env`、监听 `127.0.0.1:8081`、`MemoryMax=128M`、`ProtectSystem=strict`） |
+| `systemd/furry-zjut-image-worker.service` | Go 独立图片处理 Worker `zl-image-worker` systemd 单元（`Nice=10`、`CPUQuota=120%`、`MemoryMax=384M`，独立消费 `image_processing_jobs`） |
 | `systemd/furry-zjut-backup.service` | systemd 一次性备份单元（调用 `backup-furry-zjut.sh` 执行 `age MLKEM768-X25519` 加密备份，保留 14 天） |
 | `systemd/furry-zjut-backup.timer` | systemd 定时备份触发器（每日凌晨 03:30 + 15 分钟随机抖动，Persistent 补跑） |
 | `scripts/backup-furry-zjut.sh` | `pg_dump` 流式 `age`（支持 `MLKEM768-X25519` 后量子公钥文件）加密备份、SHA-256 校验、14 天滚动清理与可选异地上传钩子 |
 | `scripts/verify-backup-furry-zjut.sh` | 校验备份并恢复到预先创建的空验证数据库 |
 | `edgeone/README.md` | EdgeOne Pages 部署说明（SPA fallback 配置、构建发布流程） |
+
+---
+
+## go-edge/ — Go 轻量边缘网关（`zl-edge`）
+
+| 文件 | 用途 |
+|---|---|
+| `go-edge/go.mod` / `go-edge/go.sum` | Go 模块定义与纯 Go 依赖锁（`go-redis/v9`、`pgx/v5`、`golang.org/x/image`、`gen2brain/webp`，零 CGO） |
+| `go-edge/README.md` | Go 边缘网关与独立图片 Worker 构建、交叉编译（`linux/amd64`）与灰度切流/回滚说明 |
+| `go-edge/cmd/zl-edge/main.go` | 边缘网关入口：载入共享环境配置、初始化 Redis/PostgreSQL 池与 COS 客户端、优雅停机（SIGINT/SIGTERM） |
+| `go-edge/cmd/zl-image-worker/main.go` | 独立图片处理 Worker 入口：消费 PostgreSQL `image_processing_jobs` 租约队列并优雅退避停机 |
+| `go-edge/internal/imgworker/processor.go` / `store.go` / `worker.go` / `worker_test.go` | 零 CGO WebP 派生图生成器（解码前防解压炸弹、Catmull-Rom 缩放、有损 WebP `quality=85/method=6`）、PG `SKIP LOCKED` 租约心跳队列与单元测试 |
+| `go-edge/internal/config/config.go` | 读取与 Python 共用的 `/etc/furry-zjut/api.env` 环境变量（含 `DATABASE_URL` 协议归一化、`REDIS_URL`、`COS_*`、`SECRET_KEY` 等） |
+| `go-edge/internal/crypto/hkdf.go` / `aead.go` | 与 Python `core/security.py` 字节级一致的 `HKDF-SHA512` 域分离派生与 `enc:v1:` `AES-256-GCM + AAD` 双向加解密 |
+| `go-edge/internal/auth/access.go` | 与 Python `services/auth.py` 一致的 `jwt:access` HS256 双轨 Access Token 校验器（含灰度截止时间兼容） |
+| `go-edge/internal/cos/client.go` / `client_test.go` | 纯 Go 腾讯云 COS V5 签名流式 GET 客户端（支持 `COS_DEV_PREFIX` 与上下文取消）及测试 |
+| `go-edge/internal/media/ticket.go` / `layout.go` / `store.go` / `handler.go` / `handler_test.go` | 私有相册 `/api/v1/profile/media/{id}/{variant}` 32 KiB 零缓冲流式代理（HS256 双轨验签、PG 单次 JOIN 权限与公开布局校验、512B 图片魔数嗅探）及测试 |
+| `go-edge/internal/selection/hub.go` / `schema.go` / `store.go` / `handler.go` / `handler_test.go` | 选课实时同步单连接 Redis `PSUBSCRIBE` 扇出中心、严格字段校验、PG 行锁加密读写、按用户限流与并发等待上限及测试 |
+| `go-edge/internal/httpx/response.go` / `middleware.go` | FastAPI 兼容 JSON 信封、严格 CORS 白名单、环回反代真实 IP 提取、`X-Request-ID` 与耗时响应头 |
+| `go-edge/internal/ratelimit/limiter.go` | 与 Python 共用 `ratelimit:{scope}:{ip|user}:{bucket}` 键格式的 Redis 固定窗口限流器（故障失败开放） |
+| `go-edge/internal/captcha/puzzle.go` / `handler.go` / `handler_test.go` | 纯 Go 滑块拼图渲染、Redis `GETDEL` 原子一次校验、Bing 背景内存缓存及单元测试 |
+| `go-edge/internal/apprelease/handler.go` / `handler_test.go` | `/api/v1/app/release` 离线 `ML-DSA-65` 签名清单读取与 `mtime+size` 零重启热缓存及测试 |
+| `go-edge/internal/server/server.go` / `server_test.go` | HTTP 路由装配（`/healthz`、`/readyz`、`/api/v1/health`、`/api/v1/captcha/*`、`/api/v1/app/release`、`/api/v1/profile/media/*`、`/api/v1/educlient/preselection/selection/*`）与中间件测试 |
 
 ---
 

@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+
+# Go edge gateway compiled binaries
+go-edge/bin/
 .eggs/
 build/
 dist/
