@@ -23,13 +23,17 @@
 | 6 活动系统 | 活动 / 报名 / 候补 / 签到 | ✅ 完成 |
 | 7 动态页面 | Schema 编辑器 / 发布 / 回滚 | ✅ 完成 |
 | 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | ✅ 已完成 TLS 1.3 `X25519MLKEM768` 源站加固、`age MLKEM768-X25519` 每日自动加密备份与审计日志 `SHA3-256` 防篡改哈希链 |
-| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC + Keystore + 全站离线优先 | ✅ `v1.0.2`（`versionCode 3`）正式签名包已含原生教务导入、选课预排、PixelSnow、全站本地缓存与公开图片预缓存，Android 15 模拟器实测通过 |
+| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC + Keystore + 全站离线优先 | ✅ `v1.0.3`（`versionCode 4`）正式签名包已含原生选课中心、独立教务会话管理、跨设备已选实时同步、培养计划执行预览导入、兽频道 VDS 账户与外链图片上传，并经 `apksigner` / `ML-DSA-65` 验签与套娃排除验证 |
 
 ---
 
 ## 变更记录
 
 ### 2026-12
+
+- **2026-12-30：Android App 升级至 `v1.0.3`（`versionCode 4`）— 原生选课中心、教务会话与最新主线能力合入**：
+  - 集成主线全部最新改动：Android 原生选课中心（`SchoolEnrollmentPlugin`）、独立 `:school` 教务会话管理（`SchoolSessionPlugin`）、原生培养计划执行预览导入（`SchoolAcademicPlugin`）、跨设备已选快照实时同步、兽频道 VDS 完整登录与外链图片上传支持，以及 `tar`/`minimatch` 依赖安全修复。
+  - 完成 Hybrid PQC（ECDSA P-384 v2+v3 + `ML-DSA-65` + `SHA3-512`）正式签名构建与离线发布清单签发，将成品置入 `frontend/public/downloads/ZL-FUR-v1.0.3.apk`（移除旧版 `v1.0.2`），并实测验证 `--mode app` 自动排除套娃 APK、Web 模式保留供 EdgeOne Pages CDN 分发。
 
 - **2026-12-29 · 选课中心与教务联动（功能分支）**
   - 课表、选课和学业共用导航。预选可叠加同学期课表、检查时间冲突，并按培养计划推荐课程。

@@ -6,7 +6,7 @@ param(
   [switch]$SkipWebBuild,
   [int]$MinSupportedVersionCode = 1,
   [string]$DownloadUrl = "",
-  [string]$ReleaseNotes = "v1.0.2：支持 Android 原生教务课表 PDF 导入、选课通知与预排、PixelSnow 雪花特效、全站静态资源与公开图片本地磁盘缓存优化及 axios 安全升级"
+  [string]$ReleaseNotes = "v1.0.3：新增 Android 原生选课中心与独立教务会话管理、跨设备已选实时同步、培养计划执行预览导入、兽频道 VDS 账户登录与外链图片上传支持"
 )
 
 $ErrorActionPreference = "Stop"
