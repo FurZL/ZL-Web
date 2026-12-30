@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useDialog } from '@/composables/useDialog'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import { useMotion } from '@/composables/useMotion'
+import { readApiCache } from '@/utils/offlineCache'
 import type { AnnouncementRecord, ClubIntro, ClubStats, GalleryImage } from '@/types'
 
 const { showToast } = useDialog()
@@ -19,10 +20,15 @@ const { siteName } = useSiteConfig()
 
 useMotion()
 
-const announcements = ref<AnnouncementRecord[]>([])
-const featuredImages = ref<GalleryImage[]>([])
-const clubIntro = ref<ClubIntro>({ title: '', content: '' })
-const clubStats = ref<ClubStats | null>(null)
+const cachedAnns = readApiCache<{ items: AnnouncementRecord[] }>('/announcements/published')
+const cachedImgs = readApiCache<{ items: GalleryImage[] }>('/images/')
+const cachedIntro = readApiCache<ClubIntro>('/club/intro')
+const cachedStats = readApiCache<ClubStats>('/club/stats')
+
+const announcements = ref<AnnouncementRecord[]>(cachedAnns?.data.items.slice(0, 3) ?? [])
+const featuredImages = ref<GalleryImage[]>(cachedImgs?.data.items.slice(0, 6) ?? [])
+const clubIntro = ref<ClubIntro>(cachedIntro?.data ?? { title: '', content: '' })
+const clubStats = ref<ClubStats | null>(cachedStats?.data ?? null)
 
 async function loadHomeData() {
   const [annRes, imgRes, introRes, statsRes] = await Promise.allSettled([

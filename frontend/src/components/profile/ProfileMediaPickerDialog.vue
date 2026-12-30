@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { getMyMedia, setProfileImageDisplayable } from '@/api/profile'
 import { useDialog } from '@/composables/useDialog'
+import { peekPrivateMediaUrl, resolvePrivateMediaUrl } from '@/utils/privateMediaCache'
 import type { ProfileMediaOption } from '@/types'
 
 const props = defineProps<{ show: boolean }>()
@@ -10,6 +11,7 @@ const emit = defineEmits<{ close: []; changed: [] }>()
 const { showToast } = useDialog()
 
 const items = ref<ProfileMediaOption[]>([])
+const resolvedThumbs = ref<Record<string, string>>({})
 const loading = ref(false)
 const loadError = ref('')
 const pendingId = ref<string | null>(null)
@@ -23,6 +25,15 @@ async function load() {
   try {
     const data = await getMyMedia()
     items.value = data.items ?? []
+    for (const item of items.value) {
+      if (!item.thumb_url) continue
+      const id = item.id
+      void resolvePrivateMediaUrl(item.thumb_url).then((url) => {
+        if (url && url !== resolvedThumbs.value[id]) {
+          resolvedThumbs.value = { ...resolvedThumbs.value, [id]: url }
+        }
+      })
+    }
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : '加载失败'
   } finally {
@@ -83,7 +94,7 @@ async function toggle(item: ProfileMediaOption) {
           <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div v-for="item in items" :key="item.id" class="rounded-xl border border-primary-100 overflow-hidden">
               <div class="aspect-square bg-primary-50 flex items-center justify-center">
-                <img v-if="item.thumb_url" :src="item.thumb_url" alt="" class="w-full h-full object-cover" loading="lazy" />
+                <img v-if="item.thumb_url" :src="resolvedThumbs[item.id] ?? peekPrivateMediaUrl(item.thumb_url) ?? item.thumb_url" alt="" class="w-full h-full object-cover" loading="lazy" decoding="async" />
                 <span v-else class="text-xs text-faint">无预览</span>
               </div>
               <div class="p-2">

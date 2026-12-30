@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,21 +31,24 @@ router = APIRouter(prefix="/images", tags=["images"])
 
 @router.get("/")
 async def list_images(
+    response: Response,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=50),
     db: AsyncSession = Depends(get_db),
 ):
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=60"
     result = await image_service.list_public_images(db, page=page, page_size=page_size)
     return ok(result)
 
 
 @router.get("/{image_id}")
-async def get_image(image_id: str, db: AsyncSession = Depends(get_db)):
+async def get_image(image_id: str, response: Response, db: AsyncSession = Depends(get_db)):
     uid = parse_uuid(image_id, "图片 ID")
 
     image = await db.get(Image, uid)
     if image is None or not image.is_public or image.moderation_status != "approved":
         raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "图片不存在"})
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=60"
     return ok(await image_service._image_to_dict(db, image))
 
 

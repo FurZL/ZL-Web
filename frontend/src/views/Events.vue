@@ -2,12 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { cancelEventRegistration, eventCheckin, listEvents, registerEvent } from '@/api/events'
 import { useDialog } from '@/composables/useDialog'
+import { readApiCache } from '@/utils/offlineCache'
 import type { EventRecord } from '@/types'
 
 const { showToast, showConfirm } = useDialog()
 
-const events = ref<EventRecord[]>([])
-const loading = ref(true)
+const cachedEvents = readApiCache<{ items: EventRecord[] }>('/events/')
+const events = ref<EventRecord[]>(cachedEvents?.data.items ?? [])
+const loading = ref(!events.value.length)
 const error = ref('')
 const acting = ref<string | null>(null)
 

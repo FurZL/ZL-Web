@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,8 +37,9 @@ class AnnouncementPatch(BaseModel):
 # ---------- 公开 ----------
 
 @router.get("/published")
-async def list_published(db: AsyncSession = Depends(get_db)):
+async def list_published(response: Response, db: AsyncSession = Depends(get_db)):
     """公开：已发布且未过期的公告，置顶在前。"""
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=60"
     return ok(await announcement_service.list_published(db))
 
 

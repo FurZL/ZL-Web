@@ -112,7 +112,7 @@ func (h *Handler) PublicConfig(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteDetailError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "读取站点配置失败")
 		return
 	}
-	httpx.WriteOK(w, http.StatusOK, val)
+	httpx.WriteCachedOK(w, r, "public, max-age=30, stale-while-revalidate=60", val)
 }
 
 // Footer handles GET /api/v1/site/footer.
@@ -130,7 +130,7 @@ func (h *Handler) Footer(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteDetailError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "读取页脚配置失败")
 		return
 	}
-	httpx.WriteOK(w, http.StatusOK, val)
+	httpx.WriteCachedOK(w, r, "public, max-age=30, stale-while-revalidate=60", val)
 }
 
 // Legal handles GET /api/v1/site/legal.
@@ -148,7 +148,7 @@ func (h *Handler) Legal(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteDetailError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "读取法律配置失败")
 		return
 	}
-	httpx.WriteOK(w, http.StatusOK, val)
+	httpx.WriteCachedOK(w, r, "public, max-age=30, stale-while-revalidate=60", val)
 }
 
 // ClubIntro handles GET /api/v1/club/intro.
@@ -156,7 +156,6 @@ func (h *Handler) ClubIntro(w http.ResponseWriter, r *http.Request) {
 	if !h.checkPublicRateLimit(w, r, "club_public", 60, 60) {
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=60")
 
 	val, err := h.Cache.GetOrLoad(r.Context(), "club:intro", h.cacheTTL(), nil, func(ctx context.Context) (any, error) {
 		qCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -171,7 +170,7 @@ func (h *Handler) ClubIntro(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteDetailError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "读取社团简介失败")
 		return
 	}
-	httpx.WriteOK(w, http.StatusOK, val)
+	httpx.WriteCachedOK(w, r, "public, max-age=60, stale-while-revalidate=120", val)
 }
 
 // ClubStats handles GET /api/v1/club/stats.
@@ -179,7 +178,6 @@ func (h *Handler) ClubStats(w http.ResponseWriter, r *http.Request) {
 	if !h.checkPublicRateLimit(w, r, "club_public", 60, 60) {
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=60")
 
 	val, err := h.Cache.GetOrLoad(r.Context(), "club:stats", h.cacheTTL(), nil, func(ctx context.Context) (any, error) {
 		// Check shared Redis key club:stats:v1 first (parity with backend/app/api/v1/endpoints/club.py).
@@ -215,7 +213,7 @@ func (h *Handler) ClubStats(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteDetailError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "读取社团统计失败")
 		return
 	}
-	httpx.WriteOK(w, http.StatusOK, val)
+	httpx.WriteCachedOK(w, r, "public, max-age=60, stale-while-revalidate=120", val)
 }
 
 // PublishedAnnouncements handles GET /api/v1/announcements/published.
@@ -247,7 +245,7 @@ func (h *Handler) PublishedAnnouncements(w http.ResponseWriter, r *http.Request)
 		httpx.WriteDetailError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "读取公告列表失败")
 		return
 	}
-	httpx.WriteOK(w, http.StatusOK, val)
+	httpx.WriteCachedOK(w, r, "public, max-age=30, stale-while-revalidate=60", val)
 }
 
 // PublishedPage handles GET /api/v1/pages/{slug}.
@@ -297,7 +295,7 @@ func (h *Handler) PublishedPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WriteOK(w, http.StatusOK, map[string]any{
+	httpx.WriteCachedOK(w, r, "public, max-age=30, stale-while-revalidate=60", map[string]any{
 		"id":              row.ID,
 		"slug":            row.Slug,
 		"title":           row.Title,
@@ -361,7 +359,7 @@ func (h *Handler) ListImages(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteDetailError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "读取公开图片列表失败")
 		return
 	}
-	httpx.WriteOK(w, http.StatusOK, val)
+	httpx.WriteCachedOK(w, r, "public, max-age=30, stale-while-revalidate=60", val)
 }
 
 // GetImage handles GET /api/v1/images/{image_id}.
@@ -399,7 +397,7 @@ func (h *Handler) GetImage(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteDetailError(w, http.StatusNotFound, "NOT_FOUND", "图片不存在")
 		return
 	}
-	httpx.WriteOK(w, http.StatusOK, val)
+	httpx.WriteCachedOK(w, r, "public, max-age=30, stale-while-revalidate=60", val)
 }
 
 func (h *Handler) imageToMap(row GalleryImageRow) map[string]any {

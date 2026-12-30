@@ -9,7 +9,7 @@ import {
 } from './token'
 import { isAppMode, isNativeApp } from '@/utils/native'
 import {
-  getAppFreshCacheTtlMs,
+  getFreshCacheTtlMs,
   getOfflineCacheUserId,
   invalidateApiCacheForMutation,
   isCacheableGet,
@@ -194,7 +194,54 @@ api.interceptors.response.use(
   },
 )
 
-// 统一 API 调用封装：自动解包 { success, data, error }，GET 离线自动无缝回退本机缓存
+// 并发 GET 请求去重表（相同用户域 + URL + params 同时发起时共享 1 次网络请求）
+const inflightGets = new Map<string, Promise<unknown>>()
+
+function buildInflightKey(url: string, params: unknown): string {
+  const user = getOfflineCacheUserId() || 'anon'
+  let serialized = ''
+  if (params && typeof params === 'object') {
+    try {
+      const entries = Object.entries(params as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .sort(([a], [b]) => a.localeCompare(b))
+      serialized = entries.length ? JSON.stringify(entries) : ''
+    } catch {
+      serialized = ''
+    }
+  }
+  return `${user}:${url}${serialized ? `?${serialized}` : ''}`
+}
+
+function toFriendlyAxiosError(e: AxiosError, method: string): Error {
+  const data = e.response?.data as Record<string, unknown> | undefined
+  // 业务校验失败返回 422 + 信封 { success:false, error:{ code, message } }
+  const envelope = data?.error
+  if (envelope && typeof envelope === 'object' && 'message' in envelope) {
+    return new Error((envelope as { message: string }).message)
+  }
+  const detail = data?.detail
+  // 后端 HTTPException 返回 { detail: { code, message } }
+  if (detail && typeof detail === 'object' && 'message' in detail) {
+    const obj = detail as { code?: unknown; message: unknown }
+    return new ApiDetailError(String(obj.code ?? ''), String(obj.message))
+  }
+  if (typeof detail === 'string') {
+    return new Error(detail)
+  }
+  const validationMessage = formatValidationDetail(detail)
+  if (validationMessage) return new Error(validationMessage)
+  if (!e.response) {
+    return new Error(
+      method === 'GET'
+        ? '当前暂无网络，该内容尚无本机缓存，联网后会自动加载'
+        : '当前暂无网络，联网后重试即可',
+    )
+  }
+  return new Error(e.message || '网络请求失败')
+}
+
+// 统一 API 调用封装：自动解包 { success, data, error }，支持短时新鲜缓存、并发去重与断网无缝回退
 export async function request<T>(
   config: AxiosRequestConfig,
   options: { networkOnly?: boolean; verifyCommit?: boolean } = {},
@@ -218,9 +265,9 @@ export async function request<T>(
     }
   }
 
-  // App 模式下对低频公开元数据命中短时新鲜缓存直接本地返回，减少切页重复在线获取
-  if (cacheable && isAppMode()) {
-    const freshTtl = getAppFreshCacheTtlMs(url)
+  // 对低频公开元数据命中短时新鲜缓存直接本地返回（Web 2 分钟 / App 5 分钟），减少切页重复在线拉取
+  if (cacheable) {
+    const freshTtl = getFreshCacheTtlMs(url, isAppMode())
     if (freshTtl > 0) {
       const cached = readApiCache<T>(url, config.params)
       if (cached && Date.now() - cached.savedAt < freshTtl) {
@@ -229,63 +276,107 @@ export async function request<T>(
     }
   }
 
-  try {
-    const effectiveConfig: AxiosRequestConfig =
-      cacheable && isAppMode() && config.timeout === undefined
-        ? { ...config, timeout: 8000 }
-        : config
-    const res = await api.request<ApiResponse<T>>(effectiveConfig)
-    const body = res.data
-    if (!body.success) {
-      throw new Error(body.error?.message ?? '请求失败')
+  const dedupKey = cacheable && !config.signal ? buildInflightKey(url, config.params) : null
+  if (dedupKey) {
+    const existing = inflightGets.get(dedupKey)
+    if (existing) {
+      return existing as Promise<T>
     }
-    if (cacheable) {
-      writeApiCache(url, config.params, body.data)
-    } else if (method !== 'GET' && method !== 'HEAD') {
-      invalidateApiCacheForMutation(url)
+  }
+
+  const execute = (async (): Promise<T> => {
+    try {
+      const effectiveConfig: AxiosRequestConfig =
+        cacheable && isAppMode() && config.timeout === undefined
+          ? { ...config, timeout: 8000 }
+          : config
+      const res = await api.request<ApiResponse<T>>(effectiveConfig)
+      const body = res.data
+      if (!body.success) {
+        throw new Error(body.error?.message ?? '请求失败')
+      }
+      if (cacheable) {
+        writeApiCache(url, config.params, body.data)
+      } else if (method !== 'GET' && method !== 'HEAD') {
+        invalidateApiCacheForMutation(url)
+      }
+      markOnline()
+      return body.data as T
+    } catch (e) {
+      if (e instanceof AxiosError) {
+        if (axios.isCancel(e)) throw e
+        const duplicateUpload = e.response?.status === 409 &&
+          (e.response.data?.error?.code ?? e.response.data?.detail?.code) === 'DUPLICATE_UPLOAD'
+        if (options.verifyCommit && (!e.response || e.response.status >= 500 || e.response.status === 408 || duplicateUpload)) {
+          if (!e.response) markOfflineFallback()
+          throw new CommitUnknownError('尚未收到保存结果，请先核对课表架')
+        }
+        if (!e.response) {
+          markOfflineFallback()
+          if (cacheable) {
+            const cached = readApiCache<T>(url, config.params)
+            if (cached) {
+              return cached.data
+            }
+          }
+        }
+        throw toFriendlyAxiosError(e, method)
+      }
+      throw e
+    }
+  })()
+
+  if (dedupKey) {
+    inflightGets.set(dedupKey, execute)
+    void execute.finally(() => {
+      if (inflightGets.get(dedupKey) === execute) {
+        inflightGets.delete(dedupKey)
+      }
+    })
+  }
+  return execute
+}
+
+/**
+ * 带 ETag 条件校验的在线请求（用于选课大目录等支持 304 Not Modified 的接口）。
+ * 命中 304 时 0 字节复用调用方本地 IndexedDB 缓存；返回 200 时同步回传最新 ETag。
+ */
+export async function requestConditional<T>(
+  config: AxiosRequestConfig,
+  options: { etag?: string; cachedData?: T } = {},
+): Promise<{ data: T; etag: string | null; notModified: boolean }> {
+  const headers: Record<string, string> = {
+    ...(config.headers as Record<string, string> | undefined),
+  }
+  if (options.etag && options.cachedData !== undefined) {
+    headers['If-None-Match'] = options.etag
+  }
+  try {
+    const res = await api.request<ApiResponse<T>>({
+      ...config,
+      headers,
+      validateStatus: (status) => (status >= 200 && status < 300) || status === 304,
+    })
+    const respEtag =
+      (typeof res.headers?.etag === 'string' && res.headers.etag) ||
+      (typeof res.headers?.ETag === 'string' && res.headers.ETag) ||
+      options.etag ||
+      null
+    if (res.status === 304 && options.cachedData !== undefined) {
+      markOnline()
+      return { data: options.cachedData, etag: respEtag, notModified: true }
+    }
+    const body = res.data
+    if (!body?.success) {
+      throw new Error(body?.error?.message ?? '请求失败')
     }
     markOnline()
-    return body.data as T
+    return { data: body.data as T, etag: respEtag, notModified: false }
   } catch (e) {
     if (e instanceof AxiosError) {
       if (axios.isCancel(e)) throw e
-      const duplicateUpload = e.response?.status === 409 &&
-        (e.response.data?.error?.code ?? e.response.data?.detail?.code) === 'DUPLICATE_UPLOAD'
-      if (options.verifyCommit && (!e.response || e.response.status >= 500 || e.response.status === 408 || duplicateUpload)) {
-        if (!e.response) markOfflineFallback()
-        throw new CommitUnknownError('尚未收到保存结果，请先核对课表架')
-      }
-      if (!e.response) {
-        markOfflineFallback()
-        if (cacheable) {
-          const cached = readApiCache<T>(url, config.params)
-          if (cached) {
-            return cached.data
-          }
-        }
-        throw new Error(
-          method === 'GET'
-            ? '当前暂无网络，该内容尚无本机缓存，联网后会自动加载'
-            : '当前暂无网络，联网后重试即可',
-        )
-      }
-      const data = e.response?.data
-      // 业务校验失败返回 422 + 信封 { success:false, error:{ code, message } }
-      const envelope = data?.error
-      if (envelope && typeof envelope === 'object' && 'message' in envelope) {
-        throw new Error((envelope as { message: string }).message)
-      }
-      const detail = data?.detail
-      // 后端 HTTPException 返回 { detail: { code, message } }
-      if (detail && typeof detail === 'object' && 'message' in detail) {
-        throw new ApiDetailError(String(detail.code ?? ''), String(detail.message))
-      }
-      if (typeof detail === 'string') {
-        throw new Error(detail)
-      }
-      const validationMessage = formatValidationDetail(detail)
-      if (validationMessage) throw new Error(validationMessage)
-      throw new Error(e.message || '网络请求失败')
+      if (!e.response) markOfflineFallback()
+      throw toFriendlyAxiosError(e, 'GET')
     }
     throw e
   }

@@ -71,12 +71,12 @@ func Middleware(allowedOrigins map[string]struct{}, next http.Handler) http.Hand
 			if _, ok := allowedOrigins[origin]; ok {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
-				w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID, Retry-After")
+				w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID, Retry-After, ETag")
 				w.Header().Add("Vary", "Origin")
 
 				if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 					w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-					w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-CSRF-Token, X-Request-ID, Idempotency-Key, X-Auth-Transport")
+					w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-CSRF-Token, X-Request-ID, Idempotency-Key, X-Auth-Transport, If-None-Match")
 					w.Header().Set("Access-Control-Max-Age", "600")
 					w.Header().Set("X-Process-Time-Ms", fmt.Sprintf("%.2f", float64(time.Since(start).Microseconds())/1000.0))
 					w.WriteHeader(http.StatusOK)

@@ -53,6 +53,7 @@ async def create_avatar_upload_intent(
         "object_key": object_key,
         "upload_url": presign.url,
         "expires_in": presign.expires_in,
+        "cache_control": "public, max-age=31536000, immutable",
     }
 
 

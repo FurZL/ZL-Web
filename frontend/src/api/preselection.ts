@@ -1,6 +1,8 @@
 import type { ScheduleSlot } from '@/types'
 import type { LiveSelectionSnapshot } from '@/utils/liveSelection'
-import { request } from './client'
+import { readCachedCatalog, writeCachedCatalog } from '@/utils/catalogCache'
+import { getOfflineCacheUserId } from '@/utils/offlineCache'
+import { request, requestConditional } from './client'
 
 export interface CourseOption {
   id: string
@@ -83,10 +85,17 @@ export function listSelectionNotices() {
   )
 }
 
-export function getCourseCatalog(term: string) {
-  return request<{ notice: SelectionNotice; courses: CourseOption[] }>(
-    { method: 'GET', url: base + '/catalog/' + encodeURIComponent(term), timeout: 45_000 }, live,
+export async function getCourseCatalog(term: string): Promise<{ notice: SelectionNotice; courses: CourseOption[] }> {
+  const ownerId = getOfflineCacheUserId()
+  const cached = ownerId ? await readCachedCatalog(ownerId, term) : null
+  const result = await requestConditional<{ notice: SelectionNotice; courses: CourseOption[] }>(
+    { method: 'GET', url: base + '/catalog/' + encodeURIComponent(term), timeout: 45_000 },
+    cached?.etag ? { etag: cached.etag, cachedData: { notice: cached.notice, courses: cached.courses } } : {},
   )
+  if (!result.notModified && ownerId && result.etag && result.data) {
+    void writeCachedCatalog(ownerId, term, result.etag, result.data.notice, result.data.courses)
+  }
+  return result.data
 }
 
 export function getStudyPlan(term: string) {

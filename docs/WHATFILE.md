@@ -54,7 +54,8 @@
 | `site.webmanifest` | Web App Manifest（图标、主题色 `#2F7D63`、纸白底 `#FAFBFA`、standalone 显示） |
 | `logo-m.png` | M 形 logo 大图（512×512，顶栏/页脚等 UI 共用源图） |
 | `logo-m-96.png` | M 形 logo 小图（96×96），顶栏与页脚品牌位实际引用 |
-| `fonts/loader.js` | 字体加载器：Google Fonts (Noto Sans SC) 优先，失败/超时回退本地鸿蒙字体 |
+| `fonts/loader.js` | 字体加载器：App/离线 0ms 直载内置鸿蒙字体；网页端探测 Google Fonts（1.2s 超时）并在失败后 `localStorage` 记忆 7 天，回退 EdgeOne 强缓存的本地鸿蒙与霞鹜文楷字体 |
+| `sw.js` | Web / iOS 主屏 PWA 轻量 Service Worker（白名单缓存外壳、Vite hash 资源、本地字体、图标与公开 COS 图上限 120 张；严禁拦截 `/api/`、`api.*`、`/downloads/`、`/private/`） |
 | `fonts/fonts.css` | 本地字体 `@font-face` 声明（HarmonyOS Sans SC，子集化 woff2） |
 | `fonts/HarmonyOS_Sans_SC_Regular.woff2` | 鸿蒙简体中文 Regular（子集化 295KB / 1,258 字形，覆盖项目前后端文案字符） |
 | `fonts/HarmonyOS_Sans_SC_Bold.woff2` | 鸿蒙简体中文 Bold（子集化 292KB / 1,258 字形） |
@@ -143,6 +144,9 @@
 | `offlineSchedule.ts` | 课表、个人日程与约定双写离线快照缓存工具（Preferences + localStorage 双写，支持飞行模式冷启动 0ms 秒开与联网无感同步） |
 | `passkey.ts` | 统一 Passkey 适配层（Web 端调用 `navigator.credentials`，Android App 端桥接原生 `PasskeyPlugin` / Credential Manager） |
 | `imageCompress.ts` | 客户端零依赖图片轻度压缩（严格保持原文件格式、绝不负优化）与小体积 WebP 缩略图（640px q=74）/画廊展示图（1600px q=78）生成工具 |
+| `catalogCache.ts` | 选课大目录 IndexedDB 持久化缓存（按 `(ownerId, term)` 隔离并绑定服务端 ETag，配合 `If-None-Match` 命中 304 时 0 字节秒开，登出/清缓存自动清空） |
+| `privateMediaCache.ts` | 私有相册 `/profile/media/{id}/{variant}` 单次会话内存 LRU Blob URL 缓存（上限 40 张，绝不落盘；登出/切号/清缓存/`pagehide` 立即 `revokeObjectURL`） |
+| `webSw.ts` | Web / iOS PWA Service Worker 注册、缓存估算与一键清理封装（原生 Capacitor App 自动跳过） |
 
 #### src/layouts/ — 布局组件
 

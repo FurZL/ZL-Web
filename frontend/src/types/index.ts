@@ -109,6 +109,7 @@ export interface UploadIntent {
   visibility: string
   upload_url: string
   expires_in: number
+  cache_control?: string
   thumb_object_key?: string
   thumb_upload_url?: string
   display_object_key?: string

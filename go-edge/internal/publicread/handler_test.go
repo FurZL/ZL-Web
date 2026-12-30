@@ -200,8 +200,19 @@ func TestClubStatsRedisParity(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rec.Code)
 	}
-	if rec.Header().Get("Cache-Control") != "public, max-age=60" {
+	if rec.Header().Get("Cache-Control") != "public, max-age=60, stale-while-revalidate=120" {
 		t.Fatalf("missing Cache-Control header: %q", rec.Header().Get("Cache-Control"))
+	}
+	etag := rec.Header().Get("ETag")
+	if etag == "" {
+		t.Fatalf("expected ETag header on club stats")
+	}
+	req304 := httptest.NewRequest(http.MethodGet, "/api/v1/club/stats", nil)
+	req304.Header.Set("If-None-Match", etag)
+	rec304 := httptest.NewRecorder()
+	h.ClubStats(rec304, req304)
+	if rec304.Code != http.StatusNotModified || rec304.Body.Len() != 0 {
+		t.Fatalf("expected 304 Not Modified for matching ETag, got %d len=%d", rec304.Code, rec304.Body.Len())
 	}
 	if kv.data[clubStatsRedisKey] == "" {
 		t.Fatalf("expected Redis club:stats:v1 to be populated")

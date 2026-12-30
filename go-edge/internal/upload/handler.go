@@ -232,6 +232,7 @@ func (h *Handler) handleIntent(
 		"visibility":       visibility,
 		"upload_url":       uploadURL,
 		"expires_in":       ttl,
+		"cache_control":    cacheControlForVisibility(visibility),
 	}
 
 	if thumbSizeBytes != nil && (purpose == "gallery" || purpose == "profile") {
@@ -768,4 +769,11 @@ func lastSegment(key string) string {
 		return key[idx+1:]
 	}
 	return key
+}
+
+func cacheControlForVisibility(visibility string) string {
+	if visibility == "public" {
+		return "public, max-age=31536000, immutable"
+	}
+	return "private, no-store"
 }

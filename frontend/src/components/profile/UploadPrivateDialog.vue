@@ -80,10 +80,13 @@ function onFileChange(e: Event) {
   filePreview.value = URL.createObjectURL(f)
 }
 
-async function putBlobToCos(url: string, blob: Blob, contentType: string): Promise<boolean> {
+async function putBlobToCos(url: string, blob: Blob, contentType: string, cacheControl: string): Promise<boolean> {
   const res = await fetch(url, {
     method: 'PUT',
-    headers: { 'Content-Type': contentType },
+    headers: {
+      'Content-Type': contentType,
+      'Cache-Control': cacheControl,
+    },
     body: blob,
   })
   return res.ok
@@ -150,7 +153,8 @@ async function doUpload() {
       },
     })
 
-    const mainOk = await putBlobToCos(intent.upload_url, prepared.mainBlob, prepared.mainMime)
+    const cacheControl = intent.cache_control || 'private, no-store'
+    const mainOk = await putBlobToCos(intent.upload_url, prepared.mainBlob, prepared.mainMime, cacheControl)
     if (!mainOk) {
       throw new Error('对象存储上传失败，请稍后重试')
     }
@@ -158,7 +162,7 @@ async function doUpload() {
     let thumbUploaded = false
     if (prepared.clientProcessed && prepared.thumbBlob && intent.thumb_upload_url) {
       try {
-        thumbUploaded = await putBlobToCos(intent.thumb_upload_url, prepared.thumbBlob, 'image/webp')
+        thumbUploaded = await putBlobToCos(intent.thumb_upload_url, prepared.thumbBlob, 'image/webp', cacheControl)
       } catch {
         thumbUploaded = false
       }

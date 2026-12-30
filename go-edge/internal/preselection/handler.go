@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -25,6 +28,7 @@ var catalogTermRe = regexp.MustCompile(`^20[0-9]{2}-[12]$`)
 
 type cachedCatalog struct {
 	revision  int
+	etag      string
 	checkedAt time.Time
 	rawJSON   []byte
 	gzipJSON  []byte
@@ -158,6 +162,14 @@ func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 	if !found || entry == nil {
 		httpx.WriteDetailError(w, http.StatusNotFound, "PRESELECTION_INVALID", "该学期尚无选课通知。")
 		return
+	}
+
+	if entry.etag != "" {
+		w.Header().Set("ETag", entry.etag)
+		if httpx.MatchesETag(r.Header.Get("If-None-Match"), entry.etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -299,6 +311,7 @@ func (h *Handler) refreshCatalogUncoalesced(ctx context.Context, term string, ex
 		if rev == existing.revision {
 			return &cachedCatalog{
 				revision:  existing.revision,
+				etag:      existing.etag,
 				checkedAt: now,
 				rawJSON:   existing.rawJSON,
 				gzipJSON:  existing.gzipJSON,
@@ -320,9 +333,12 @@ func (h *Handler) refreshCatalogUncoalesced(ctx context.Context, term string, ex
 	if err != nil {
 		return nil, false, err
 	}
+	sum := sha256.Sum256(rawJSON)
+	etag := fmt.Sprintf(`W/"cat-%s-r%d-%s"`, term, row.Revision, hex.EncodeToString(sum[:6]))
 	gzJSON := compressGzip(rawJSON)
 	return &cachedCatalog{
 		revision:  row.Revision,
+		etag:      etag,
 		checkedAt: now,
 		rawJSON:   rawJSON,
 		gzipJSON:  gzJSON,

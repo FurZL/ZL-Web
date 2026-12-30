@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import { setProfileImageDisplayable } from '@/api/profile'
 import { useProfileLayoutStore } from '@/stores/profileLayout'
+import { peekPrivateMediaUrl, resolvePrivateMediaUrl } from '@/utils/privateMediaCache'
 
 const props = defineProps<{
   modelValue: string[]
@@ -15,8 +16,25 @@ const emit = defineEmits<{ 'update:modelValue': [keys: string[]] }>()
 const store = useProfileLayoutStore()
 const { showToast } = useDialog()
 const pendingId = ref<string | null>(null)
+const resolvedThumbs = ref<Record<string, string>>({})
 
 const options = computed(() => store.mediaOptions)
+
+watch(
+  () => options.value.map((m) => `${m.id}|${m.thumb_url ?? ''}`).join(';'),
+  () => {
+    for (const item of options.value) {
+      if (!item.thumb_url) continue
+      const id = item.id
+      void resolvePrivateMediaUrl(item.thumb_url).then((url) => {
+        if (url && url !== resolvedThumbs.value[id]) {
+          resolvedThumbs.value = { ...resolvedThumbs.value, [id]: url }
+        }
+      })
+    }
+  },
+  { immediate: true },
+)
 
 const selected = computed(() => new Set(props.modelValue))
 
@@ -70,7 +88,7 @@ async function toggleDisplayable(id: string, value: boolean) {
       >
         <button class="w-full flex items-center gap-2.5 px-2 py-2 text-left" @click="toggle(item.object_key)">
           <span class="w-10 h-10 shrink-0 rounded-lg overflow-hidden bg-primary-50 flex items-center justify-center">
-            <img v-if="item.thumb_url" :src="item.thumb_url" alt="" class="w-full h-full object-cover" loading="lazy" />
+            <img v-if="item.thumb_url" :src="resolvedThumbs[item.id] ?? peekPrivateMediaUrl(item.thumb_url) ?? item.thumb_url" alt="" class="w-full h-full object-cover" loading="lazy" decoding="async" />
             <span v-else class="text-[10px] text-faint">无图</span>
           </span>
           <span class="flex-1 min-w-0">

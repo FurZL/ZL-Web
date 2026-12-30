@@ -261,6 +261,19 @@ func TestCatalogZeroCopyCacheAndRevisionBump(t *testing.T) {
 	if !json.Valid(rec2.Body.Bytes()) {
 		t.Fatalf("invalid JSON response")
 	}
+	etag2 := rec2.Header().Get("ETag")
+	if etag2 == "" {
+		t.Fatalf("expected ETag header on catalog response")
+	}
+	// Matching If-None-Match returns 304 Not Modified with empty body
+	req304 := httptest.NewRequest(http.MethodGet, "/api/v1/educlient/preselection/catalog/2026-2", nil)
+	req304.Header.Set("Authorization", "Bearer "+token)
+	req304.Header.Set("If-None-Match", etag2)
+	rec304 := httptest.NewRecorder()
+	mux.ServeHTTP(rec304, req304)
+	if rec304.Code != http.StatusNotModified || rec304.Body.Len() != 0 {
+		t.Fatalf("expected 304 Not Modified with empty body, got %d len=%d", rec304.Code, rec304.Body.Len())
+	}
 
 	// 4. Notices endpoint reflects open active_term dynamically!
 	reqN := httptest.NewRequest(http.MethodGet, "/api/v1/educlient/preselection/notices", nil)

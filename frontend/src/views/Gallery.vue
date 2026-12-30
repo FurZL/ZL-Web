@@ -8,6 +8,7 @@ import UploadImageDialog from '@/components/gallery/UploadImageDialog.vue'
 import { request } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { useDialog } from '@/composables/useDialog'
+import { readApiCache } from '@/utils/offlineCache'
 import type { GalleryImage } from '@/types'
 
 const { showToast } = useDialog()
@@ -15,7 +16,8 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-const images = ref<GalleryImage[]>([])
+const cachedGallery = readApiCache<{ items: GalleryImage[] }>('/images/')
+const images = ref<GalleryImage[]>(cachedGallery?.data.items ?? [])
 const loading = ref(false)
 const loadError = ref('')
 

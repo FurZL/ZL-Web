@@ -13,6 +13,13 @@ import {
   removeStoredValue,
   setStoredValue,
 } from '@/utils/native'
+import { clearCachedCatalogs, estimateCatalogCacheBytes } from '@/utils/catalogCache'
+import {
+  clearPrivateMediaCache,
+  getPrivateMediaCacheBytes,
+  setPrivateMediaCacheOwner,
+} from '@/utils/privateMediaCache'
+import { clearWebServiceWorkerCaches, getWebServiceWorkerCacheBytes } from '@/utils/webSw'
 
 const CACHE_PREFIX = 'furzl_api_cache_v1:'
 const USER_KEY = 'furzl_offline_user_v1'
@@ -42,6 +49,7 @@ export function useOfflineState() {
 
 export function setOfflineCacheUserId(userId: string | null): void {
   activeUserId = userId || null
+  setPrivateMediaCacheOwner(activeUserId)
 }
 
 export function getOfflineCacheUserId(): string | null {
@@ -98,22 +106,30 @@ export function isCacheableGet(url: string): boolean {
 }
 
 /**
- * App 模式下对低频变动的公开只读元数据启用短时新鲜本地直出（毫秒），减少切页与冷启动的重复在线拉取；
+ * 对低频变动的公开只读元数据启用短时新鲜本地直出（毫秒），减少切页与冷启动重复在线拉取；
+ * App 模式 5 分钟，Web 网页端 2 分钟；写操作成功后由 invalidateApiCacheForMutation 自动失效。
  * 严格排除选课预排、课表、活动、图库、个人与管理接口，返回 0 表示始终在线拉取（断网再回退缓存）。
  */
-export function getAppFreshCacheTtlMs(url: string): number {
+export function getFreshCacheTtlMs(url: string, appMode = false): number {
   const path = (url.split('?')[0] || '').replace(/\/+$/, '') || '/'
   if (
     path === '/site/public-config' ||
     path === '/site/footer' ||
     path === '/site/legal' ||
     path === '/club/intro' ||
-    path === '/club/stats' ||
-    path === '/profile/members'
+    path === '/club/stats'
   ) {
+    return appMode ? 5 * 60 * 1000 : 2 * 60 * 1000
+  }
+  if (appMode && path === '/profile/members') {
     return 5 * 60 * 1000
   }
   return 0
+}
+
+/** 兼容旧调用名称（等价于 getFreshCacheTtlMs(url, true)）。 */
+export function getAppFreshCacheTtlMs(url: string): number {
+  return getFreshCacheTtlMs(url, true)
 }
 
 /** 清除匹配接口前缀的本地缓存（用于显式强制刷新或写操作后的即时失效）。 */
@@ -252,8 +268,10 @@ export function readApiCache<T>(url: string, params?: unknown): CacheEnvelope<T>
   return null
 }
 
-/** 显式登出或会话失效时，清除所有当前用户级离线接口缓存（保留公开站点缓存）。 */
+/** 显式登出或会话失效时，清除所有当前用户级离线接口缓存、选课目录缓存与私有图片内存缓存（保留公开站点缓存）。 */
 export function clearOfflineUserCache(): void {
+  clearPrivateMediaCache()
+  void clearCachedCatalogs()
   try {
     const toRemove: string[] = []
     for (let i = 0; i < localStorage.length; i += 1) {
@@ -334,7 +352,7 @@ const CLEARABLE_PREFIXES = [
   'furzl_offline_appointments_v1:',
 ]
 
-/** 估算本地数据缓存 + 原生图片磁盘缓存总占用字节数。 */
+/** 估算本地数据缓存（localStorage + IndexedDB 选课目录）+ 图片缓存（原生磁盘 / SW / 私有内存）总占用字节数。 */
 export async function getTotalAppCacheBytes(): Promise<{ totalBytes: number; imageBytes: number; dataBytes: number }> {
   let dataBytes = 0
   try {
@@ -347,18 +365,29 @@ export async function getTotalAppCacheBytes(): Promise<{ totalBytes: number; ima
   } catch {
     // ignore
   }
-  const imageBytes = await getNativeImageCacheBytes()
+  const [nativeImgBytes, swBytes, catalogBytes] = await Promise.all([
+    getNativeImageCacheBytes(),
+    getWebServiceWorkerCacheBytes(),
+    estimateCatalogCacheBytes(),
+  ])
+  dataBytes += catalogBytes
+  const imageBytes = nativeImgBytes + swBytes + getPrivateMediaCacheBytes()
   return { totalBytes: imageBytes + dataBytes, imageBytes, dataBytes }
 }
 
 /**
- * 一键清理图片磁盘缓存、WebView HTTP 缓存与本地接口/课表缓存：
+ * 一键清理图片磁盘缓存、Web SW 缓存、私有图片内存缓存、选课目录 IndexedDB 与本地接口/课表缓存：
  * - 严格保留 Keystore refresh_token、auth_session 与离线用户标识，清理后无需重新登录；
  * - 保留未同步的离线日程变更队列，避免丢失用户断网编辑内容。
  */
 export async function clearAllAppCaches(userId?: string | null): Promise<number> {
   const before = await getTotalAppCacheBytes()
-  await clearNativeImageCache()
+  clearPrivateMediaCache()
+  await Promise.allSettled([
+    clearNativeImageCache(),
+    clearWebServiceWorkerCaches(),
+    clearCachedCatalogs(),
+  ])
 
   try {
     const keysToDelete: string[] = []

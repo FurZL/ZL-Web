@@ -266,6 +266,11 @@ async def create_upload_intent(
         "visibility": visibility,
         "upload_url": presign.url,
         "expires_in": presign.expires_in,
+        "cache_control": (
+            "public, max-age=31536000, immutable"
+            if visibility == "public"
+            else "private, no-store"
+        ),
     }
 
     if thumb_size_bytes is not None and purpose in ("gallery", "profile"):

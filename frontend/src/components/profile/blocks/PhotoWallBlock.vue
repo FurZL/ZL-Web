@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { peekPrivateMediaUrl, resolvePrivateMediaUrl } from '@/utils/privateMediaCache'
 import type { BlockProps } from './types'
 import { num, strList } from './types'
 
@@ -12,16 +13,36 @@ const gridClass = computed(() =>
     : 'columns-2 md:columns-3 gap-2',
 )
 
+const resolvedUrls = ref<Record<string, string>>({})
+
 const cells = computed(() =>
   keys.value.map((key) => {
     const item = props.media[key]
+    const raw = item?.thumb_url ?? item?.display_url ?? null
     return {
       key,
-      src: item?.thumb_url ?? item?.display_url ?? null,
+      raw,
+      src: raw ? (resolvedUrls.value[key] ?? peekPrivateMediaUrl(raw) ?? raw) : null,
       width: item?.width ?? null,
       height: item?.height ?? null,
     }
   }),
+)
+
+watch(
+  () => keys.value.map((k) => `${k}|${props.media[k]?.thumb_url ?? props.media[k]?.display_url ?? ''}`).join(';'),
+  () => {
+    for (const c of cells.value) {
+      if (!c.raw) continue
+      const k = c.key
+      void resolvePrivateMediaUrl(c.raw).then((url) => {
+        if (url && url !== resolvedUrls.value[k]) {
+          resolvedUrls.value = { ...resolvedUrls.value, [k]: url }
+        }
+      })
+    }
+  },
+  { immediate: true },
 )
 </script>
 

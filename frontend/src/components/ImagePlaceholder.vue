@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useCachedMediaUrl } from '@/utils/privateMediaCache'
 
 const props = defineProps<{
   title: string
   aspect?: string // 例如 '3/4'
   src?: string | null
 }>()
+
+const resolvedSrc = useCachedMediaUrl(() => props.src)
 
 const gradients = [
   ['#E2F3EE', '#98D9C8'],
@@ -29,8 +32,8 @@ const bg = computed(() => {
 </script>
 
 <template>
-  <div class="relative w-full overflow-hidden flex items-center justify-center" :style="{ aspectRatio: aspect ?? '1 / 1', background: src ? 'transparent' : bg }">
-    <img v-if="src" :src="src" :alt="title" class="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+  <div class="relative w-full overflow-hidden flex items-center justify-center" :style="{ aspectRatio: aspect ?? '1 / 1', background: resolvedSrc ? 'transparent' : bg }">
+    <img v-if="resolvedSrc" :src="resolvedSrc" :alt="title" class="absolute inset-0 w-full h-full object-cover" loading="lazy" decoding="async" />
     <template v-else>
       <svg viewBox="0 0 100 100" class="w-10 h-10 text-ink/25 transition-transform duration-500 group-hover:scale-110 group-hover:-rotate-6" fill="currentColor" aria-hidden="true">
         <ellipse cx="50" cy="63" rx="21" ry="17" />

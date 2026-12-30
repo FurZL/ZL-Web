@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,12 +44,13 @@ class PagePatchRequest(BaseModel):
 # ---------- 公开 ----------
 
 @router.get("/{slug}")
-async def get_page(slug: str, db: AsyncSession = Depends(get_db)):
+async def get_page(slug: str, response: Response, db: AsyncSession = Depends(get_db)):
     """公开：仅返回已发布且在有效期内的页面。"""
     try:
         result = await page_service.get_published_page(db, slug)
     except PageError as exc:
         raise error_to_http(exc)
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=60"
     return ok(result)
 
 

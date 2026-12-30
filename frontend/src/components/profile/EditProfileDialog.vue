@@ -118,7 +118,7 @@ async function uploadAvatar() {
     // 裁剪后的 Blob → File
     const file = new File([croppedBlob.value], 'avatar.jpg', { type: 'image/jpeg' })
 
-    const intent = await request<{ upload_url: string; object_key: string; bucket: string }>({
+    const intent = await request<{ upload_url: string; object_key: string; bucket: string; cache_control?: string }>({
       method: 'POST',
       url: '/profile/me/avatar/upload-intent',
       data: {
@@ -130,7 +130,10 @@ async function uploadAvatar() {
 
     const putResp = await fetch(intent.upload_url, {
       method: 'PUT',
-      headers: { 'Content-Type': file.type },
+      headers: {
+        'Content-Type': file.type,
+        'Cache-Control': intent.cache_control || 'public, max-age=31536000, immutable',
+      },
       body: file,
     })
     if (!putResp.ok) throw new Error('上传失败，请重试')

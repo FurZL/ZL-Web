@@ -7,13 +7,15 @@ import { useAuthStore } from '@/stores/auth'
 import { request } from '@/api/client'
 import { useSiteConfig } from '@/composables/useSiteConfig'
 import { useMotion } from '@/composables/useMotion'
+import { readApiCache } from '@/utils/offlineCache'
 import type { ClubIntro, MemberProfile } from '@/types'
 
 useMotion()
 
 const auth = useAuthStore()
 const { siteName, siteSubtitle } = useSiteConfig()
-const members = ref<MemberProfile[]>([])
+const cachedMembers = readApiCache<{ items: MemberProfile[] }>('/profile/members')
+const members = ref<MemberProfile[]>(cachedMembers?.data.items ?? [])
 const maxVisible = ref(5)
 
 function updateMaxVisible() {
@@ -33,11 +35,12 @@ function memberProfileRoute(m: MemberProfile) {
   return { name: 'user-profile', params: { username: m.username } }
 }
 
-const intro = ref<ClubIntro>({ title: '关于我们', content: '' })
-const loading = ref(true)
+const cachedAboutIntro = readApiCache<ClubIntro>('/club/intro')
+const intro = ref<ClubIntro>(cachedAboutIntro?.data ?? { title: '关于我们', content: '' })
+const loading = ref(!cachedAboutIntro?.data?.content)
 
 async function loadAboutData(silent = false) {
-  if (!silent) loading.value = true
+  if (!silent && !intro.value.content) loading.value = true
   try {
     intro.value = await getClubIntro()
   } catch {

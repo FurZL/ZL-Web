@@ -111,10 +111,23 @@ async def notices(user: Member, db: Db):
 
 
 @members.get("/catalog/{term}")
-async def catalog(term: Term, user: Member, db: Db):
+async def catalog(term: Term, request: Request, response: Response, user: Member, db: Db):
     row = await db.get(CourseCatalog, term)
     if not row:
         raise _error("该学期尚无选课通知。", 404)
+    digest_short = (row.digest or "")[:12]
+    etag = f'W/"cat-{term}-r{row.revision}-{digest_short}"'
+    response.headers["ETag"] = etag
+    inm = request.headers.get("if-none-match", "")
+    if inm:
+        norm = etag.removeprefix("W/")
+        for candidate in inm.split(","):
+            cand = candidate.strip()
+            if cand == "*" or cand.removeprefix("W/") == norm:
+                return Response(
+                    status_code=304,
+                    headers={"Cache-Control": "private, no-store", "ETag": etag},
+                )
     return ok({"notice": service.summary(row), "courses": row.courses})
 
 

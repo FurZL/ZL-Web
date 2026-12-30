@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useCachedMediaUrl } from '@/utils/privateMediaCache'
 import type { BlockProps } from './types'
 import { str } from './types'
 
@@ -7,7 +8,8 @@ const props = defineProps<BlockProps>()
 const key = computed(() => str(props.block, 'object_key'))
 const caption = computed(() => str(props.block, 'caption'))
 const item = computed(() => (key.value ? props.media[key.value] : undefined))
-const src = computed(() => item.value?.display_url ?? item.value?.thumb_url ?? null)
+const rawSrc = computed(() => item.value?.display_url ?? item.value?.thumb_url ?? null)
+const src = useCachedMediaUrl(() => rawSrc.value)
 </script>
 
 <template>

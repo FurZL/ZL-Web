@@ -31,6 +31,13 @@
 
 ### 2026-12
 
+- **2026-12-31 · 全端缓存体系升级（Web + App + Edge + COS 七项协同优化）**：
+  - **COS 直传强缓存头**：`upload-intent`（Python & Go）返回 `cache_control`，前端直传公开画廊原图/派生图与头像携带 `Cache-Control: public, max-age=31536000, immutable`（私有图保持 `private, no-store`），同时保持预签名头向后兼容旧版 Android APK。
+  - **选课大目录 ETag + IndexedDB 零流量复用**：`GET /educlient/preselection/catalog/{term}`（Go & Python 均已支持）输出弱 `ETag` 与 `If-None-Match` → `304 Not Modified`；前端新增 `catalogCache.ts`（IndexedDB 按账号+学期隔离），未变动时 0 字节秒开，登出与清缓存自动清空；CORS 同步放行 `If-None-Match` 并暴露 `ETag`。
+  - **公开只读 API HTTP 缓存**：`zl-edge` `publicread` 与 Python 公开端点补齐 `Cache-Control: public, max-age=30, stale-while-revalidate=60`（`/club/*` 60s/120s）及弱 `ETag`/`304`。
+  - **Web + App 统一 SWR、并发去重与 0ms 首屏回填**：[client.ts](file:///d:/CODE/ZL-Web/frontend/src/api/client.ts) 将低频公开元数据新鲜直出扩展至网页端（Web 2 分钟 / App 5 分钟）并加入同 URL 并发 GET 去重；`Home` / `Gallery` / `Events` / `About` 首屏 0ms 同步回填本地缓存后后台静默刷新，消灭切页白屏与加载闪烁。
+  - **字体 0ms 记忆 + 私有图片会话内存缓存 + 轻量 PWA Service Worker**：`fonts/loader.js` 收紧超时至 1.2s 并 `localStorage` 记忆 Google Fonts 失败 7 天；`privateMediaCache.ts` 为个人空间/主页编辑器私有图提供不落盘的 40 张内存 LRU `ObjectURL` 缓存（登出与 `pagehide` 立刻释放）；新增白名单 `public/sw.js`（仅 Web/iOS PWA 生效，不触碰原生 App、`/api/`、`/downloads/` 与 `/private/`）并接入一键清缓存统计与清理。
+
 - **2026-12-31 · 客户端图片轻度压缩直传、紧凑 WebP 派生图与无损原图角色权限**：
   - **更小体积 + 客户端算力卸载**：新增零依赖前端工具 `frontend/src/utils/imageCompress.ts`，上传时在浏览器/App 本地生成更紧凑的 WebP 缩略图（长边 `640px`、`q=0.74`，约 22–30 KB）与画廊展示图（长边 `1600px`、`q=0.78`，约 110–140 KB），通过 `upload-intent` 一次申请主图与派生图预签名 URL 并行直传 COS（沿用 `thumb_800.webp` / `display_2000.webp` 路径槽位，历史老图零裂图、零数据库迁移）。
   - **角色权限与格式保护**：新增后端 RBAC 权限点 `image.upload.lossless`（仅摄影师、版主与管理员可勾选「保留无损原图」，普通成员请求 `lossless=true` 后端直接返回 `403 LOSSLESS_UPLOAD_FORBIDDEN` 且受 `COMPRESSED_UPLOAD_MAX_BYTES=15MB` 上限约束）；默认轻度压缩模式严格保持原文件格式不变（JPG→JPG、PNG 仅超 2560px 时缩边保持 PNG、WebP→WebP、GIF/AVIF 保持原样）且绝不负优化。

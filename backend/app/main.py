@@ -57,8 +57,9 @@ def create_app() -> FastAPI:
             "X-Request-ID",
             "Idempotency-Key",
             "X-Auth-Transport",
+            "If-None-Match",
         ],
-        expose_headers=["X-Request-ID", "Retry-After"],
+        expose_headers=["X-Request-ID", "Retry-After", "ETag"],
         max_age=600,
     )
 
