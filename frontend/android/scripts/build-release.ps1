@@ -4,7 +4,7 @@
 #>
 param(
   [switch]$SkipWebBuild,
-  [int]$MinSupportedVersionCode = 1,
+  [int]$MinSupportedVersionCode = 3,
   [string]$DownloadUrl = "",
   [string]$ReleaseNotes = "v1.0.3：新增 Android 原生选课中心与独立教务会话管理、跨设备已选实时同步、培养计划执行预览导入、兽频道 VDS 账户登录与外链图片上传支持"
 )
