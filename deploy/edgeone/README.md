@@ -16,9 +16,9 @@ Vue Router 使用 `createWebHistory()`，需将未知前端路由回退到 `inde
 
 不要将 API 域名配置成 SPA fallback。
 
-### sitemap.xml 与 robots.txt
+### 静态文件直出（不可被 SPA 回退覆盖）
 
-`npm run build` 会在 `dist/` 生成 `sitemap.xml` 和 `robots.txt`，无需单独维护。它们只收录公开静态页面，不包含 `/login`、`/admin`、`/profile/me/edit`、`/oauth/qq` 等需要登录或隐私相关的路由。
+`npm run build` 会在 `dist/` 生成 `sitemap.xml` 和 `robots.txt`，并打包 `/.well-known/assetlinks.json`（Android Passkeys / Digital Asset Links 信任声明）、`/downloads/ZL-FUR-v1.0.3.apk`（正式签名 APK）与 `/downloads/furzl-school-helper.zip`（浏览器教务助手）。
 
 默认站点地址为 `https://www.furzl.cn`。如果使用其他域名，构建前设置：
 
@@ -26,14 +26,27 @@ Vue Router 使用 `createWebHistory()`，需将未知前端路由回退到 `inde
 SITE_URL=https://www.furzl.cn
 ```
 
-EdgeOne 上必须确保这两个文件按静态文件原样返回，不能被 SPA fallback 覆盖成 `index.html`。部署后检查：
+EdgeOne 上必须确保上述文件按静态文件原样返回，不能被 SPA fallback 覆盖成 `index.html`。部署后检查：
 
 ```bash
 curl -I https://www.furzl.cn/sitemap.xml
 curl -I https://www.furzl.cn/robots.txt
+curl -I https://www.furzl.cn/.well-known/assetlinks.json
+curl -I https://www.furzl.cn/downloads/ZL-FUR-v1.0.3.apk
 ```
 
-两者应返回 `200`，`Content-Type` 分别为 `application/xml`（或 `text/xml`）和 `text/plain`；若返回 `text/html`，说明命中了 SPA 回退规则。
+上述路径均应返回 `200` 及对应真实 `Content-Type`（`application/xml`、`text/plain`、`application/json`、`application/vnd.android.package-archive`）；若返回 `text/html`，说明命中了 SPA 回退规则。
+
+### HTTP 安全响应头建议
+
+建议在 EdgeOne 控制台为 `www.furzl.cn` 响应规则统一追加：
+
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+- 与前端静态资源及 API/COS 域名匹配的 `Content-Security-Policy`
 
 ## 环境变量
 

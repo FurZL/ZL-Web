@@ -103,12 +103,12 @@
 |---|---|---|---|
 | `/` | `Home.vue` | 公开 | 两栏 Hero（荧光笔划线标题 + 拍立得拼贴 + 爪印圆章 + 毛边）、跑马灯、社团简介、便签公告、课表对比预览、精选图库与灯箱 |
 | `/about` | `About.vue` | 公开 | 社团故事（`/club/intro`）、社团统计（`/club/stats`）、“可爱的大家”随机成员网格（点击自己直接进 `/profile`）与加入指引 |
-| `/gallery` | `Gallery.vue` | 公开浏览；上传需摄影师+ | 标签筛选胶囊、搜索、图片墙、灯箱详情与下载；摄影师/管理员显示上传弹窗入口 |
+| `/gallery` | `Gallery.vue` | 公开浏览；上传需摄影师+ | 标签筛选胶囊、搜索、图片墙、灯箱详情与下载；摄影师/管理员显示上传弹窗入口（支持本地上传与公网 HTTPS 外部 URL 双模式） |
 | `/events` | `Events.vue` | 公开 | 活动卡片（报名/候补/取消/签到，含幂等键）与置顶/历史公告列表 |
 | `/schedule` | `Schedule.vue` | 成员 | 网站与 App 的「课表」入口。共享 `AcademicNav` 切换我的课表、选课和学业。保留 Android 教务导入 `?import=school`、ICS/TXT/PDF/HTML/CSV 和电脑扩展导入、私有课表架（命名/存档/拖拽排序）、周网格拖拽编辑、作息设置、群组逐人对比与固定时间邀约 |
 | `/educlient` | `EduClient.vue` | 成员 | `?system=zstu` 进入学业（成绩快照、培养计划核查）。`?system=zstu&plan=1` 直达选课中心、选课通知、预排与待选清单。预选无需校方登录。连接学校核对与逐班申请使用电脑扩展或 Android 独立教务窗口。 |
-| `/login` `/register` `/register/pending` `/forgot-password` | 认证页组 | 公开（已登录访问登录/注册自动跳 `/profile`） | 居中紧凑悬浮贴纸卡片；滑块拼图验证；登录支持密码 / Passkey 一键免密 / QQ / VDS 及可选管理员 MFA；注册为 4 步向导（用户名查重+协议 → 邮箱/手机 OTP → 密码 → 身份/作品集）；OAuth 入口仅在登录页与个人空间展示 |
-| `/profile` `/profile/:username` `/profile/me/edit` `/account/settings` | 个人空间与账号设置组 | 成员 / 公开主页 | 本人资料编辑与 128×128 头像裁剪、私有相册、12 栅格个人主页编辑器；未公开他人主页仍展示头像与昵称并带返回按钮；独立账号设置页（`/account/settings`）集中管理 QQ/VDS 绑定与 Passkeys 通行密钥/恢复码 |
+| `/login` `/register` `/register/pending` `/forgot-password` `/oauth/qq` `/oauth/vds` | 认证与 OAuth 回调页组 | 公开（已登录访问登录/注册自动跳 `/profile`） | 居中紧凑悬浮贴纸卡片；滑块拼图验证；登录支持密码 / Passkey 一键免密 / QQ / 兽频道 VDS（桌面端独立小窗口授权与已有账号密码验证绑定）及可选管理员 MFA；注册支持 4 步常规向导与 4 步 VDS 快捷注册向导；OAuth 入口仅在登录页与账号设置页展示 |
+| `/profile` `/profile/:username` `/profile/me/edit` `/account/settings` `/account/password` | 个人空间与账号设置组 | 成员 / 公开主页 | 本人资料编辑与 128×128 头像裁剪（含 VDS 昵称/头像切换）、私有相册（支持本地上传与外链 HTTPS URL）、12 栅格个人主页编辑器；未公开他人主页仍展示头像与昵称并带返回按钮；独立账号设置页（`/account/settings`）集中管理 QQ/VDS 绑定、Passkeys 通行密钥/恢复码与教务账号管理，`/account/password` 用于登录后修改密码 |
 | `/admin/*` | `AdminLayout.vue` + 子页 | 管理员 | 桌面侧栏 + 移动自适应导航：仪表盘、用户审批/详情、图片与举报/任务重试、活动、动态页面、公告、6 Tab 网站设置、课表运营、审计日志 |
 | `/p/:slug` `/legal/:slug` `*` | 动态页 / 法律页 / `NotFound.vue` | 公开 | 白名单 Schema 动态页、4 个法律文档页、纸感 404 兜底页 |
 

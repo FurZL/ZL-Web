@@ -228,7 +228,7 @@
 | `frontend/src/lib/curriculum.ts` | 校方修读状态和成绩快照匹配、学分统计、建议排序 |
 | `frontend/src/lib/chaoxingPlug.ts`| 超星的课表解决方案，里面仅有一个export函数 |
 | `frontend/src/stores/gradeSync.ts` | 成绩同步授权桥接、快照读写和跨标签页更新 |
-| `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.9.0 教务助手浏览器扩展安装包 |
+| `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.11.1 教务助手浏览器扩展安装包 |
 | `frontend/public/downloads/ZL-FUR-v1.0.3.apk` | 供 EdgeOne Pages CDN 缓存分发的 `v1.0.3` Android 正式签名 APK（App 构建 `--mode app` 自动排除，防止套娃打包） |
 | `frontend/tests/schedule-import.test.mjs` | Node 回归测试，覆盖周次、换教室、时间冲突与导入数据校验 |
 | `frontend/tests/school-page.browser.mjs` | 在本地 Chrome 中用 Playwright 验证合成教务页面提取、PDF 导出、学期匹配及异常拦截 |
@@ -244,7 +244,7 @@
 | `browser-extension/school-menu.js` | 扩展和 Android 共用的菜单解析器，Gradle 原样复制到 APK |
 | `browser-extension/session-site.js` / `browser-extension/tests/local-session.e2e.cjs` | 同源登录关联、用户点击校验及隔离的 Edge 登录复用回归 |
 | `browser-extension/grades-site.js` / `browser-extension/grades-school.js` | 小站成绩桥接、识别真实学校验证步骤及查询本人成绩 |
-| `browser-extension/enrollment-site.js` / `browser-extension/enrollment-school.js` | 教务助手 0.8.0 的 `ready.live` 能力声明、已选快照转发开关及本人触发的选课操作与回执 |
+| `browser-extension/enrollment-site.js` / `browser-extension/enrollment-school.js` | 教务助手 0.11.1 的选课中心桥接、`ready.live` 能力声明、已选快照转发开关及本人触发的选退课操作与回执 |
 | `browser-extension/enrollment-core.js` | 扩展和 Android 共用的学校选课页适配逻辑，读取个人已选记录、判断列表完整性，核对教学班、第一轮状态与可用操作 |
 | `browser-extension/curriculum-site.js` | 培养计划小站桥接、将文件解析结果反馈给扩展 |
 | `browser-extension/curriculum-teaching.js` / `browser-extension/curriculum-pdf.js` | 以年级和专业定位唯一执行计划，核对预览编号，限量读取同源预览 PDF 或附件 |
@@ -380,7 +380,7 @@
 | `Schedule.vue` | 统筹手机教务、五类文件与扩展导入，管理预览、私有保存、在线核对及切换账号时的清理。负责课表架、作息与网格编辑、群组对比、固定邀约和 App 离线快照 |
 | `Profile.vue` | 个人空间（本人布局与私有相册、128×128 头像裁剪、公开主页链接分享；访客可读取已发布主页，未公开主页仍显示头像与昵称并带返回按钮） |
 | `ProfileEditor.vue` | 个人主页编辑页（/profile/me/edit，模块库/画布/属性/主题/预览、快捷键、离开前未保存提示、统计在前台每分钟刷新） |
-| `AccountSettings.vue` | 账号设置页（`/account/settings`，集中管理 QQ / 兽频道 VDS 第三方账号绑定解绑[桌面端 VDS 支持小窗口授权]与 `PasskeyManagerCard.vue` 通行密钥/应急恢复码，由顶栏账号菜单与移动端抽屉进入） |
+| `AccountSettings.vue` | 账号设置页（`/account/settings`，集中管理 QQ / 兽频道 VDS 第三方账号绑定解绑[桌面端 VDS 支持小窗口授权]、`PasskeyManagerCard.vue` 通行密钥/应急恢复码及 `SchoolSessionCard.vue` 教务账号管理，由顶栏账号菜单与移动端抽屉进入） |
 | `Login.vue` | 登录页（居中紧凑手账卡片，桌面与 App 均不溢出视口；支持密码登录[滑块人机验证]、Passkey 一键免密登录、可选管理员 MFA 二次验证/应急恢复码，以及第三方登录开关下的 `QqLoginButton` / `VdsLoginButton`；注册关闭时隐藏去注册链接） |
 | `Register.vue` | 4 步分步注册向导（① 用户名实时查重 `/auth/check-username` + 昵称 + 用户协议/隐私政策独立勾选[版本 `2026-12-10`] → ② 邮箱/手机 OTP 验证[120s 冷却，随后台注册配置动态显隐] → ③ 密码设置与强度确认 → ④ 普通成员/摄影师身份与作品集提交） |
 | `RegisterPending.vue` | 注册成功等待审批提示页 |
@@ -746,7 +746,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `API.md` | 默认 OpenAPI 的 155 个路径 / 181 个方法端点及函数索引，包括审计 SHA3-256 验链、WebAuthn Passkeys、原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览、课表导入和选课预排 |
+| `API.md` | 默认 OpenAPI 的 159 个路径 / 187 个方法端点及函数索引，包括审计 SHA3-256 验链、WebAuthn Passkeys、原生 App 发布清单、用户名查重、社团统计、成绩快照、培养计划 PDF 预览、课表导入、选课预排与本人选课记录同步、外链 HTTPS 图片添加 |
 | `WHATFILE.md` | 本文件 — 项目全部文件用途索引 |
 | `SECURITY.md` | 安全基线与加固台账（上线前 15 项检查清单、HKDF/AEAD、WebAuthn Passkeys、TLS 1.3 PQC、`age` 后量子备份、审计 `SHA3-256` 哈希链与 Android App Hybrid PQC） |
 | `UPDATE.md` | 开发进度与历史版本更新记录 |

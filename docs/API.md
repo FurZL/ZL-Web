@@ -1,6 +1,6 @@
 # Furry ZJUT API 文档
 
-> 默认配置的 OpenAPI 注册 **155 个 API 路径（181 个方法端点）**，包含审计日志 SHA3-256 验链、WebAuthn Passkeys、原生 App 版本清单、用户名查重、成绩快照、培养计划 PDF 预览、选课通知与预排、图片处理、课表协作及审计等接口。
+> 默认配置的 OpenAPI 注册 **159 个 API 路径（187 个方法端点）**，包含审计日志 SHA3-256 验链、WebAuthn Passkeys、原生 App 版本清单、用户名查重、成绩快照、培养计划 PDF 预览、选课通知与预排、本人选课记录同步、外链 HTTPS 图片添加、图片处理、课表协作及审计等接口。
 > 统一前缀：`/api/v1`。大多数业务接口使用 `{"success": bool, "data": ..., "error": {"code", "message"}, "request_id": str}`；健康检查等接口以各端点说明为准。
 
 ## 通用约定
@@ -100,7 +100,7 @@
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/app/release` | 无 | 返回由离线 **NIST FIPS 204 `ML-DSA-65`** 私钥签名的最新正式版元数据 `{configured, algorithm, manifest_json, signature_b64, manifest}`（读取 `APP_RELEASE_MANIFEST_FILE` / `APP_RELEASE_SIGNATURE_FILE` 或环境变量，服务端不保存私钥）；供原生 App 校验更新源与安装包 SHA-256 |
+| GET | `/app/release` | 无 | 返回由离线 **NIST FIPS 204 `ML-DSA-65`** 私钥签名的最新正式版元数据 `{configured, algorithm, manifest_json, signature_b64, manifest}`（读取 `APP_RELEASE_MANIFEST_FILE` / `APP_RELEASE_SIGNATURE_FILE` 或环境变量，服务端不保存私钥）；`manifest` 含 `latest_version_code`、`latest_version_name`、`min_supported_version_code`（低于该版本号的客户端将触发不可关闭的强制升级弹窗，当前为 `3`）、`download_url`、`apk_sha256`、`apk_size_bytes`、`cert_sha256` 与 `release_notes` |
 
 ---
 
@@ -1323,6 +1323,8 @@ VDS 回调地址：`VDS_REDIRECT_URI`（生产固定为 `https://www.furzl.cn/oa
 | `get_client_ip(request) -> str \| None` | 获取客户端真实 IP（仅本机反代时信任 `X-Real-IP` / `X-Forwarded-For`） |
 | `require_role(*roles)` | 角色校验依赖工厂 |
 | `require_permission_dep(permission)` | 权限校验依赖工厂（RBAC） |
+| `rate_limit(scope, limit, window_seconds)` | 基于客户端 IP 与 Redis 固定窗口的应用层限流依赖工厂（超限返回 429 `RATE_LIMITED` + `Retry-After`，Redis 异常时失败开放） |
+| `user_rate_limit(scope, limit, window_seconds)` | 基于当前登录用户 ID 与 Redis 固定窗口的应用层限流依赖工厂（避免校园网同出口 IP 误伤，1 秒超时且 Redis 异常时失败开放） |
 
 ### `api/response.py` — 统一响应
 

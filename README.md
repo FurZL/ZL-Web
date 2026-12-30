@@ -11,7 +11,9 @@
 
 啫喱小站是啫喱福瑞圈（ZL Furry）的社团网站。我们是一群喜欢毛茸茸角色的校园同好，在这里约饭、办活动，也把每次见面的照片收进相册。
 
-第一次来？不用登录也能看近期活动、翻往期合照。想报名参加活动、布置[个人主页](https://www.furzl.cn/profile)或和朋友对课表，先[申请加入](https://www.furzl.cn/register)，等管理员审核通过就能登录了。
+第一次来？不用登录也能看近期活动、翻往期合照。想报名参加活动、布置[个人主页](https://www.furzl.cn/profile)（支持本地上传与外部 HTTPS 链接添加照片）或和朋友对课表，先[申请加入](https://www.furzl.cn/register)（支持兽频道 VDS 快捷注册与 Passkeys 免密登录），等管理员审核通过就能登录了。
+
+Android 用户可直接下载正式签名安装包：[啫喱小站 v1.0.3 APK](https://www.furzl.cn/downloads/ZL-FUR-v1.0.3.apk)（Android 9+ 支持离线课表、原生教务导入、独立选课中心与 Hybrid PQC 启动完整性校验）。
 
 ## 周五谁有空一起吃饭？
 

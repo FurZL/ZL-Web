@@ -35,7 +35,7 @@
 ## 选课通知与预排
 
 - 本人点击「核验并同步」后才把学校已选记录送到小站页面。学校页面不接受小站凭据。扩展和安卓只在当前指定校方窗口观察变化，不上传学校密码、Cookie、验证码、学号或原始页面。未核实学校账号的记录明确标记来源，不能作为申请授权。仅本人明确确认后，才允许将完整课程记录同步到自己的小站账号。
-- 云端记录按小站账号和学期隔离，只存最新一版。正文加密，账号、学期和版本参与校验。Redis 只发版本通知。读取不进入离线缓存，写入核对本人及版本，删除保留版本号以拦截旧客户端覆盖。同步接口不用于录取证明，不写正式课表或预选。关闭安卓桥的调试日志，防止课程详情进入控制台。
+- 云端记录按小站账号和学期隔离，只存最新一版。正文加密，账号、学期和版本参与校验。Redis 只发版本通知。读取不进入离线缓存，写入核对本人及版本，删除保留版本号以拦截旧客户端覆盖。同步接口不用于录取证明，不写正式课表或预选。接口附加按登录用户 ID 计数的轻量应用层限流（避免校园网同 IP 误伤：读 60 次/分钟、写与删共享 30 次/分钟，Redis 故障失败开放）及进程内并发长轮询上限（单用户最多 4、单进程总计最多 120），超限返回 429 `RATE_LIMITED`。关闭安卓桥的调试日志，防止课程详情进入控制台。
 
 - ZIP 仅处理常规单卷包（最多 50 MiB、128 个条目），拒绝加密、特殊路径、软链接、重复名称或多份候选。按学期和文件名筛选后，在内存中读取唯一课程信息表（最多 12 MiB），不释放到服务器目录，不打开其余文档。教务系统内部通知补录时原文链接留空。
 
@@ -80,7 +80,7 @@
 - **Hybrid PQC 启动完整性自检（ECDSA P-384 + NIST FIPS 204 ML-DSA-65 + SHA3-512）**：
   - 正式 APK 使用高熵随机生成的 **ECDSA P-384（`secp384r1`）** 密钥签名，启用 **APK Signature Scheme v2 + v3**（禁用陈旧 v1 JAR 签名）；构建期同时使用离线 **ML-DSA-65** 私钥对全量 `assets/public` Web 产物的 **SHA3-512** 清单（含包名、版本号、APK 证书双指纹与根摘要）签发 `assets/integrity.pqc.sig`。
   - 原生启动守护（`AppIntegrityGuard.java`）在 Release 构建下强制执行常量时间双指纹校验（`SigningInfo` SHA-256 + SHA-512）、ML-DSA-65 后量子验签与全量 Web 文件哈希/注入校验；任一失败立即阻断 WebView 加载并提示从官网重新下载（Debug 构建自动放行便于开发）。
-- **离线签名版本与官方源校验**：`GET /api/v1/app/release` 仅分发离线 ML-DSA-65 私钥预先签名的公开清单文件（`/opt/furry-zjut/shared/app-release.json` + `.pqc.sig`），**生产服务器不存放任何签名私钥**；App 启动后经原生 `AppIntegrityPlugin.verifyReleaseManifest()` 验签通过且核对证书指纹一致后才展示官方更新提示与安装包 SHA-256。
+- **离线签名版本与官方源校验**：`GET /api/v1/app/release` 仅分发离线 ML-DSA-65 私钥预先签名的公开清单文件（`/opt/furry-zjut/shared/app-release.json` + `.pqc.sig`），**生产服务器不存放任何签名私钥**；App 启动后经原生 `AppIntegrityPlugin.verifyReleaseManifest()` 验签通过且核对证书指纹一致后才展示官方更新提示与安装包 SHA-256；当客户端 `versionCode < min_supported_version_code`（当前为 `3`，已停用 `v1.0.0`/`v1.0.1`）时弹出不可关闭的强制升级拦截。
 - **网络安全配置与构建加固**：`network_security_config.xml` 全局禁用明文 HTTP（`cleartextTrafficPermitted="false"`）、关闭系统备份（`allowBackup="false"`）、Release 仅信任系统根证书（阻断用户自装 MITM 抓包证书）并启用 Android 原生 **Certificate Transparency（CT）**；Release 启用 R8 代码混淆与资源压缩（`minifyEnabled` / `shrinkResources`）。
 - **私钥隔离**：Release Keystore（`*.p12`）、`mldsa65-private.pkcs8.b64` 与 `frontend/android/keystore.properties` 严格排除在 Git 外，由本地离线备份目录保管；仓库内 `integrity-public.properties` 仅保存公开证书指纹与 ML-DSA-65 公钥。
 - **WebAuthn Passkeys 跨端信任**：`frontend/public/.well-known/assetlinks.json` 声明 `cn.furzl.app` 与正式 ECDSA P-384 证书指纹，后端 `WEBAUTHN_EXTRA_ORIGINS` 白名单同时允许 Web 正式源与 `android:apk-key-hash:...` 原生源；所有挑战均由 Redis 5 分钟 TTL + `GETDEL` 一次性消费，恢复码采用 HKDF `"hmac:recovery_code"` 盲哈希存储。
@@ -103,13 +103,14 @@
 - 必须在 COS 和 CDN 上禁止 `private/`（含开发前缀）直接公开读，否则历史链接和已知对象路径仍可绕过 API；需要实际部署验收，应用不能保证云端策略。
 - COS 原生预签名 URL 只用于浏览器上传直传；展示/下载接口不应把 COS 原生地址返回给前端。
 - 本人票据是可转交的短期 bearer 凭证，直到过期、账号禁用或图片删除前均可使用；公开票据每次还检查发布引用与展示授权。代理响应禁止缓存，访问日志和监控不得记录票据或查询字符串。
+- **外部 HTTPS 图片 URL 校验（`POST /images/from-url`、`POST /profile/me/images/from-url`）**：仅接受公网 `https://` 链接，拒绝 `http:`/`javascript:`/`data:`、内嵌凭据、控制字符、内网/环回/保留 IP 与 `.svg`/`.html`/`.js` 等高风险扩展名；元数据落库为 `StoredObject(provider="external")` 不占 COS 空间，删除时跳过 COS 对象请求，前端预览带 `referrerpolicy="no-referrer"`。
 
 ## 法律与数据留存
 
 - 注册必须分别同意《用户协议》和《隐私政策》，后端记录 `terms_version`、`privacy_version` 与 `legal_accepted_at`，不能只依赖前端勾选。
 - 涉嫌违法、侵权、危害网络安全或社区安全的内容，可依法删除、下架、限制功能或封禁账号，并保存必要记录。
 - 公安机关、检察院、法院、网信、市场监管等有权机关依法定程序提出要求时，依法保存并提供必要的账号信息、联系方式、登录日志、发布记录和文件元数据；无关第三方不得获取。
-- 第三方服务（EdgeOne、腾讯云 COS、QQ 互联、VDS Account `account.vds.pub`、阿里云短信、飞书企业邮箱、Microsoft Bing、Google Fonts）的处理目的和官方隐私政策链接必须与实际接入保持一致，服务变更时同步更新法律页面。
+- 第三方服务（EdgeOne、腾讯云 COS、QQ 互联、VDS Account `account.vds.pub`、阿里云短信、飞书企业邮箱、Microsoft Bing）的处理目的和官方隐私政策链接必须与实际接入保持一致，服务变更时同步更新法律页面（全站字体已改为本地自托管，不再引用外部 Google Fonts）。
 
 ## 敏感信息脱敏
 
@@ -126,4 +127,4 @@
 
 - 只信任来自本机 Nginx 的 `X-Forwarded-For`，无条件信任客户端转发头会被利用。
 - 源站 `api.furzl.cn`（Nginx 1.30.6 + OpenSSL 3.5.4）已移除 `TLSv1.1`、弱套件 `3DES`/非 PFS `RSA` 与 `ssl_early_data`（0-RTT 重放风险），启用 `TLSv1.2 TLSv1.3`、现代 AEAD 套件、关闭 `ssl_session_tickets` 强化前向保密，配置 `ssl_ecdh_curve X25519MLKEM768:SecP256r1MLKEM768:X25519:prime256v1:secp384r1` 启用 NIST FIPS 203 后量子混合密钥交换，并补齐 `Strict-Transport-Security ... always` 与 API 严格 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`。
-- 本机 Redis（`127.0.0.1:6379`，Redis 8.8.4）已启用 48 位高熵随机 `requirepass` 强制认证（`protected-mode yes`、配置文件 `600 redis:redis`、`/etc/furry-zjut/api.env` `600 furry:furry`），未认证本地连接一律拒绝（`NOAUTH`）。
+- 本机 Redis（`127.0.0.1:6379`，Redis 8.8.4）已启用 48 位高熵随机 `requirepass` 强制认证（`protected-mode yes`、配置文件 `600 redis:redis`、`/etc/furry-zjut/api.env` `600 root:root` 由 systemd 启动前读取并降权至 `furry` 运行），未认证本地连接一律拒绝（`NOAUTH`）。

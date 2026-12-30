@@ -13,7 +13,8 @@
 | 虚拟运行源 | `https://app.furzl.cn` | Capacitor WebView 源，受后端 `NATIVE_APP_ORIGINS` 白名单信任 |
 | 深度链接 Scheme | `furzl://` | 用于第三方 OAuth（QQ / VDS）Chrome Custom Tabs 授权后唤回 App |
 | SDK 版本 | `minSdk 26` / `compileSdk 37` / `targetSdk 37` | 见 `frontend/android/variables.gradle` |
-| Release 签名方案 | **ECDSA P-384（`secp384r1`）v2 + v3** | 显式禁用陈旧 v1 JAR 签名，启用 R8 混淆与资源压缩（含 4549 字常用鸿蒙字库，成品约 `3.4 MB`） |
+| Release 签名方案 | **ECDSA P-384（`secp384r1`）v2 + v3** | 显式禁用陈旧 v1 JAR 签名，启用 R8 混淆与资源压缩（含 4549 字常用鸿蒙字库与原生教务/选课模块，成品约 `4.3 MB`） |
+| 当前线上正式版 | `v1.0.3`（`versionCode 4`） | 最低支持版本 `min_supported_version_code = 3`（停用 `v1.0.0`/`v1.0.1`，保留 `v1.0.2` 与 `v1.0.3`） |
 | 启动完整性自检 | **NIST FIPS 204 `ML-DSA-65` + `SHA3-512`** | Release 启动强制校验证书双指纹 + 后量子签名 + 全量 `assets/public` 哈希；Debug 自动放行 |
 | App 构建环境变量 | `frontend/.env.app` | `VITE_API_BASE_URL=https://api.furzl.cn/api/v1`、`VITE_APP_MODE=1` |
 
@@ -210,6 +211,11 @@ curl.exe -sS https://api.furzl.cn/api/v1/app/release
 | `frontend/android/app/src/main/java/cn/furzl/app/PasskeyPlugin.java` | 原生 Android 14/15 `android.credentials.CredentialManager` 通行密钥桥接（零 GMS 强依赖） |
 | `frontend/android/app/src/main/java/cn/furzl/app/SecureStoragePlugin.java` | Android Keystore（优先 StrongBox / 降级 TEE）硬件级 `AES-256-GCM + AAD` 安全存储，加密保存 `refresh_token` |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppCachePlugin.java` | 原生缓存统计与一键清理插件（清理 `CosImageCache` 与 WebView HTTP 缓存，绝不清除登录态） |
+| `frontend/android/app/src/main/java/cn/furzl/app/ScheduleImportPlugin.java` / `ScheduleImportActivity.java` / `ScheduleDraft.java` / `ScheduleOrigins.java` / `SchedulePdfReader.java` / `SchedulePdfTransfer.java` | 浙江理工大学 `:school` 独立进程课表导入插件、校方来源白名单、页面提取与只读共享内存 PDF 交接 |
+| `frontend/android/app/src/main/java/cn/furzl/app/SchoolSessionPlugin.java` / `SchoolSession.java` / `SchoolSessionActivity.java` / `SchoolSessionService.java` / `SchoolMenu.java` | Android 9+ 独立 `:school` 进程教务登录复用管理、跨组件清理服务与四入口菜单解析 |
+| `frontend/android/app/src/main/java/cn/furzl/app/SchoolEnrollmentPlugin.java` / `SchoolEnrollmentActivity.java` / `EnrollmentCenter.java` / `EnrollmentPage.java` / `EnrollmentPlan.java` / `EnrollmentStyle.java` / `EnrollmentDeadline.java` / `EnrollmentSyncIssue.java` | 原生选课中心界面、12 分钟连续空闲计时、待选清单核对、逐班申请/退选与已选快照清洗 |
+| `frontend/android/app/src/main/java/cn/furzl/app/SchoolAcademicPlugin.java` | Android 原生学业窗口插件（校方成绩查看与执行计划 PDF 预览交接） |
+| `frontend/android/app/src/main/res/raw/school_schedule.js` / `school_pdf.js` / `school_enrollment.js` / `school_curriculum.js` | 随包注入 `:school` WebView 的固定只读/受控交互脚本（另由 Gradle 复制 `browser-extension/{portal-parser,enrollment-core,school-menu,curriculum-pdf}.js` 至 `assets/`） |
 | `frontend/android/app/proguard-rules.pro` | R8 混淆保留规则（保留全部自定义 `@CapacitorPlugin` 与 Bouncy Castle `ML-DSA-65` / `SHA3` 类） |
 | `frontend/android/app/src/main/res/xml/network_security_config.xml` | 禁明文 HTTP、Release 仅信系统根证书并启用 Certificate Transparency |
 | `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 离线后量子签名与验签工具 |
