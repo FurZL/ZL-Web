@@ -1,6 +1,7 @@
 """Private latest school results. Redis transports wakeups only, never course data."""
 
 import asyncio
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -18,10 +19,39 @@ _DOMAIN = "aead:course_selections:v1"
 _WAIT_SECONDS = 15
 _REDIS_TIMEOUT = 1
 _FALLBACK_SECONDS = 2
+_MAX_USER_WAITERS = 4
+_MAX_TOTAL_WAITERS = 120
+WAITER_RETRY_SECONDS = 5
+
+_active_waiters: dict[UUID, int] = {}
+_total_waiters = 0
 
 
 class RevisionConflict(Exception):
     pass
+
+
+class TooManyWaiters(Exception):
+    pass
+
+
+@asynccontextmanager
+async def _waiter_slot(owner: UUID):
+    global _total_waiters
+    current = _active_waiters.get(owner, 0)
+    if current >= _MAX_USER_WAITERS or _total_waiters >= _MAX_TOTAL_WAITERS:
+        raise TooManyWaiters
+    _active_waiters[owner] = current + 1
+    _total_waiters += 1
+    try:
+        yield
+    finally:
+        _total_waiters -= 1
+        remaining = _active_waiters.get(owner, 0) - 1
+        if remaining > 0:
+            _active_waiters[owner] = remaining
+        else:
+            _active_waiters.pop(owner, None)
 
 
 def _aad(row: CourseSelection) -> bytes:
@@ -79,7 +109,8 @@ async def read(
     db: AsyncSession, redis: Redis, owner: UUID, term: str, after: int | None
 ) -> dict:
     if after is not None:
-        await _wait(db, redis, owner, term, after)
+        async with _waiter_slot(owner):
+            await _wait(db, redis, owner, term, after)
         # 等待期间账号可能已被冻结或注销。
         user = await db.get(User, owner, populate_existing=True)
         if not user or not user.is_active or user.status != "active":

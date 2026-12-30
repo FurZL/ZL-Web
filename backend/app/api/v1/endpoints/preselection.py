@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from app.api.deps import get_current_user, require_permission_dep
+from app.api.deps import get_current_user, require_permission_dep, user_rate_limit
 from app.api.response import ok
 from app.core.database import get_db
 from app.core.redis import get_redis
@@ -149,9 +149,16 @@ async def read_selection(
     db: Db,
     redis: Notifications,
     after: Annotated[int | None, Query(ge=0)] = None,
+    _: None = Depends(user_rate_limit("selection_read", 60, 60)),
 ):
     try:
         return ok(await selection.read(db, redis, user.id, term, after))
+    except selection.TooManyWaiters as exc:
+        raise HTTPException(
+            429,
+            detail={"code": "RATE_LIMITED", "message": "同步连接过多，请稍后再试"},
+            headers={"Retry-After": str(selection.WAITER_RETRY_SECONDS)},
+        ) from exc
     except PermissionError as exc:
         raise HTTPException(
             401, detail={"code": "INVALID_TOKEN", "message": "账号不可用"}
@@ -182,14 +189,24 @@ async def _replace_selection(
 
 @members.put("/selection/{term}")
 async def write_selection(
-    term: SelectionTerm, body: SelectionWrite, user: Member, db: Db, redis: Notifications
+    term: SelectionTerm,
+    body: SelectionWrite,
+    user: Member,
+    db: Db,
+    redis: Notifications,
+    _: None = Depends(user_rate_limit("selection_write", 30, 60)),
 ):
     return await _replace_selection(term, body, user, db, redis)
 
 
 @members.delete("/selection/{term}")
 async def delete_selection(
-    term: SelectionTerm, body: SelectionRevision, user: Member, db: Db, redis: Notifications
+    term: SelectionTerm,
+    body: SelectionRevision,
+    user: Member,
+    db: Db,
+    redis: Notifications,
+    _: None = Depends(user_rate_limit("selection_write", 30, 60)),
 ):
     return await _replace_selection(term, body, user, db, redis)
 

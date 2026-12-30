@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import time
 import uuid
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from redis.asyncio import Redis as AsyncRedis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.permissions import require_permission
-from app.core.redis import redis
+from app.core.redis import get_redis, redis
 from app.models.user import User
 from app.services.auth import decode_access_token
 
@@ -130,6 +132,34 @@ def rate_limit(scope: str, limit: int, window_seconds: int):
                 count, _ = await pipe.execute()
         except Exception:
             # Redis 故障时失败开放，避免把正常用户一起挡在门外；由网关联限流兜底
+            return
+        if int(count) > limit:
+            raise HTTPException(
+                status_code=429,
+                detail={"code": "RATE_LIMITED", "message": "请求过于频繁，请稍后再试"},
+                headers={"Retry-After": str(window_seconds)},
+            )
+
+    return _dep
+
+
+def user_rate_limit(scope: str, limit: int, window_seconds: int):
+    """基于当前登录用户与 Redis 固定窗口的轻量限流（避免校园网同 IP 误伤）。"""
+
+    async def _dep(
+        user: User = Depends(get_current_user),
+        redis_client: AsyncRedis = Depends(get_redis),
+    ):
+        bucket = int(time.time() // window_seconds)
+        key = f"ratelimit:{scope}:{user.id.hex}:{bucket}"
+        try:
+            async with asyncio.timeout(1):
+                async with redis_client.pipeline(transaction=True) as pipe:
+                    pipe.incr(key)
+                    pipe.expire(key, window_seconds * 2)
+                    count, _ = await pipe.execute()
+        except Exception:
+            # Redis 故障时失败开放，避免把正常用户挡在门外
             return
         if int(count) > limit:
             raise HTTPException(

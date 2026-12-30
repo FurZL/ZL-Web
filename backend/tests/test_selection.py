@@ -18,6 +18,7 @@ from sqlalchemy import delete
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.api import deps
 from app.api.deps import get_current_user
 from app.api.v1.endpoints import preselection
 from app.core.config import settings
@@ -212,3 +213,191 @@ async def test_cross_device_wakeup_with_one_database_connection(site, monkeypatc
         finally:
             reader.cancel()
             await asyncio.gather(reader, return_exceptions=True)
+
+
+class _FakePipeline:
+    def __init__(self, counts: dict[str, int], fail: bool):
+        self._counts = counts
+        self._fail = fail
+        self._key = ""
+
+    async def __aenter__(self):
+        if self._fail:
+            raise RedisError("redis unavailable")
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    def incr(self, key: str):
+        self._key = key
+
+    def expire(self, key: str, ttl: int):
+        return None
+
+    async def execute(self):
+        if self._fail:
+            raise RedisError("redis unavailable")
+        self._counts[self._key] = self._counts.get(self._key, 0) + 1
+        return [self._counts[self._key], True]
+
+
+class _FakeRedis:
+    def __init__(self):
+        self.counts: dict[str, int] = {}
+        self.fail = False
+        self.publish = AsyncMock()
+
+    def pipeline(self, transaction: bool = True):
+        return _FakePipeline(self.counts, self.fail)
+
+
+def _memory_app(monkeypatch):
+    users = [
+        User(
+            id=uuid.uuid4(),
+            username=f"u{i}",
+            email=f"u{i}@example.test",
+            display_name=f"用户{i}",
+            hashed_password="x",
+            status="active",
+            is_active=True,
+            role="member",
+        )
+        for i in range(3)
+    ]
+    current = [users[0]]
+    fake_redis = _FakeRedis()
+
+    class _FakeDb:
+        async def get(self, model, key, **kwargs):
+            if model is User:
+                return next((u for u in users if u.id == key), None)
+            return None
+
+        async def commit(self):
+            return None
+
+    fake_db = _FakeDb()
+
+    async def _get_db():
+        yield fake_db
+
+    app = FastAPI()
+    app.include_router(preselection.router)
+    app.dependency_overrides[get_db] = _get_db
+    app.dependency_overrides[get_current_user] = lambda: current[0]
+    app.dependency_overrides[get_redis] = lambda: fake_redis
+    return app, users, current, fake_redis
+
+
+async def test_selection_concurrent_waiter_cap_and_cleanup(monkeypatch):
+    app, users, current, _ = _memory_app(monkeypatch)
+    monkeypatch.setattr(selection, "_MAX_USER_WAITERS", 2)
+    monkeypatch.setattr(selection, "_MAX_TOTAL_WAITERS", 3)
+    entered = 0
+    two_waiting = asyncio.Event()
+    three_waiting = asyncio.Event()
+    release = asyncio.Event()
+
+    async def _fake_wait(db, redis, owner, term, after):
+        nonlocal entered
+        entered += 1
+        if entered >= 2:
+            two_waiting.set()
+        if entered >= 3:
+            three_waiting.set()
+        await release.wait()
+
+    monkeypatch.setattr(selection, "_wait", _fake_wait)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as api:
+        t1 = asyncio.create_task(api.get(URL, params={"after": 0}))
+        t2 = asyncio.create_task(api.get(URL, params={"after": 0}))
+        try:
+            await asyncio.wait_for(two_waiting.wait(), timeout=2)
+            # 同一用户超出单用户并发上限立即 429，且不阻塞不带 after 的即时读取。
+            third = await api.get(URL, params={"after": 0})
+            assert third.status_code == 429
+            assert third.json()["detail"]["code"] == "RATE_LIMITED"
+            assert third.headers["retry-after"] == str(selection.WAITER_RETRY_SECONDS)
+            immediate = await api.get(URL)
+            assert immediate.status_code == 200
+
+            # 另一用户仍可占用全局剩余名额，达到全局上限后第三位用户被拒。
+            current[0] = users[1]
+            t3 = asyncio.create_task(api.get(URL, params={"after": 0}))
+            await asyncio.wait_for(three_waiting.wait(), timeout=2)
+            current[0] = users[2]
+            fourth = await api.get(URL, params={"after": 0})
+            assert fourth.status_code == 429
+            assert fourth.json()["detail"]["code"] == "RATE_LIMITED"
+
+            # 取消与正常结束均须归还计数，不泄漏并发槽位。
+            t1.cancel()
+            await asyncio.gather(t1, return_exceptions=True)
+            release.set()
+            r2, r3 = await asyncio.gather(t2, t3)
+            assert r2.status_code == 200 and r3.status_code == 200
+        finally:
+            release.set()
+            for task in (t1, t2):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(t1, t2, return_exceptions=True)
+
+        assert selection._total_waiters == 0
+        assert selection._active_waiters == {}
+        current[0] = users[0]
+        assert (await api.get(URL, params={"after": 0})).status_code == 200
+
+
+async def test_selection_user_rate_limit_isolation_and_fail_open(monkeypatch):
+    monkeypatch.setattr(deps.time, "time", lambda: 1_700_000_000.0)
+    app, users, current, fake_redis = _memory_app(monkeypatch)
+    monkeypatch.setattr(
+        selection,
+        "replace",
+        AsyncMock(
+            return_value={
+                "owner_id": str(users[0].id),
+                "term": TERM,
+                "revision": 1,
+                "synced_at": None,
+                "selection": None,
+            }
+        ),
+    )
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as api:
+        # 读取限流 60 次/分钟/用户
+        for _ in range(60):
+            assert (await api.get(URL)).status_code == 200
+        limited = await api.get(URL)
+        assert limited.status_code == 429
+        assert limited.json()["detail"]["code"] == "RATE_LIMITED"
+        assert limited.headers["retry-after"] == "60"
+
+        # 其他登录用户不受影响（避免校园网同 IP 误伤）
+        current[0] = users[1]
+        assert (await api.get(URL)).status_code == 200
+
+        # Redis 故障时失败开放，不阻断正常读取
+        current[0] = users[0]
+        fake_redis.fail = True
+        assert (await api.get(URL)).status_code == 200
+        fake_redis.fail = False
+
+        # PUT 与 DELETE 共享每用户 30 次/分钟写入限流
+        write_body = _body(users[0].id)
+        del_body = {"owner_id": str(users[0].id), "base_revision": 0}
+        for _ in range(29):
+            assert (await api.put(URL, json=write_body)).status_code == 200
+        assert (await api.request("DELETE", URL, json=del_body)).status_code == 200
+        write_limited = await api.request("DELETE", URL, json=del_body)
+        assert write_limited.status_code == 429
+        assert write_limited.json()["detail"]["code"] == "RATE_LIMITED"
+        assert write_limited.headers["retry-after"] == "60"
+
+        current[0] = users[1]
+        assert (await api.put(URL, json=_body(users[1].id))).status_code == 200
+
