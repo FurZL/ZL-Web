@@ -14,6 +14,7 @@ import { useSiteConfig } from '@/composables/useSiteConfig'
 import { useGradeSync } from '@/stores/gradeSync'
 import { useAuthStore } from '@/stores/auth'
 import { attachSchoolSession } from '@/utils/schoolSession'
+import { confirmOtaReady } from '@/utils/appIntegrity'
 import { ROOT_TAB_PATHS, initIosZoomGuards, initNativeShell, isAppMode, isNativeApp } from '@/utils/native'
 import { setBrowserOnlineFlag, useOfflineState } from '@/utils/offlineCache'
 
@@ -162,6 +163,10 @@ onBeforeUnmount(() => {
 })
 
 onMounted(() => {
+  if (nativeApp) {
+    // 通知原生 OtaUpdateManager 首屏 Vue 已健康挂载，解除 8 秒防白屏自动回滚看门狗
+    void confirmOtaReady()
+  }
   nativeCleanup = initNativeShell(router)
   iosZoomCleanup = initIosZoomGuards()
   if (appMode) {

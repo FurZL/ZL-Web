@@ -5,6 +5,7 @@
 -keep class cn.furzl.app.PasskeyPlugin { *; }
 -keep class cn.furzl.app.SecureStoragePlugin { *; }
 -keep class cn.furzl.app.AppCachePlugin { *; }
+-keep class cn.furzl.app.OtaUpdatePlugin { *; }
 -keep class cn.furzl.app.ScheduleImportPlugin { *; }
 -keep class cn.furzl.app.SchoolEnrollmentPlugin { *; }
 -keep class cn.furzl.app.SchoolSessionPlugin { *; }

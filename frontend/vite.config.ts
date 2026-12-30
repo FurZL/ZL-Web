@@ -5,7 +5,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { profileMock } from './dev/profileMock'
 
-/** App 打包（--mode app）时移除 dist/downloads/*.apk，避免将旧版 APK 套娃打进新 APK。 */
+/** App 打包（--mode app）时移除 dist/downloads/*.apk 与热更包 ZL-FUR-ota-*.zip，防止套娃打包。 */
 function excludeApkInAppMode(): Plugin {
   return {
     name: 'exclude-apk-in-app-mode',
@@ -14,7 +14,8 @@ function excludeApkInAppMode(): Plugin {
       const downloadsDir = fileURLToPath(new URL('./dist/downloads', import.meta.url))
       try {
         for (const name of readdirSync(downloadsDir)) {
-          if (name.toLowerCase().endsWith('.apk')) {
+          const lower = name.toLowerCase()
+          if (lower.endsWith('.apk') || (lower.startsWith('zl-fur-ota-') && lower.endsWith('.zip'))) {
             rmSync(join(downloadsDir, name), { force: true })
           }
         }

@@ -28,7 +28,7 @@
 |---|---|
 | `package.json` | npm 依赖声明与脚本（dev 真实 API、dev:mock 个人主页演示模式；build = vue-tsc 类型检查 + vite 打包 + 生成 sitemap/robots） |
 | `package-lock.json` | npm 依赖版本锁定文件 |
-| `vite.config.ts` | Vite 配置（strictPort: 5173、别名 @ → src/、`/api` 代理到 `127.0.0.1:8000`；显式 VITE_PROFILE_MOCK=1 时启用开发 mock） |
+| `vite.config.ts` | Vite 配置（strictPort: 5173、别名 @ → src/、`/api` 代理到 `127.0.0.1:8000`；`--mode app` 构建时自动排除 `dist/downloads/*.apk` 与 `ZL-FUR-ota-*.zip` 防套娃；显式 VITE_PROFILE_MOCK=1 时启用开发 mock） |
 | `tsconfig.json` | TypeScript 编译选项（路径别名、严格模式） |
 | `tailwind.config.js` | Tailwind CSS 配置（纸感手账 × 薄荷暖橙色板、圆角、字体与硬阴影） |
 | `postcss.config.js` | PostCSS 配置（Tailwind CSS 集成） |
@@ -137,7 +137,7 @@
 | `oauthPopup.ts` | 桌面浏览器 OAuth 居中弹窗授权封装（支持 VDS 登录/注册/绑定小窗口拉起、同源 `BroadcastChannel` + `postMessage` 回调回传、自动关闭与弹窗被拦截降级整页跳转） |
 | `schoolSession.ts` / `schoolAcademic.ts` | 教务登录的账号隔离、线路与清理状态，安卓成绩、培养计划入口 |
 | `schoolSchedule.ts` | 声明 Android `ScheduleImport` 插件参数与结果类型，校验手机和扩展交回的课程，通过 `takeSchoolPdf` 领取一次性 PDF |
-| `appIntegrity.ts` | 原生 `AppIntegrityPlugin` 前端桥接（读取 Hybrid PQC 启动校验状态、拉取 `/app/release` 并经原生 ML-DSA-65 验签核对官方更新源） |
+| `appIntegrity.ts` | 原生 `AppIntegrityPlugin` 与 `OtaUpdatePlugin` 前端桥接（读取 Hybrid PQC 启动校验状态、拉取 `/app/release` 经原生 ML-DSA-65 验签核对 APK 与 `web_bundle` 热更包、调用 `confirmOtaReady` / `downloadAndStageOta` / `applyStagedOtaNow` / `resetOtaToBuiltin`） |
 | `offlineCache.ts` | 全站离线优先缓存与网络状态中心（安全 GET 响应缓存、公共/用户域隔离、非敏感用户离线冷启动快照、在线自动恢复状态与一键清缓存统计/清理） |
 | `offlineQueue.ts` | 断网个人日程离线暂存队列（离线新增/编辑/删除乐观展示与联网自动顺序回放同步） |
 | `offlineWarmup.ts` | 静默后台预热中心（App 联网登录/恢复在线/清缓存后静默预拉课表、日程、公告、活动与图库首屏） |
@@ -162,7 +162,7 @@
 | `AppDialog.vue` | 全局对话框 UI（Toast 滑入提示 + Confirm 玻璃卡片弹窗，挂载于 App.vue） |
 | `PixelSnow.vue` | 全站 WebGL2 GPU 实例化像素雪花背景组件（支持雪花/方块/圆粒样式、颜色、底部积雪、鼠标交互与 `prefers-reduced-motion` 适配；默认 1x 倍率、`gl.bufferSubData` 显存复用、预计算积雪曲线与缓存坐标防回流，含离屏 Sprite 缓存的 Canvas2D 兜底，由后台 `snow_config` 控制） |
 | `AppTabBar.vue` | 仅原生 App / PWA（`isAppMode()`）显示的固定底部 5-Tab 玻璃手账导航栏（首页 / 课表 / 活动 / 图库 / 我的或登录，支持触觉反馈） |
-| `AppUpdateDialog.vue` | 原生 App 经 ML-DSA-65 验签的官方版本更新提示弹窗（支持可选更新与最低版本强制升级，展示官方安装包 SHA-256） |
+| `AppUpdateDialog.vue` | 原生 App 经 ML-DSA-65 验签的官方版本更新与热更新提示组件（优先处理强制/可选 APK 升级；APK 已是最新且存在兼容 `web_bundle` 时静默后台下载校验，完成后弹出轻量底部热更就绪卡片支持「立即重启生效」或「下次打开生效」） |
 | `PasskeyManagerCard.vue` | 个人空间通行密钥（Passkeys）手账管理卡片（添加设备、重命名、移除及管理员一次性应急恢复码查看/重置） |
 | `AppHeader.vue` | 顶部导航栏（桌面横向导航与账号下拉菜单[含「账号设置」]；网页端窄屏保留原版完整单列毛玻璃手账抽屉，App 端自动切换紧凑双列不滚动抽屉、个人与账号区含「清除缓存」并置底退出按钮；消息铃铛与通知面板防溢出） |
 | `AppFooter.vue` | 页脚（从 /site/footer API 拉取版权/备案/协议链接；请求失败或链接为空时回退到四个法律页面） |
@@ -353,15 +353,19 @@
 | `frontend/android/app/src/main/res/raw/school_pdf.js` | 从本学期可见的校方导出入口取得同源 PDF，校验范围、文件和学期 |
 | `frontend/android/app/src/test/java/cn/furzl/app/ScheduleOriginsTest.java` | 入口、主机、端口和路径隔离测试 |
 | `frontend/android/app/src/main/res/xml/network_security_config.xml` | 网络安全配置（全局禁 HTTP 明文、Release 仅信任系统根证书并启用 Certificate Transparency，Debug 允许抓包调试） |
-| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin`、`PasskeyPlugin` 与 `SecureStoragePlugin`、接入 `CosImageCache` 磁盘缓存公开 COS 图片、启动即执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用 WebView 边缘拉伸与原生滚动条） |
+| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生主 Activity（注册 `AppIntegrityPlugin`、`OtaUpdatePlugin`、`PasskeyPlugin`、`SecureStoragePlugin`、`AppCachePlugin` 与教务插件、启动前运行 `OtaUpdateManager.prepareAtStartup()` 并托管 8 秒防白屏看门狗、拦截内置 `/fonts/*` 回退与 `CosImageCache` 公开图片缓存、执行 Hybrid PQC 自检并在异常时阻断 WebView、禁用边缘拉伸与原生滚动条） |
+| `frontend/android/app/src/main/java/cn/furzl/app/OtaUpdateManager.java` | Hybrid PQC（`ML-DSA-65 + SHA3-512`）零变砖 Web 资源热更新引擎（外层/内层双验签、白名单禁重定向直下、防 Zip Slip/炸弹、崩溃计数+8 秒看门狗自动回滚、APK 升级自清与内置字体回退） |
+| `frontend/android/app/src/main/java/cn/furzl/app/OtaUpdatePlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getStatus()`、`confirmReady()`、`downloadAndStage()`、`applyNow()` 与 `resetToBuiltin()`） |
+| `frontend/android/app/src/test/java/cn/furzl/app/OtaUpdateManagerTest.java` | 原生 OTA 热更新安全单元测试（HTTPS 域名白名单、Zip Slip 路径穿越阻断、确定性 `SHA3-512` 根哈希与回滚版本黑名单 CSV） |
 | `frontend/android/app/src/main/java/cn/furzl/app/CosImageCache.java` | 公开 COS 图片（`https://cos.ap-zl.furzl.cn/`）原生持久化磁盘缓存（80 MB LRU、30 天 TTL、离线直出、仅缓存公开不可变图片） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityGuard.java` | Hybrid PQC 原生完整性守护（`SigningInfo` ECDSA P-384 双指纹常量时间校验 + NIST FIPS 204 ML-DSA-65 验签 + `assets/public` 全量 SHA3-512 校验） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` ML-DSA-65 验签能力） |
 | `frontend/android/app/src/main/java/cn/furzl/app/PasskeyPlugin.java` | Capacitor 自定义原生插件（直接调用 Android 14/15 原生 `android.credentials.CredentialManager`，零 GMS 强依赖支持系统/第三方 Passkey 提供商） |
 | `frontend/android/app/src/main/java/cn/furzl/app/SecureStoragePlugin.java` | Capacitor 自定义原生插件（基于 Android Keystore StrongBox/TEE 硬件级 `AES-256-GCM + AAD` 加密存储原生 `refresh_token`，键名 SHA-256 哈希化，零外部依赖） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppCachePlugin.java` | Capacitor 自定义原生插件（向 Vue 暴露 `getCacheSize()` 与 `clearImageCache()`，清理 COS 图片磁盘缓存与 WebView HTTP 缓存且保留登录态） |
-| `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 构建与离线签名工具（生成 ML-DSA-65 密钥对、对 `assets/public` 生成 SHA3-512 清单并签发 `integrity.pqc.sig`、离线签发与校验 `release-manifest`） |
+| `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 构建与离线签名工具（生成 ML-DSA-65 密钥对、对 `assets/public` 与 OTA 包生成 SHA3-512 清单并签发 `.pqc.sig`、离线签发/校验 `release-manifest` 与计算文件 `sha3-512`） |
 | `frontend/android/scripts/build-release.ps1` | 一键打包脚本（自动同步前端、ML-DSA-65 签发资源清单、构建 ECDSA P-384 v2+v3 Release APK、`apksigner` 验签并生成后端签名发布清单） |
+| `frontend/android/scripts/build-ota.ps1` | 一键 Hybrid PQC Web 热更新包构建脚本（打包 `--mode app`、剥离内置字体与套娃文件、ML-DSA-65 签发 `ota-integrity`、生成 POSIX ZIP 并自动合并重签 `release-manifest`） |
 | `frontend/android/build.gradle` / `settings.gradle` / `variables.gradle` / `gradle.properties` / `capacitor.settings.gradle` / `app/capacitor.build.gradle` / `gradlew` / `gradlew.bat` | Gradle 根构建脚本、Capacitor 插件自动装配、Android SDK 版本变量（compileSdk 37）与 Wrapper 启动脚本 |
 | `frontend/android/app/src/main/res/values/{strings,styles,colors,ic_launcher_background}.xml` / `layout/activity_main.xml` / `xml/file_paths.xml` / `drawable/splash.png` / `drawable/ic_launcher_background.xml` / `mipmap-*` | `啫喱小站` 应用名、纸白底浅色状态栏主题、启动图、FileProvider 路径声明与自适应桌面图标资源 |
 

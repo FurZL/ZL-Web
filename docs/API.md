@@ -100,7 +100,7 @@
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/app/release` | 无 | 返回由离线 **NIST FIPS 204 `ML-DSA-65`** 私钥签名的最新正式版元数据 `{configured, algorithm, manifest_json, signature_b64, manifest}`（读取 `APP_RELEASE_MANIFEST_FILE` / `APP_RELEASE_SIGNATURE_FILE` 或环境变量，服务端不保存私钥）；`manifest` 含 `latest_version_code`、`latest_version_name`、`min_supported_version_code`（低于该版本号的客户端将触发不可关闭的强制升级弹窗，当前为 `3`）、`download_url`、`apk_sha256`、`apk_size_bytes`、`cert_sha256` 与 `release_notes` |
+| GET | `/app/release` | 无 | 返回由离线 **NIST FIPS 204 `ML-DSA-65`** 私钥签名的最新正式版元数据 `{configured, algorithm, manifest_json, signature_b64, manifest}`（读取 `APP_RELEASE_MANIFEST_FILE` / `APP_RELEASE_SIGNATURE_FILE` 或环境变量，服务端不保存私钥）；`manifest` 含 `latest_version_code`、`latest_version_name`、`min_supported_version_code`（低于该版本号的客户端将触发不可关闭的强制升级弹窗，当前为 `3`）、`download_url`、`apk_sha256`、`apk_size_bytes`、`cert_sha256`、`release_notes`，以及可选的 `web_bundle` 热更新区块（`web_version`、`web_version_code`、`min_native_version_code`、`url`、`size_bytes`、`sha3_512`、`release_notes`） |
 
 ---
 
@@ -875,7 +875,7 @@ Web 浏览器端 OAuth 登录与绑定均仅通过 HttpOnly Cookie 返回 Refres
 | `finishMfaPasskey(mfaToken, challengeId, credential)` | `(string, string, Record \| string) => Promise<PasskeySessionResponse>` | `POST /auth/passkeys/mfa/verify` |
 | `finishMfaRecovery(mfaToken, recoveryCode)` | `(string, string) => Promise<PasskeySessionResponse>` | `POST /auth/passkeys/mfa/recovery` |
 
-原生与 Web 统一调用封装位于 `src/utils/passkey.ts`（`isPasskeySupported` / `createPasskeyCredential` / `getPasskeyAssertion` / `suggestDeviceName`）；App 完整性校验与官方版本源验签位于 `src/utils/appIntegrity.ts`（`getNativeIntegrityStatus` / `checkAppReleaseUpdate`）。
+原生与 Web 统一调用封装位于 `src/utils/passkey.ts`（`isPasskeySupported` / `createPasskeyCredential` / `getPasskeyAssertion` / `suggestDeviceName`）；App 完整性校验、官方版本源验签与原生 `OtaUpdate` 热更新桥接位于 `src/utils/appIntegrity.ts`（`getNativeIntegrityStatus` / `checkAppReleaseUpdate` / `confirmOtaReady` / `getNativeOtaStatus` / `downloadAndStageOta` / `applyStagedOtaNow` / `resetOtaToBuiltin`）。
 
 ## 前端 `src/api/profile.ts` — 个人主页 API
 

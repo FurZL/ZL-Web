@@ -1,7 +1,8 @@
 /**
- * 原生 App Hybrid PQC 完整性状态与官方版本源校验桥接：
+ * 原生 App Hybrid PQC 完整性状态、官方版本源校验与 Web 热更新（OTA）桥接：
  * - 调用原生 AppIntegrityPlugin 读取启动自检状态（ECDSA P-384 + ML-DSA-65 + SHA3-512）；
- * - 拉取后端 /app/release 清单后，交由原生层使用内置 ML-DSA-65 公钥验签，拒绝任何未通过验签的下载源。
+ * - 拉取后端 /app/release 清单后，交由原生层使用内置 ML-DSA-65 公钥验签，拒绝任何未通过验签的下载源；
+ * - 调用原生 OtaUpdatePlugin 完成启动确认（解除 8 秒防白屏看门狗）、后台静默验签下载与立即生效。
  */
 import { registerPlugin } from '@capacitor/core'
 import { request } from '@/api/client'
@@ -20,6 +21,25 @@ export interface NativeIntegrityStatus {
   pqcAlgorithm: string
 }
 
+export interface NativeOtaStatus {
+  activeWebVersion: string
+  activeWebVersionCode: number
+  stagedWebVersion: string
+  stagedWebVersionCode: number
+  nativeVersionCode: number
+  nativeVersionName: string
+  pendingConfirmation: boolean
+  rolledBackFrom: number
+}
+
+export interface NativeOtaStageResult {
+  status: 'staged' | 'already_active' | 'already_staged' | 'blocked' | 'incompatible_native' | 'no_bundle' | 'invalid' | 'error'
+  webVersion: string
+  webVersionCode: number
+  sizeBytes: number
+  reason: string
+}
+
 interface AppIntegrityPluginInterface {
   getStatus(): Promise<NativeIntegrityStatus>
   verifyReleaseManifest(options: {
@@ -28,7 +48,30 @@ interface AppIntegrityPluginInterface {
   }): Promise<{ valid: boolean; algorithm: string }>
 }
 
+interface OtaUpdatePluginInterface {
+  getStatus(): Promise<NativeOtaStatus>
+  confirmReady(): Promise<{ confirmed: boolean }>
+  downloadAndStage(options: {
+    payload: string
+    signature: string
+  }): Promise<NativeOtaStageResult>
+  applyNow(): Promise<{ applied: boolean }>
+  resetToBuiltin(): Promise<{ reset: boolean }>
+}
+
 const AppIntegrity = registerPlugin<AppIntegrityPluginInterface>('AppIntegrity')
+const OtaUpdate = registerPlugin<OtaUpdatePluginInterface>('OtaUpdate')
+
+export interface WebBundleManifest {
+  web_version: string
+  web_version_code: number
+  min_native_version_code: number
+  max_native_version_code?: number
+  url: string
+  size_bytes?: number
+  sha3_512: string
+  release_notes?: string
+}
 
 export interface VerifiedReleaseManifest {
   schema: number
@@ -42,6 +85,7 @@ export interface VerifiedReleaseManifest {
   cert_sha256?: string
   release_notes?: string
   published_at?: string
+  web_bundle?: WebBundleManifest
 }
 
 interface AppReleaseEnvelope {
@@ -57,6 +101,8 @@ export interface AppUpdateCheckResult {
   currentVersionCode?: number
   currentVersionName?: string
   manifest?: VerifiedReleaseManifest
+  rawManifestJson?: string
+  rawSignatureB64?: string
   integrity?: NativeIntegrityStatus
 }
 
@@ -66,6 +112,52 @@ export async function getNativeIntegrityStatus(): Promise<NativeIntegrityStatus 
     return await AppIntegrity.getStatus()
   } catch {
     return null
+  }
+}
+
+export async function confirmOtaReady(): Promise<void> {
+  if (!isNativeApp()) return
+  try {
+    await OtaUpdate.confirmReady()
+  } catch {
+    // 旧版 APK 未注册 OtaUpdate 插件时静默忽略
+  }
+}
+
+export async function getNativeOtaStatus(): Promise<NativeOtaStatus | null> {
+  if (!isNativeApp()) return null
+  try {
+    return await OtaUpdate.getStatus()
+  } catch {
+    return null
+  }
+}
+
+export async function downloadAndStageOta(payload: string, signature: string): Promise<NativeOtaStageResult | null> {
+  if (!isNativeApp()) return null
+  try {
+    return await OtaUpdate.downloadAndStage({ payload, signature })
+  } catch {
+    return null
+  }
+}
+
+export async function applyStagedOtaNow(): Promise<boolean> {
+  if (!isNativeApp()) return false
+  try {
+    const res = await OtaUpdate.applyNow()
+    return Boolean(res?.applied)
+  } catch {
+    return false
+  }
+}
+
+export async function resetOtaToBuiltin(): Promise<void> {
+  if (!isNativeApp()) return
+  try {
+    await OtaUpdate.resetToBuiltin()
+  } catch {
+    // ignore
   }
 }
 
@@ -139,6 +231,8 @@ export async function checkAppReleaseUpdate(): Promise<AppUpdateCheckResult> {
         currentVersionCode: integrity.versionCode,
         currentVersionName: integrity.versionName,
         manifest,
+        rawManifestJson: res.manifest_json,
+        rawSignatureB64: res.signature_b64,
         integrity,
       }
     }
@@ -149,6 +243,8 @@ export async function checkAppReleaseUpdate(): Promise<AppUpdateCheckResult> {
         currentVersionCode: integrity.versionCode,
         currentVersionName: integrity.versionName,
         manifest,
+        rawManifestJson: res.manifest_json,
+        rawSignatureB64: res.signature_b64,
         integrity,
       }
     }
@@ -158,6 +254,8 @@ export async function checkAppReleaseUpdate(): Promise<AppUpdateCheckResult> {
       currentVersionCode: integrity.versionCode,
       currentVersionName: integrity.versionName,
       manifest,
+      rawManifestJson: res.manifest_json,
+      rawSignatureB64: res.signature_b64,
       integrity,
     }
   } catch {

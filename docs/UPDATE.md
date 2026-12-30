@@ -31,6 +31,11 @@
 
 ### 2026-12
 
+- **2026-12-31 · Android App Hybrid PQC（`ML-DSA-65 + SHA3-512`）零变砖 Web 热更新能力（`trans-golang` 分支）**：
+  - **原生 OTA 引擎与插件**：新增 `OtaUpdateManager.java` 与 `OtaUpdatePlugin.java`（并在 `MainActivity.java` 注册及 `proguard-rules.pro` 补齐 R8 保留规则），基于 Capacitor 9 `setServerBasePath` / `CAP_SERVER_PATH` 实现免重装 APK 的 Web 资源热更新；下载前原生独立复核外层发布清单 `ML-DSA-65` 签名与官方 HTTPS 白名单（禁重定向、`<= 12 MB`），解压拦截 Zip Slip 与解压炸弹（`<= 25 MB` / `<= 300` 文件），解压后及每次启动前均全量复核包内 `ota-integrity.json` 的 `ML-DSA-65` 签名与逐文件/根 `SHA3-512`。
+  - **零变砖双保险与省流量字体回退**：接入「跨启动崩溃计数 + 8 秒首屏挂载看门狗」，前端 `App.vue` 挂载后即刻调用 `confirmOtaReady()`，异常自动原地回滚上一稳定包或 APK 内置 `public/` 并拉黑坏版本号；覆盖安装新版 APK（`versionCode` 变化）自动废弃旧 OTA；原生层拦截 `/fonts/*` 自动从 APK 内置字库回退直出，单次热更包去除 `~1 MB` 字体后仅约 `350–450 KB`。
+  - **离线构建脚本与静默无感升级 UI**：扩展 `PqcIntegrityTool.java` 新增 `sign-ota` 与 `sha3-512` 子命令，新增 `frontend/android/scripts/build-ota.ps1` 一键构建并合并重签 `release-manifest.json`（后端与 `zl-edge` 零改动），`vite.config.ts` 在 `--mode app` 下同步排除 `ZL-FUR-ota-*.zip` 防套娃；`AppUpdateDialog.vue` 优先处理强制/可选 APK 更新，APK 已最新时静默拉取并校验热更包，就绪后弹出紧凑手账提示卡支持「立即重启生效」或「下次打开生效」。
+
 - **2026-12-31 · 全端缓存体系升级（Web + App + Edge + COS 七项协同优化）**：
   - **COS 直传强缓存头**：`upload-intent`（Python & Go）返回 `cache_control`，前端直传公开画廊原图/派生图与头像携带 `Cache-Control: public, max-age=31536000, immutable`（私有图保持 `private, no-store`），同时保持预签名头向后兼容旧版 Android APK。
   - **选课大目录 ETag + IndexedDB 零流量复用**：`GET /educlient/preselection/catalog/{term}`（Go & Python 均已支持）输出弱 `ETag` 与 `If-None-Match` → `304 Not Modified`；前端新增 `catalogCache.ts`（IndexedDB 按账号+学期隔离），未变动时 0 字节秒开，登出与清缓存自动清空；CORS 同步放行 `If-None-Match` 并暴露 `ETag`。

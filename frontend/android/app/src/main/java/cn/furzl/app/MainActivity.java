@@ -3,6 +3,8 @@ package cn.furzl.app;
 import android.app.AlertDialog;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -12,11 +14,16 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+    private static final long OTA_WATCHDOG_MS = 8_000L;
+
     SchedulePdfTransfer schedulePdf;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable otaWatchdogRunnable;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppIntegrityPlugin.class);
+        registerPlugin(OtaUpdatePlugin.class);
         registerPlugin(PasskeyPlugin.class);
         registerPlugin(SecureStoragePlugin.class);
         registerPlugin(AppCachePlugin.class);
@@ -28,6 +35,8 @@ public class MainActivity extends BridgeActivity {
             registerPlugin(SchoolAcademicPlugin.class);
         }
         AppIntegrityGuard.Result integrity = AppIntegrityGuard.getOrVerify(this);
+        OtaUpdateManager otaManager = OtaUpdateManager.getInstance(this);
+        OtaUpdateManager.BootDecision otaBoot = otaManager.prepareAtStartup(integrity);
 
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
@@ -52,6 +61,10 @@ public class MainActivity extends BridgeActivity {
                             WebResourceResponse pdf = schedulePdf.intercept(request);
                             if (pdf != null) return pdf;
                         }
+                        WebResourceResponse fontFallback = otaManager.maybeServeBuiltinFont(request);
+                        if (fontFallback != null) {
+                            return fontFallback;
+                        }
                         WebResourceResponse cached = cosImageCache.maybeIntercept(request);
                         if (cached != null) {
                             return cached;
@@ -59,7 +72,32 @@ public class MainActivity extends BridgeActivity {
                         return super.shouldInterceptRequest(view, request);
                     }
                 });
+
+                if (otaBoot.needsWatchdog) {
+                    startOtaWatchdog();
+                }
             }
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        cancelOtaWatchdog();
+        super.onDestroy();
+    }
+
+    void startOtaWatchdog() {
+        cancelOtaWatchdog();
+        OtaUpdateManager manager = OtaUpdateManager.getInstance(this);
+        otaWatchdogRunnable = () -> manager.rollbackFromWatchdog(this.bridge);
+        manager.setWatchdogCanceller(this::cancelOtaWatchdog);
+        mainHandler.postDelayed(otaWatchdogRunnable, OTA_WATCHDOG_MS);
+    }
+
+    private void cancelOtaWatchdog() {
+        if (otaWatchdogRunnable != null) {
+            mainHandler.removeCallbacks(otaWatchdogRunnable);
+            otaWatchdogRunnable = null;
         }
     }
 

@@ -101,6 +101,27 @@ powershell -ExecutionPolicy Bypass -File frontend\android\scripts\build-release.
 - `release-manifest.json`：后端 `GET /api/v1/app/release` 所需的版本清单
 - `release-manifest.pqc.sig`：对应清单的离线 `ML-DSA-65` Base64 签名
 
+### 3.5 Web 资源热更新（Hybrid PQC OTA，无需重装 APK）
+
+当本次仅修改了前端 Vue 页面、样式或业务逻辑（未增删原生 Java 插件/权限/Capacitor 依赖）时，无需用户重新下载安装整包 APK，可直接签发轻量 Web 热更包（去除约 `1 MB` 内置 `.woff2` 字体后约 `350–450 KB`，原生层自动从 APK `assets/public/fonts/*` 回退直出）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File frontend\android\scripts\build-ota.ps1 `
+  -WebVersion "2026.12.31-1" `
+  -WebVersionCode 1 `
+  -MinNativeVersionCode 5 `
+  -OtaReleaseNotes "前端体验与页面修复" `
+  -StageEdgeOne
+```
+
+- **产物输出**（`frontend/android/app/build/outputs/ota/`，已 gitignore）：
+  - `ZL-FUR-ota-<WebVersion>.zip`：含 `ota-integrity.json` 与 `ota-integrity.pqc.sig` 的紧凑热更包；加 `-StageEdgeOne` 时自动同步至 `frontend/public/downloads/`（`vite.config.ts` 在 `--mode app` 下自动排除 `*.apk` 与 `ZL-FUR-ota-*.zip` 防套娃）；
+  - `release-manifest.json` 与 `release-manifest.pqc.sig`：已合并 `web_bundle` 区块并重新离线 `ML-DSA-65` 签名的发布清单，按 5.3 节方式同步至 `furzl:/opt/furry-zjut/shared/app-release.{json,pqc.sig}` 即可生效（后端与 Go 边缘网关零改动）。
+- **防篡改与防变砖机制**：
+  - 原生 `OtaUpdateManager.java` 在下载前复核外层发布清单 `ML-DSA-65` 签名、证书指纹与下载白名单（仅 `https://www.furzl.cn` / `furzl.cn` / `cos.ap-zl.furzl.cn`，禁重定向，`<= 12 MB`），解压防 Zip Slip 与解压炸弹（`<= 25 MB` / `<= 300` 文件），解压后逐文件复核内层 `ota-integrity.json` 的 `ML-DSA-65` 签名与 `SHA3-512` 根哈希；
+  - 启用新包时开启 **跨启动崩溃计数 + 8 秒首屏挂载看门狗**：Vue `App.vue` 挂载后立即调用 `OtaUpdate.confirmReady()`；若 8 秒内未确认或崩溃，自动原地回滚至上一稳定热更包或 APK 内置 `public/` 并拉黑坏版本号；
+  - 安装新版 APK（`versionCode` 变化）时启动前自动清空旧 OTA 回归新 APK 内置资源。
+
 ---
 
 ## 四、仅调试构建（Debug APK，无需私钥）
@@ -204,7 +225,9 @@ curl.exe -sS https://api.furzl.cn/api/v1/app/release
 
 | 文件 | 作用 |
 |---|---|
-| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生入口 Activity：注册全部自定义插件、接入 `CosImageCache` 拦截缓存公开 COS 图片、执行启动完整性自检并阻断篡改包、关闭 WebView 边缘拉伸与原生滚动条 |
+| `frontend/android/app/src/main/java/cn/furzl/app/MainActivity.java` | 原生入口 Activity：注册全部自定义插件（含 `OtaUpdatePlugin`）、在 `super.onCreate()` 前运行 `OtaUpdateManager.prepareAtStartup()` 决定启动目录与 8 秒防白屏看门狗、拦截内置 `/fonts/*` 回退与 `CosImageCache` 公开图片缓存、执行启动完整性自检并阻断篡改包、关闭 WebView 边缘拉伸与原生滚动条 |
+| `frontend/android/app/src/main/java/cn/furzl/app/OtaUpdateManager.java` | Hybrid PQC（`ML-DSA-65 + SHA3-512`）零变砖 Web 热更新引擎：白名单直下校验、Zip Slip/炸弹防护、全量逐文件复核、跨启动崩溃计数与 8 秒看门狗自动回滚、APK 升级自动清理与内置字体回退 |
+| `frontend/android/app/src/main/java/cn/furzl/app/OtaUpdatePlugin.java` | 向 Vue 暴露 `getStatus()`、`confirmReady()`、`downloadAndStage()`、`applyNow()` 与 `resetToBuiltin()` 的 Capacitor 原生插件 |
 | `frontend/android/app/src/main/java/cn/furzl/app/CosImageCache.java` | 公开 COS 图片（`https://cos.ap-zl.furzl.cn/`）原生磁盘缓存（单图 8MB、总上限 80MB LRU 自动清理、30 天 TTL，不缓存 `api.furzl.cn` 私有图） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityGuard.java` | Hybrid PQC 启动守护（`SigningInfo` 双指纹常量时间比对 + `ML-DSA-65` 验签 + `assets/public` 全量 `SHA3-512` 校验） |
 | `frontend/android/app/src/main/java/cn/furzl/app/AppIntegrityPlugin.java` | 向 Vue 暴露 `getStatus()` 与离线发布清单 `verifyReleaseManifest()` |
@@ -218,8 +241,9 @@ curl.exe -sS https://api.furzl.cn/api/v1/app/release
 | `frontend/android/app/src/main/res/raw/school_schedule.js` / `school_pdf.js` / `school_enrollment.js` / `school_curriculum.js` | 随包注入 `:school` WebView 的固定只读/受控交互脚本（另由 Gradle 复制 `browser-extension/{portal-parser,enrollment-core,school-menu,curriculum-pdf}.js` 至 `assets/`） |
 | `frontend/android/app/proguard-rules.pro` | R8 混淆保留规则（保留全部自定义 `@CapacitorPlugin` 与 Bouncy Castle `ML-DSA-65` / `SHA3` 类） |
 | `frontend/android/app/src/main/res/xml/network_security_config.xml` | 禁明文 HTTP、Release 仅信系统根证书并启用 Certificate Transparency |
-| `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 离线后量子签名与验签工具 |
+| `frontend/android/scripts/PqcIntegrityTool.java` | Java 21 离线后量子签名与验签工具（支持 `keygen` / `sign-assets` / `sign-ota` / `sign-payload` / `verify` / `sha3-512`） |
 | `frontend/android/scripts/build-release.ps1` | Windows 一键正式版打包脚本 |
+| `frontend/android/scripts/build-ota.ps1` | Windows 一键 Hybrid PQC Web 热更新包构建、离线签发与 `release-manifest` 合并脚本 |
 
 ---
 
