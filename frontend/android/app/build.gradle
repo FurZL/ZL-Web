@@ -61,8 +61,8 @@ android {
     defaultConfig {
         applicationId "cn.furzl.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 4
-        versionName "1.0.3"
+        versionCode 5
+        versionName "1.0.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField 'boolean', 'ENROLLMENT_FIXTURE', 'false'
         buildConfigField 'boolean', 'ENROLLMENT_READ_ONLY', 'false'

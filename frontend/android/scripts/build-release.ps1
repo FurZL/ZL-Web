@@ -4,9 +4,9 @@
 #>
 param(
   [switch]$SkipWebBuild,
-  [int]$MinSupportedVersionCode = 3,
+  [int]$MinSupportedVersionCode = 5,
   [string]$DownloadUrl = "",
-  [string]$ReleaseNotes = "v1.0.3：新增 Android 原生选课中心与独立教务会话管理、跨设备已选实时同步、培养计划执行预览导入、兽频道 VDS 账户登录与外链图片上传支持"
+  [string]$ReleaseNotes = "v1.0.4：新增 Hybrid PQC（ML-DSA-65 + SHA3-512）零变砖 Web 热更新引擎、客户端图片轻度压缩与 WebP 派生直传、全端缓存与 0ms 首屏秒开优化（1.0.4 以前版本已停用）"
 )
 
 $ErrorActionPreference = "Stop"

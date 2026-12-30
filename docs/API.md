@@ -100,7 +100,7 @@
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/app/release` | 无 | 返回由离线 **NIST FIPS 204 `ML-DSA-65`** 私钥签名的最新正式版元数据 `{configured, algorithm, manifest_json, signature_b64, manifest}`（读取 `APP_RELEASE_MANIFEST_FILE` / `APP_RELEASE_SIGNATURE_FILE` 或环境变量，服务端不保存私钥）；`manifest` 含 `latest_version_code`、`latest_version_name`、`min_supported_version_code`（低于该版本号的客户端将触发不可关闭的强制升级弹窗，当前为 `3`）、`download_url`、`apk_sha256`、`apk_size_bytes`、`cert_sha256`、`release_notes`，以及可选的 `web_bundle` 热更新区块（`web_version`、`web_version_code`、`min_native_version_code`、`url`、`size_bytes`、`sha3_512`、`release_notes`） |
+| GET | `/app/release` | 无 | 返回由离线 **NIST FIPS 204 `ML-DSA-65`** 私钥签名的最新正式版元数据 `{configured, algorithm, manifest_json, signature_b64, manifest}`（读取 `APP_RELEASE_MANIFEST_FILE` / `APP_RELEASE_SIGNATURE_FILE` 或环境变量，服务端不保存私钥）；`manifest` 含 `latest_version_code`、`latest_version_name`、`min_supported_version_code`（低于该版本号的客户端将触发不可关闭的强制升级弹窗，当前为 `5`）、`download_url`、`apk_sha256`、`apk_size_bytes`、`cert_sha256`、`release_notes`，以及可选的 `web_bundle` 热更新区块（`web_version`、`web_version_code`、`min_native_version_code`、`url`、`size_bytes`、`sha3_512`、`release_notes`） |
 
 ---
 

@@ -23,13 +23,17 @@
 | 6 活动系统 | 活动 / 报名 / 候补 / 签到 | ✅ 完成 |
 | 7 动态页面 | Schema 编辑器 / 发布 / 回滚 | ✅ 完成 |
 | 8 上线加固 | WAF / 备份 / 压测 / 安全检查 | ✅ 已完成 TLS 1.3 `X25519MLKEM768` 源站加固、`age MLKEM768-X25519` 每日自动加密备份与审计日志 `SHA3-256` 防篡改哈希链 |
-| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC + Keystore + 全站离线优先 | ✅ `v1.0.3`（`versionCode 4`）正式签名包已含原生选课中心、独立教务会话管理、跨设备已选实时同步、培养计划执行预览导入、兽频道 VDS 账户与外链图片上传，并经 `apksigner` / `ML-DSA-65` 验签与套娃排除验证 |
+| 9 移动客户端 | Capacitor Android App（`啫喱小站` / `cn.furzl.app`）+ Hybrid PQC + Keystore + 全站离线优先 + OTA 热更新 | ✅ `v1.0.4`（`versionCode 5`）正式签名包已内置 Hybrid PQC 零变砖 Web 热更新引擎、客户端图片轻度压缩与全端缓存优化，最低支持版本升至 `5`（停用 `1.0.4` 以前旧版）并经 `apksigner` / `ML-DSA-65` 验签与套娃排除验证 |
 
 ---
 
 ## 变更记录
 
 ### 2026-12
+
+- **2026-12-31 · Android App 升级至 `v1.0.4`（`versionCode 5`）并停用 `1.0.4` 以前旧版**：
+  - 打包签发正式版 `ZL-FUR-v1.0.4.apk`（`4.28 MB`，ECDSA P-384 v2+v3 + `ML-DSA-65` + `SHA3-512`，无套娃 APK），首次随包集成 `OtaUpdateManager` / `OtaUpdatePlugin` 零变砖热更新引擎、客户端图片轻度压缩与 WebP 派生直传及全端缓存优化。
+  - 将 `min_supported_version_code` 提升至 `5`，替换 `frontend/public/downloads/ZL-FUR-v1.0.4.apk`（移除旧版 `v1.0.3`）并同步最新离线签名清单至 `furzl`，强制 `1.0.4` 以前全部旧版升级后方可使用。
 
 - **2026-12-31 · Android App Hybrid PQC（`ML-DSA-65 + SHA3-512`）零变砖 Web 热更新能力（`trans-golang` 分支）**：
   - **原生 OTA 引擎与插件**：新增 `OtaUpdateManager.java` 与 `OtaUpdatePlugin.java`（并在 `MainActivity.java` 注册及 `proguard-rules.pro` 补齐 R8 保留规则），基于 Capacitor 9 `setServerBasePath` / `CAP_SERVER_PATH` 实现免重装 APK 的 Web 资源热更新；下载前原生独立复核外层发布清单 `ML-DSA-65` 签名与官方 HTTPS 白名单（禁重定向、`<= 12 MB`），解压拦截 Zip Slip 与解压炸弹（`<= 25 MB` / `<= 300` 文件），解压后及每次启动前均全量复核包内 `ota-integrity.json` 的 `ML-DSA-65` 签名与逐文件/根 `SHA3-512`。

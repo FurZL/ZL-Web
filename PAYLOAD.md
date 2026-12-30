@@ -14,7 +14,7 @@
 | 深度链接 Scheme | `furzl://` | 用于第三方 OAuth（QQ / VDS）Chrome Custom Tabs 授权后唤回 App |
 | SDK 版本 | `minSdk 26` / `compileSdk 37` / `targetSdk 37` | 见 `frontend/android/variables.gradle` |
 | Release 签名方案 | **ECDSA P-384（`secp384r1`）v2 + v3** | 显式禁用陈旧 v1 JAR 签名，启用 R8 混淆与资源压缩（含 4549 字常用鸿蒙字库与原生教务/选课模块，成品约 `4.3 MB`） |
-| 当前线上正式版 | `v1.0.3`（`versionCode 4`） | 最低支持版本 `min_supported_version_code = 3`（停用 `v1.0.0`/`v1.0.1`，保留 `v1.0.2` 与 `v1.0.3`） |
+| 当前线上正式版 | `v1.0.4`（`versionCode 5`） | 最低支持版本 `min_supported_version_code = 5`（已停用 `v1.0.4` 以前全部版本） |
 | 启动完整性自检 | **NIST FIPS 204 `ML-DSA-65` + `SHA3-512`** | Release 启动强制校验证书双指纹 + 后量子签名 + 全量 `assets/public` 哈希；Debug 自动放行 |
 | App 构建环境变量 | `frontend/.env.app` | `VITE_API_BASE_URL=https://api.furzl.cn/api/v1`、`VITE_APP_MODE=1` |
 
@@ -77,7 +77,7 @@ powershell -ExecutionPolicy Bypass -File frontend\android\scripts\build-release.
 可选参数：
 - `-SkipWebBuild`：跳过 `npm run cap:sync`，仅重签资源与重打 APK（适合只改了 Java 原生代码时加速）
 - `-ReleaseNotes "本次更新说明"`：写入后端发布清单的更新文案
-- `-DownloadUrl "https://www.furzl.cn/downloads/ZL-FUR-v1.0.3.apk"`：安装包下载地址（默认按当前 `versionName` 指向 EdgeOne Pages `frontend/public/downloads/ZL-FUR-v<versionName>.apk`；`vite.config.ts` 在 `--mode app` 下会自动排除 `dist/downloads/*.apk` 防止套娃打包，发新版时删除旧版本 APK 文件再提交推 `main` 即可）
+- `-DownloadUrl "https://www.furzl.cn/downloads/ZL-FUR-v1.0.4.apk"`：安装包下载地址（默认按当前 `versionName` 指向 EdgeOne Pages `frontend/public/downloads/ZL-FUR-v<versionName>.apk`；`vite.config.ts` 在 `--mode app` 下会自动排除 `dist/downloads/*.apk` 防止套娃打包，发新版时删除旧版本 APK 文件再提交推 `main` 即可）
 
 ### 3.3 一键脚本内部的 5 个阶段
 
