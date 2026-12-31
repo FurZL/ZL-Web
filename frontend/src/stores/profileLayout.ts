@@ -84,26 +84,33 @@ export const useProfileLayoutStore = defineStore('profileLayout', () => {
 
   let historyTimer: number | undefined
 
+  function commitHistoryNow() {
+    window.clearTimeout(historyTimer)
+    historyTimer = undefined
+    if (suppress) return
+    const now = serialize(blocks.value, theme.value)
+    if (now === historyBase.value) return
+    past.value.push(historyBase.value)
+    if (past.value.length > HISTORY_LIMIT) past.value.shift()
+    future.value = []
+    historyBase.value = now
+  }
+
   watch(
     [blocks, theme],
     () => {
       if (suppress) return
       window.clearTimeout(historyTimer)
       historyTimer = window.setTimeout(() => {
-        // 计时器排队期间可能发生了程序性重置（保存/撤销/载入），此时不能再入栈
-        if (suppress) return
-        const now = serialize(blocks.value, theme.value)
-        if (now === historyBase.value) return
-        past.value.push(historyBase.value)
-        if (past.value.length > HISTORY_LIMIT) past.value.shift()
-        future.value = []
-        historyBase.value = now
+        commitHistoryNow()
       }, HISTORY_DEBOUNCE_MS)
     },
     { deep: true },
   )
 
   function applySnapshot(raw: string) {
+    window.clearTimeout(historyTimer)
+    historyTimer = undefined
     const snap = JSON.parse(raw) as Snapshot
     suppress = true
     blocks.value = snap.blocks
@@ -117,6 +124,7 @@ export const useProfileLayoutStore = defineStore('profileLayout', () => {
   }
 
   function undo() {
+    commitHistoryNow()
     const prev = past.value.pop()
     if (prev === undefined) return
     future.value.push(serialize(blocks.value, theme.value))
@@ -207,23 +215,31 @@ export const useProfileLayoutStore = defineStore('profileLayout', () => {
   // ---------- 编辑动作 ----------
   function addBlock(type: ProfileBlockType) {
     if (blocks.value.length >= maxBlocks.value) return null
+    commitHistoryNow()
     const block = newBlock(type)
     blocks.value.push(block)
+    commitHistoryNow()
     return block
   }
 
   function removeBlock(id: string) {
     const i = blocks.value.findIndex((b) => b.id === id)
-    if (i >= 0) blocks.value.splice(i, 1)
+    if (i >= 0) {
+      commitHistoryNow()
+      blocks.value.splice(i, 1)
+      commitHistoryNow()
+    }
   }
 
   function duplicateBlock(id: string): ProfileBlock | null {
     const i = blocks.value.findIndex((b) => b.id === id)
     if (i < 0 || blocks.value.length >= maxBlocks.value) return null
+    commitHistoryNow()
     const copy = newBlock(blocks.value[i].type)
     copy.span = blocks.value[i].span
     copy.props = clone(blocks.value[i].props)
     blocks.value.splice(i + 1, 0, copy)
+    commitHistoryNow()
     return copy
   }
 
@@ -231,13 +247,19 @@ export const useProfileLayoutStore = defineStore('profileLayout', () => {
     if (from === to) return
     if (from < 0 || from >= blocks.value.length) return
     if (to < 0 || to >= blocks.value.length) return
+    commitHistoryNow()
     const [item] = blocks.value.splice(from, 1)
     blocks.value.splice(to, 0, item)
+    commitHistoryNow()
   }
 
   function setSpan(id: string, span: ProfileSpan) {
     const block = blocks.value.find((b) => b.id === id)
-    if (block) block.span = span
+    if (block) {
+      commitHistoryNow()
+      block.span = span
+      commitHistoryNow()
+    }
   }
 
   function updateProps(id: string, patch: Record<string, unknown>) {
@@ -248,6 +270,7 @@ export const useProfileLayoutStore = defineStore('profileLayout', () => {
   function applyThemePreset(presetId: string) {
     const preset = THEME_PRESETS.find((p) => p.id === presetId)
     if (!preset) return
+    commitHistoryNow()
     theme.value = {
       ...theme.value,
       primary: preset.primary,
@@ -257,6 +280,7 @@ export const useProfileLayoutStore = defineStore('profileLayout', () => {
       card_style: preset.card_style,
       background_key: preset.background_type === 'image' ? theme.value.background_key : null,
     }
+    commitHistoryNow()
   }
 
   // ---------- 持久化 ----------

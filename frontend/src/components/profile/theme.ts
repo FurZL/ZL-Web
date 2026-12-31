@@ -23,10 +23,10 @@ export interface ThemePreset {
 // 预设只写入解析后的字段，主题对象里不存在 preset 字段
 export const THEME_PRESETS: ThemePreset[] = [
   {
-    id: 'violet',
-    name: '紫罗兰',
-    primary: '#6B5CE7',
-    accent: '#F0A6C8',
+    id: 'journal',
+    name: '薄荷暖橙',
+    primary: '#2F7D63',
+    accent: '#E5A45C',
     background_type: 'gradient',
     background_blur: 0,
     card_style: 'glass',
@@ -134,7 +134,7 @@ export function cardSurface(theme: ProfileTheme): Record<string, string> {
     border: '1px solid rgba(255, 255, 255, 0.6)',
     backdropFilter: 'blur(16px)',
     WebkitBackdropFilter: 'blur(16px)',
-    boxShadow: '0 8px 24px rgba(31, 27, 51, 0.06)',
+    boxShadow: '0 8px 24px rgba(38, 53, 49, 0.08)',
     borderRadius: '1.25rem',
   }
 }

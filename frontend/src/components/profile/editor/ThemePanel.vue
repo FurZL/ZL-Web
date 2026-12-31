@@ -98,8 +98,9 @@ function setBackgroundKey(keys: string[]) {
           v-for="opt in [{ id: 'solid', name: '纯色' }, { id: 'gradient', name: '渐变' }, { id: 'image', name: '图片' }]"
           :key="opt.id"
           class="flex-1 px-2 py-1 rounded-lg text-[11px] border transition"
-          :class="theme.background_type === opt.id ? 'text-white border-transparent' : 'text-sub border-primary-100 hover:border-primary-300'"
-          :style="theme.background_type === opt.id ? { background: 'var(--profile-primary)' } : undefined"
+          :class="theme.background_type === opt.id
+            ? 'bg-primary text-white border-primary font-medium'
+            : 'bg-white text-sub border-primary-200 hover:border-primary-400'"
           @click="setBackgroundType(opt.id as 'solid' | 'gradient' | 'image')"
         >{{ opt.name }}</button>
       </div>
@@ -130,8 +131,9 @@ function setBackgroundKey(keys: string[]) {
           v-for="c in CARD_STYLES"
           :key="c.id"
           class="flex-1 px-2 py-1 rounded-lg text-[11px] border transition"
-          :class="theme.card_style === c.id ? 'text-white border-transparent' : 'text-sub border-primary-100 hover:border-primary-300'"
-          :style="theme.card_style === c.id ? { background: 'var(--profile-primary)' } : undefined"
+          :class="theme.card_style === c.id
+            ? 'bg-primary text-white border-primary font-medium'
+            : 'bg-white text-sub border-primary-200 hover:border-primary-400'"
           @click="set('card_style', c.id)"
         >{{ c.name }}</button>
       </div>

@@ -235,6 +235,7 @@
 | `frontend/src/stores/gradeSync.ts` | 成绩同步授权桥接、快照读写和跨标签页更新 |
 | `frontend/public/downloads/furzl-school-helper.zip` | 静态分发的 0.11.1 教务助手浏览器扩展安装包 |
 | `frontend/public/downloads/ZL-FUR-v1.0.4.apk` | 供 EdgeOne Pages CDN 缓存分发的 `v1.0.4`（`versionCode 5`）Android 正式签名 APK（App 构建 `--mode app` 自动排除，防止套娃打包） |
+| `frontend/public/downloads/ZL-FUR-ota-*.zip` | 供 EdgeOne Pages CDN 缓存分发的 Hybrid PQC（`ML-DSA-65 + SHA3-512`）Android Web 资源热更新包（自动排除内置字体与套娃文件，`--mode app` 构建时排除） |
 | `frontend/tests/schedule-import.test.mjs` | Node 回归测试，覆盖周次、换教室、时间冲突与导入数据校验 |
 | `frontend/tests/school-page.browser.mjs` | 在本地 Chrome 中用 Playwright 验证合成教务页面提取、PDF 导出、学期匹配及异常拦截 |
 | `frontend/tests/fixtures/school-grid.html`、`school-list.html`、`school-grouped.html` | 合成个人课表网格、逐列列表和按星期分组的列表，供页面和 PDF 导出测试使用 |

@@ -31,6 +31,12 @@
 
 ### 2026-12
 
+- **2026-12-31 · 自定义个人主页编辑器实测修复**：
+  - 修复 `PropertyPanel.vue` 与 `ThemePanel.vue` 激活态按钮引用缺失 CSS 变量导致白字白底不可见的问题，统一改为高对比度 `bg-primary text-white` 选中态；
+  - 补齐 `html_block` 沙箱 HTML 编写输入框（`maxlength=24576`，保持无同源/禁外网 CSP 沙箱与点击加载隔离）；
+  - 修复首次保存草稿后「丢弃草稿」按钮被误禁用的问题（`:disabled="!store.dirty && !store.hasUnpublished"`）；
+  - 优化 `profileLayout.ts` 撤销/重做历史：增删改序/切宽度/切主题等离散操作即刻入栈零延迟，连续输入保持 400ms 防抖合批；将旧版「紫罗兰 `#6B5CE7`」预设替换为纸感手账默认「薄荷暖橙 `#2F7D63` / `#E5A45C`」。
+
 - **2026-12-31 · Android App 升级至 `v1.0.4`（`versionCode 5`）并停用 `1.0.4` 以前旧版**：
   - 打包签发正式版 `ZL-FUR-v1.0.4.apk`（`4.28 MB`，ECDSA P-384 v2+v3 + `ML-DSA-65` + `SHA3-512`，无套娃 APK），首次随包集成 `OtaUpdateManager` / `OtaUpdatePlugin` 零变砖热更新引擎、客户端图片轻度压缩与 WebP 派生直传及全端缓存优化。
   - 将 `min_supported_version_code` 提升至 `5`，替换 `frontend/public/downloads/ZL-FUR-v1.0.4.apk`（移除旧版 `v1.0.3`）并同步最新离线签名清单至 `furzl`，强制 `1.0.4` 以前全部旧版升级后方可使用。

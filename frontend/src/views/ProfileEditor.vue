@@ -80,7 +80,10 @@ async function onPublish() {
 }
 
 async function onDiscard() {
-  if (!(await showConfirm('丢弃草稿会回到上次发布的版本，确定吗？'))) return
+  const prompt = store.publishedBlocks
+    ? '丢弃草稿会回到上次发布的版本，确定吗？'
+    : '清空当前未发布的草稿内容，确定吗？'
+  if (!(await showConfirm(prompt))) return
   try {
     await store.discard()
     selectedId.value = null
@@ -192,7 +195,7 @@ onBeforeRouteLeave(async () => {
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-faint">
           <span>拖拽模块可调整顺序，也可用模块右上角 ↑↓；点选模块可切换宽度与属性。</span>
-          <button class="hover:text-blush disabled:opacity-40" :disabled="!store.publishedBlocks" @click="onDiscard">丢弃草稿</button>
+          <button class="hover:text-blush disabled:opacity-40" :disabled="!store.dirty && !store.hasUnpublished" @click="onDiscard">丢弃草稿</button>
         </div>
       </div>
 

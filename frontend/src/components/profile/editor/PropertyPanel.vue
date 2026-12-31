@@ -124,9 +124,8 @@ const statsChoices: ProfileStatsKey[] = ['joined_days', 'gallery_image_count']
             :key="s"
             class="px-2.5 py-1 rounded-lg text-[11px] border transition"
             :class="block.span === s
-              ? 'text-white border-transparent'
-              : 'text-sub border-primary-100 hover:border-primary-300'"
-            :style="block.span === s ? { background: 'var(--profile-primary)' } : undefined"
+              ? 'bg-primary text-white border-primary font-medium'
+              : 'bg-white text-sub border-primary-200 hover:border-primary-400'"
             :disabled="spans.length === 1"
             @click="setSpan(s)"
           >
@@ -216,8 +215,9 @@ const statsChoices: ProfileStatsKey[] = ['joined_days', 'gallery_image_count']
                 v-for="c in [2, 3]"
                 :key="c"
                 class="px-3 py-1 rounded-lg text-[11px] border transition"
-                :class="wallColumns === c ? 'text-white border-transparent' : 'text-sub border-primary-100 hover:border-primary-300'"
-                :style="wallColumns === c ? { background: 'var(--profile-primary)' } : undefined"
+                :class="wallColumns === c
+                  ? 'bg-primary text-white border-primary font-medium'
+                  : 'bg-white text-sub border-primary-200 hover:border-primary-400'"
                 @click="setValue('columns', c)"
               >{{ c }} 列</button>
             </div>
@@ -313,9 +313,20 @@ const statsChoices: ProfileStatsKey[] = ['joined_days', 'gallery_image_count']
         <template v-else-if="type === 'html_block'">
           <div class="rounded-xl bg-primary-50/70 p-3">
             <p class="text-[11px] leading-relaxed text-sub">
-              自定义 HTML 在沙箱 iframe 中运行，读不到登录态，也不能调用本站接口。
-              当前版本只支持显示，编写入口会在后续版本开放。
+              内容运行在无同源权限、禁外网请求的沙箱 iframe 中，读不到登录态，也无法调用本站接口，访客点击后加载。
             </p>
+          </div>
+          <div>
+            <label class="label !text-xs">HTML 代码</label>
+            <textarea
+              class="input min-h-[160px] resize-y font-mono !text-xs leading-relaxed"
+              :value="text('html')"
+              maxlength="24576"
+              spellcheck="false"
+              placeholder="<div style=&quot;padding:16px&quot;>你好，欢迎来玩～</div>"
+              @input="setValue('html', ($event.target as HTMLTextAreaElement).value)"
+            ></textarea>
+            <p class="mt-1 text-right text-[10px] text-faint">{{ text('html').length }} / 24576</p>
           </div>
           <div>
             <label class="label !text-xs">高度</label>
@@ -324,13 +335,13 @@ const statsChoices: ProfileStatsKey[] = ['joined_days', 'gallery_image_count']
                 v-for="h in [200, 400, 600]"
                 :key="h"
                 class="px-3 py-1 rounded-lg text-[11px] border transition"
-                :class="num(block, 'height', 200) === h ? 'text-white border-transparent' : 'text-sub border-primary-100 hover:border-primary-300'"
-                :style="num(block, 'height', 200) === h ? { background: 'var(--profile-primary)' } : undefined"
+                :class="num(block, 'height', 200) === h
+                  ? 'bg-primary text-white border-primary font-medium'
+                  : 'bg-white text-sub border-primary-200 hover:border-primary-400'"
                 @click="setValue('height', h)"
               >{{ h }}px</button>
             </div>
           </div>
-          <p v-if="text('html')" class="text-[10px] text-faint">已包含 {{ text('html').length }} 个字符的内容</p>
         </template>
       </div>
     </template>
